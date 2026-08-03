@@ -1,0 +1,188 @@
+#!/bin/bash -l
+#PBS -N physicsnemo_e3sm_sfno_peryear
+#PBS -A lighthouse-uchicago
+#PBS -q preemptable
+#PBS -l select=1:system=polaris
+#PBS -l place=scatter
+#PBS -l filesystems=home:eagle
+#PBS -l walltime=72:00:00
+#PBS -r y
+#PBS -j oe
+# ============================================================================
+# PhysicsNeMo SFNO on E3SM — per-year split variant. Train/val year ranges
+# are specified at submission time; no pre-merged e3sm_train.zarr/e3sm_val.zarr
+# is required. All years live in ZARR_DIR as individual {year}.zarr stores
+# already in training format (predicted/unpredicted/time arrays, Zarr v2).
+#
+# Env knobs:
+#   ZARR_DIR      directory of per-year training zarrs (Zarr v2, predicted/unpredicted/time)
+#                 built by polaris/polaris_zarr_e3sm_peryear.pbs
+#                 (default ${MEMBER_ROOT}/e3sm_seqzarr_peryear)
+#   TRAIN_YEARS   space-separated years or "START-END" range  (default 2015-2044, 30 years)
+#   VAL_YEARS     space-separated years or "START-END" range  (default 2045-2049,  5 years)
+#   NPROC         GPUs to use  (default 4)
+#   RUN_NAME      stable run label for checkpoint dir  (default peryear01)
+#   WANDB_MODE    offline|online  (default offline)
+#
+# Submit from physicsnemo_sfno/:
+#   qsub polaris/polaris_sfno_peryear.pbs
+#   qsub -v TRAIN_YEARS="2015-2040",VAL_YEARS="2041-2049" polaris/polaris_sfno_peryear.pbs
+#   bash ../polaris_submit_chain.sh 3 polaris/polaris_sfno_peryear.pbs \
+#       -v TRAIN_YEARS="2015-2040",VAL_YEARS="2041-2049"
+#
+# PASS = "Epoch N Metrics ... loss = ..." advancing across re-submits.
+# ============================================================================
+
+cd "${PBS_O_WORKDIR}"
+PN_ROOT="$(cd "${PBS_O_WORKDIR}" && pwd)"
+if [ ! -d "${PN_ROOT}/examples/weather/unified_recipe" ]; then PN_ROOT="$(cd "${PBS_O_WORKDIR}/.." && pwd)"; fi
+RECIPE="${PN_ROOT}/examples/weather/unified_recipe"
+
+module use /soft/modulefiles
+module load conda
+conda activate base
+# shellcheck disable=SC1091
+source "${PN_ROOT}/../polaris_env.sh" || exit 2
+if [ ! -x "${SFNO_VENV}/bin/python" ]; then
+    echo "ERROR SFNO_VENV_MISSING: ${SFNO_VENV}"
+    echo "  Build it on a LOGIN node first:  bash ${PN_ROOT}/../polaris_setup_sfno_venv.sh"
+    exit 3
+fi
+# shellcheck disable=SC1091
+source "${SFNO_VENV}/bin/activate"
+export PYTHONNOUSERSITE=1
+export WANDB_MODE="${WANDB_MODE:-offline}"
+export MLFLOW_ALLOW_FILE_STORE=true
+export HDF5_USE_FILE_LOCKING=FALSE
+export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
+export OMP_NUM_THREADS=8
+export PYTHONPATH="${PN_ROOT}:${PYTHONPATH:-}"
+# transformer_engine's ldconfig-based cuDNN probe fails on Polaris compute nodes
+# (ldconfig not in PATH); force PyTorch LayerNorm instead.
+export PHYSICSNEMO_FORCE_TE=0
+
+# Parse year spec: "2015-2046" -> "2015 2016 ... 2046"; already space-separated passes through.
+_expand_years() {
+    local spec="$1"
+    if echo "${spec}" | grep -qE '^[0-9]+-[0-9]+$'; then
+        local start end
+        start="${spec%-*}"; end="${spec#*-}"
+        seq "${start}" "${end}" | tr '\n' ' '
+    else
+        echo "${spec}"
+    fi
+}
+
+TRAIN_YEARS_STR="$(_expand_years "${TRAIN_YEARS:-2015-2044}")"
+VAL_YEARS_STR="$(_expand_years "${VAL_YEARS:-2045-2049}")"
+ZARR_DIR="${ZARR_DIR:-${MEMBER_ROOT}/e3sm_seqzarr_peryear}"
+NPROC="${NPROC:-4}"
+RUN_NAME="${RUN_NAME:-peryear01}"
+
+echo "=== physicsnemo_e3sm_sfno_peryear: $(date -Iseconds) ==="
+echo "host=$(hostname)  PBS_JOBID=${PBS_JOBID}  NPROC=${NPROC}"
+echo "zarr_dir=${ZARR_DIR}"
+echo "train years: ${TRAIN_YEARS_STR}"
+echo "val   years: ${VAL_YEARS_STR}"
+nvidia-smi -L
+polaris_env_report
+
+if ! python -c "import physicsnemo, warp, makani" 2>/dev/null; then
+    echo "ERROR PHYSICSNEMO_NOT_INSTALLED inside ${SFNO_VENV}."
+    python -c "import physicsnemo, warp, makani" 2>&1 | tail -3
+    exit 3
+fi
+
+# ---- preflight: per-year zarr stores ------------------------------------------
+python - "${ZARR_DIR}" "${TRAIN_YEARS_STR}" "${VAL_YEARS_STR}" <<'PY' || exit 2
+import sys, os, zarr
+
+zarr_dir = sys.argv[1]
+train_years = [int(y) for y in sys.argv[2].split()]
+val_years   = [int(y) for y in sys.argv[3].split()]
+
+overlap = set(train_years) & set(val_years)
+if overlap:
+    print("ERROR SPLIT_OVERLAP: train and val share years %s" % sorted(overlap))
+    sys.exit(2)
+
+all_ok = True
+ref_channels = None
+for label, years in (("train", train_years), ("val", val_years)):
+    for y in years:
+        path = os.path.join(zarr_dir, "%d.zarr" % y)
+        if not os.path.isdir(path):
+            print("ERROR ZARR_MISSING: %s" % path)
+            all_ok = False
+            continue
+        z = zarr.open(path, mode="r")
+        a = dict(z.attrs)
+        if not a.get("conversion_complete"):
+            print("ERROR ZARR_INCOMPLETE: %s (no conversion_complete sentinel)" % path)
+            all_ok = False
+            continue
+        ch = (list(a.get("channels_predicted") or []),
+              list(a.get("channels_unpredicted") or []))
+        if ref_channels is None:
+            ref_channels = ch
+        elif ch != ref_channels:
+            print("ERROR CHANNEL_MISMATCH: %s has different channels from reference" % path)
+            all_ok = False
+        n = z["predicted"].shape[0]
+        print("  %s %d: %d samples, %d+%d channels" % (
+            label, y, n, len(ch[0]), len(ch[1])))
+
+if not all_ok:
+    sys.exit(2)
+print("preflight OK: %d train + %d val years, consistent channels"
+      % (len(train_years), len(val_years)))
+PY
+
+# Derive channel counts from one train store.
+read -r NPRED NUNPRED <<< "$(python -c '
+import sys, zarr, os
+a = zarr.open(os.path.join(sys.argv[1], sys.argv[2] + ".zarr"), mode="r").attrs
+print(len(a["channels_predicted"]), len(a["channels_unpredicted"]))
+' "${ZARR_DIR}" "$(echo "${TRAIN_YEARS_STR}" | awk '{print $1}')")"
+if [ -z "${NPRED:-}" ] || [ -z "${NUNPRED:-}" ]; then
+    echo "ERROR CHANNEL_COUNTS_UNREADABLE"
+    exit 2
+fi
+echo "channel counts (from store attrs): predicted=${NPRED} unpredicted=${NUNPRED}"
+
+# Build Hydra-compatible year lists: "2015 2016 2017" -> "[2015,2016,2017]"
+_to_hydra_list() { echo "[$(echo "$1" | tr ' ' ',')]"; }
+TRAIN_YEARS_LIST="$(_to_hydra_list "${TRAIN_YEARS_STR}")"
+VAL_YEARS_LIST="$(_to_hydra_list "${VAL_YEARS_STR}")"
+
+# ---- checkpoint dir (stable across preemptions) --------------------------------
+RUN_DIR="${RUN_DIR:-${MEMBER_ROOT}/runs/physicsnemo_sfno_peryear/${RUN_NAME}}"
+mkdir -p "${RUN_DIR}"
+echo "run dir: ${RUN_DIR}"
+
+export PHYSICSNEMO_BENCH_CSV="${PHYSICSNEMO_BENCH_CSV-${RUN_DIR}/metrics.csv}"
+echo "metrics CSV: ${PHYSICSNEMO_BENCH_CSV:-<disabled>}"
+
+cd "${RECIPE}"
+LAUNCH_ARGS=(train.py --config-name=config_e3sm_sfno_yearly
+    "curated_dataset.zarr_dir=${ZARR_DIR}"
+    "curated_dataset.train_years=${TRAIN_YEARS_LIST}"
+    "curated_dataset.val_years=${VAL_YEARS_LIST}"
+    "curated_dataset.nr_predicted_variables=${NPRED}"
+    "curated_dataset.nr_unpredicted_variables=${NUNPRED}"
+    "transform.transformed_shape=[180,360]"
+    validation.num_steps=2
+    "hydra.run.dir=${RUN_DIR}" hydra.job.chdir=true)
+
+if [ "${NPROC}" = "1" ]; then
+    python "${LAUNCH_ARGS[@]}"
+else
+    python -m torch.distributed.run --standalone --nnodes=1 --nproc_per_node="${NPROC}" \
+        --redirects 3 --tee 3 "${LAUNCH_ARGS[@]}"
+fi
+rc=$?
+echo "=== physicsnemo_e3sm_sfno_peryear done (rc=${rc}) $(date -Iseconds) ==="
+if [ ${rc} -ne 0 ]; then
+    echo "NOTE: on preemptable, a non-zero rc is most often a PREEMPTION rather than a bug."
+fi
+exit ${rc}
