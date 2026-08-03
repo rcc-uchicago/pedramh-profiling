@@ -145,6 +145,33 @@ Format for entries: `YYYY-MM-DD — <what happened> — <result/measurement> —
 
 ## Decisions / changes log
 
+- **2026-08-03** — **Ported the peryear fork's multi-year loader into the committed branch, so
+  a user can split train/val by YEAR at submit time** — branch `feat/multiyear-datapipe`
+  (off `polaris-data-prep`), commits `e64508c2` + `0f242df1`. Motivated by the finding that
+  the transferred `jesswan/e3sm_seqzarr_allyears` store did **not** work in our pipeline
+  (Zarr **v3** the training venv can't open **and** per-variable/NaN-masked schema, not the
+  packed `predicted`/`unpredicted` v2 the datapipe needs), so jesswan repacked it to
+  `e3sm_seqzarr_peryear` (per-year v2 stores) via a forked converter + a multi-year datapipe
+  the committed branch lacked.
+  - **Tie-breaker proven:** `peryear` is **bitwise-identical** to our raw `plev_data` archive
+    on shared channels (T~850 `max|diff|=0`, SST agrees on ocean, identical 18-level grid) —
+    same physics; the only real difference is **96 vs 103 predicted** channels (allyears lacks
+    `PS,TMQ,RHREFHT,FSNT,FSNTOA,SOILWATER_10CM,TSOI_10CM`). That 96-vs-103 is a **science-scope
+    decision for jesswan**, not corruption.
+  - **What landed:** `MultiYearSeqZarrDatapipe`/`Source` (windows constrained within one store —
+    no 8766-h year seam), `train.py` `_use_multi_year` branch (additive; single-store path
+    untouched), `conf/config_e3sm_sfno_yearly.yaml` + `curated_dataset/e3sm_yearly.yaml`,
+    launcher `polaris_sfno_peryear.pbs` (submit-time `TRAIN_YEARS`/`VAL_YEARS`).
+  - **Verified (login, no GPU):** `py_compile` OK; pair-table logic against real 2015–2017
+    stores → **0 boundary-crossing windows**, balanced 4-way shard, `(2,96,180,360)` window.
+    **NOT yet run:** end-to-end GPU training smoke (needs a PBS job) — the remaining gate before
+    PR/merge. Left as a topic branch, not merged.
+  - **Deliberately NOT touched:** the strict `allyears` launcher gates (`excluded_vars`,
+    unpredicted order) and the converter — this is the loader only. The committed vs fork
+    **data-generation contract still diverges** (committed excludes clouds + 103 ch; fork
+    `excluded_vars=[]` + 96 ch), so a peryear store still fails `polaris_sfno_allyears.pbs`'s
+    preflight — reconciling that is a separate follow-up.
+
 - **2026-07-16** — **The runbook survived a 3-agent gauntlet (2 adversarial + 1 cold, Fable 5),
   which refuted four of its claims and surfaced one operational blocker; all fixed, plus the
   no-babysitting mechanics the owner asked for.**
