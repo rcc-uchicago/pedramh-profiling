@@ -1,0 +1,17 @@
+# E3SM SFNO — per-year split variant. Train/val year lists and zarr_dir
+# are passed on the CLI by polaris/polaris_sfno_peryear.pbs; no merged
+# e3sm_train.zarr / e3sm_val.zarr is needed. Everything else is identical
+# to config_e3sm_sfno_full.yaml (same model, same grid, same training schedule).
+experiment_name: "Unified-Training"
+experiment_desc: "unified training recipe for global weather models"
+run_desc: "unified training recipe for global weather models"
+
+defaults:
+  - filesystem/local
+  - dataset/tiny_6hr_subsample
+  - curated_dataset/e3sm_yearly
+  - transform/trim_lat720
+  - datapipe/default
+  - model/sfno
+  - training/sfno
+  - validation/afno

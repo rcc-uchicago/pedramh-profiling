@@ -1,0 +1,13 @@
+# Per-year mode: train/val split specified at job-submission time.
+# zarr_dir holds one {year}.zarr per year, already in training format
+# (predicted/unpredicted/time arrays, Zarr v2). All three fields below
+# must be provided via CLI override by the PBS script.
+zarr_dir: ???
+train_years: ???
+val_years: ???
+
+# Channel counts derived from the store's own attrs by the PBS script
+# and passed here as CLI overrides — NOT restated as literals so they
+# can't go stale if the store changes.
+nr_predicted_variables: ???
+nr_unpredicted_variables: ???

@@ -158,35 +158,66 @@ def main(cfg: DictConfig) -> None:
         device=dist.device,
     )
 
-    # Initialize filesytem (TODO: Add multiple filesystem support)
-    fs = get_filesystem(
-        cfg.filesystem.type,
-        cfg.filesystem.key,
-        cfg.filesystem.endpoint_url,
-        cfg.filesystem.region_name,
-    )
+    # Multi-year mode: zarr_dir + train_years/val_years in config instead of merged stores.
+    # Each {zarr_dir}/{year}.zarr is a per-year store already in training format.
+    _zarr_dir = OmegaConf.select(cfg.curated_dataset, "zarr_dir", default=None)
+    _use_multi_year = bool(_zarr_dir)
 
-    # Get filesystem mapper for datasets
-    train_dataset_mapper = fs.get_mapper(cfg.curated_dataset.train_dataset_filename)
-    val_dataset_mapper = fs.get_mapper(cfg.curated_dataset.val_dataset_filename)
+    if _use_multi_year:
+        from seq_zarr_datapipe import MultiYearSeqZarrDatapipe
+        _train_paths = [os.path.join(_zarr_dir, f"{y}.zarr")
+                        for y in cfg.curated_dataset.train_years]
+        _val_paths = [os.path.join(_zarr_dir, f"{y}.zarr")
+                      for y in cfg.curated_dataset.val_years]
+        for p in _train_paths + _val_paths:
+            if not os.path.isdir(p):
+                raise FileNotFoundError(f"Per-year zarr store missing: {p}")
+    else:
+        # Initialize filesytem (TODO: Add multiple filesystem support)
+        fs = get_filesystem(
+            cfg.filesystem.type,
+            cfg.filesystem.key,
+            cfg.filesystem.endpoint_url,
+            cfg.filesystem.region_name,
+        )
+        # Get filesystem mapper for datasets
+        train_dataset_mapper = fs.get_mapper(cfg.curated_dataset.train_dataset_filename)
+        val_dataset_mapper = fs.get_mapper(cfg.curated_dataset.val_dataset_filename)
 
     # Initialize validation datapipe
-    val_datapipe = SeqZarrDatapipe(
-        file_mapping=val_dataset_mapper,
-        variables=["time", "predicted", "unpredicted"],
-        batch_size=cfg.validation.batch_size,
-        num_steps=cfg.validation.num_steps + cfg.training.nr_input_steps,
-        shuffle=False,
-        device=dist.device,
-        process_rank=dist.rank,
-        world_size=dist.world_size,
-        batch=cfg.datapipe.batch,
-        parallel=cfg.datapipe.parallel,
-        num_threads=cfg.datapipe.num_threads,
-        prefetch_queue_depth=cfg.datapipe.prefetch_queue_depth,
-        py_num_workers=cfg.datapipe.py_num_workers,
-        py_start_method=cfg.datapipe.py_start_method,
-    )
+    if _use_multi_year:
+        val_datapipe = MultiYearSeqZarrDatapipe(
+            store_paths=_val_paths,
+            variables=["time", "predicted", "unpredicted"],
+            batch_size=cfg.validation.batch_size,
+            num_steps=cfg.validation.num_steps + cfg.training.nr_input_steps,
+            shuffle=False,
+            device=dist.device,
+            process_rank=dist.rank,
+            world_size=dist.world_size,
+            parallel=cfg.datapipe.parallel,
+            num_threads=cfg.datapipe.num_threads,
+            prefetch_queue_depth=cfg.datapipe.prefetch_queue_depth,
+            py_num_workers=cfg.datapipe.py_num_workers,
+            py_start_method=cfg.datapipe.py_start_method,
+        )
+    else:
+        val_datapipe = SeqZarrDatapipe(
+            file_mapping=val_dataset_mapper,
+            variables=["time", "predicted", "unpredicted"],
+            batch_size=cfg.validation.batch_size,
+            num_steps=cfg.validation.num_steps + cfg.training.nr_input_steps,
+            shuffle=False,
+            device=dist.device,
+            process_rank=dist.rank,
+            world_size=dist.world_size,
+            batch=cfg.datapipe.batch,
+            parallel=cfg.datapipe.parallel,
+            num_threads=cfg.datapipe.num_threads,
+            prefetch_queue_depth=cfg.datapipe.prefetch_queue_depth,
+            py_num_workers=cfg.datapipe.py_num_workers,
+            py_start_method=cfg.datapipe.py_start_method,
+        )
 
     # Unroll network
     def unroll(
@@ -272,22 +303,39 @@ def main(cfg: DictConfig) -> None:
             num_epochs = stage.num_epochs
 
         # Create new datapipe
-        train_datapipe = SeqZarrDatapipe(
-            file_mapping=train_dataset_mapper,
-            variables=["time", "predicted", "unpredicted"],
-            batch_size=stage.batch_size,
-            num_steps=stage.unroll_steps + cfg.training.nr_input_steps,
-            shuffle=True,
-            device=dist.device,
-            process_rank=dist.rank,
-            world_size=dist.world_size,
-            batch=cfg.datapipe.batch,
-            parallel=cfg.datapipe.parallel,
-            num_threads=cfg.datapipe.num_threads,
-            prefetch_queue_depth=cfg.datapipe.prefetch_queue_depth,
-            py_num_workers=cfg.datapipe.py_num_workers,
-            py_start_method=cfg.datapipe.py_start_method,
-        )
+        if _use_multi_year:
+            train_datapipe = MultiYearSeqZarrDatapipe(
+                store_paths=_train_paths,
+                variables=["time", "predicted", "unpredicted"],
+                batch_size=stage.batch_size,
+                num_steps=stage.unroll_steps + cfg.training.nr_input_steps,
+                shuffle=True,
+                device=dist.device,
+                process_rank=dist.rank,
+                world_size=dist.world_size,
+                parallel=cfg.datapipe.parallel,
+                num_threads=cfg.datapipe.num_threads,
+                prefetch_queue_depth=cfg.datapipe.prefetch_queue_depth,
+                py_num_workers=cfg.datapipe.py_num_workers,
+                py_start_method=cfg.datapipe.py_start_method,
+            )
+        else:
+            train_datapipe = SeqZarrDatapipe(
+                file_mapping=train_dataset_mapper,
+                variables=["time", "predicted", "unpredicted"],
+                batch_size=stage.batch_size,
+                num_steps=stage.unroll_steps + cfg.training.nr_input_steps,
+                shuffle=True,
+                device=dist.device,
+                process_rank=dist.rank,
+                world_size=dist.world_size,
+                batch=cfg.datapipe.batch,
+                parallel=cfg.datapipe.parallel,
+                num_threads=cfg.datapipe.num_threads,
+                prefetch_queue_depth=cfg.datapipe.prefetch_queue_depth,
+                py_num_workers=cfg.datapipe.py_num_workers,
+                py_start_method=cfg.datapipe.py_start_method,
+            )
 
         # Initialize scheduler
         SchedulerClass = getattr(torch.optim.lr_scheduler, stage.lr_scheduler_name)
