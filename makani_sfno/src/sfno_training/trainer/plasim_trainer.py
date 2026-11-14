@@ -98,6 +98,7 @@ def _make_train_eval_sampler(
     mode: str,
     num_replicas: int,
     rank: int,
+    seed: int = 0,
 ) -> Optional[DistributedSampler]:
     """Construct the DistributedSampler for train/eval, or ``None`` for the
     single-rank fast path.
@@ -106,6 +107,9 @@ def _make_train_eval_sampler(
     multiple of ``num_replicas`` instead of padding-by-duplicating. The
     DataLoader's ``drop_last=True`` is then a no-op except on the genuine
     final partial batch — symmetric across both ends.
+
+    ``seed`` is the shuffle seed. 0 is torch's own default, so every run without
+    a config ``seed`` keeps the data order it always had.
     """
     if num_replicas <= 1:
         return None
@@ -115,6 +119,7 @@ def _make_train_eval_sampler(
         num_replicas=num_replicas,
         rank=rank,
         drop_last=True,
+        seed=seed,
     )
 
 
@@ -240,6 +245,7 @@ def _plasim_get_dataloader(params, files_pattern, device, mode: str = "train"):
             mode=mode,
             num_replicas=params.data_num_shards,
             rank=params.data_shard_id,
+            seed=int(params.get("seed", None) or 0),
         )
         # Phase-1 P2 DataLoader knobs (default-on; both kwargs require
         # num_workers > 0, so guard the workerless path).
@@ -397,6 +403,9 @@ class PlasimTrainer(Trainer):
 
         super().__init__(params, world_rank, device)
 
+        if world_rank == 0:
+            self._record_loss_channel_weights()
+
         # Stock's MetricsHandler built ZERO handles on this dataset; rebuild it
         # on the dataset's own channel names. Must run after super().__init__
         # (which constructs the one being replaced) and before the first
@@ -528,6 +537,35 @@ class PlasimTrainer(Trainer):
     # it is also cheap, because the buffers are (leads × channels) f32 —
     # 21 × 101 × 4 B = 8.5 KiB per handle — and the metric is a lat-weighted
     # reduction whose cost is negligible against a forward pass.
+    def _record_loss_channel_weights(self) -> None:
+        """Log and save the per-channel loss weights makani actually built.
+
+        The config can say anything; ``loss_obj.channel_weights`` is what the loss
+        multiplies by (makani loss.py: an explicit list is used as given, "constant"
+        is ones/C). Writes ``<experiment_dir>/loss_channel_weights.json`` so a run
+        can be checked against the list it was meant to train with (B′, 2026-11-14).
+        """
+        loss_obj = getattr(self, "loss_obj", None)
+        if loss_obj is None or not hasattr(loss_obj, "channel_weights"):
+            return
+        import hashlib
+        import json
+
+        chw = loss_obj.channel_weights.detach().flatten().cpu()
+        names = list(self.params.get("channel_names", []) or [])
+        vals = chw.double().tolist()
+        top = int(chw.argmax())
+        sha = hashlib.sha256(chw.to(torch.float32).numpy().tobytes()).hexdigest()[:16]
+        logging.info(
+            "LOSS_CHANNEL_WEIGHTS n=%d sum=%.9f min=%.6g max=%.6g top=%s sha256_f32=%s",
+            len(vals), sum(vals), min(vals), max(vals),
+            names[top] if top < len(names) else top, sha,
+        )
+        out_dir = self.params.get("experiment_dir", None)
+        if out_dir:
+            with open(os.path.join(out_dir, "loss_channel_weights.json"), "w") as f:
+                json.dump({"channel_names": names, "weights": vals, "sha256_f32": sha}, f, indent=1)
+
     def _rebuild_metrics_for_dataset_channels(self) -> None:
         """Replace stock's empty ``MetricsHandler`` with one on our channels."""
         params = self.params
