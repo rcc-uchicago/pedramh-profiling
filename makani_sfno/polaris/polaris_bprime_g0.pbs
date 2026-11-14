@@ -1,0 +1,190 @@
+#!/bin/bash -l
+#PBS -N bprime_g0
+#PBS -A lighthouse-uchicago
+#PBS -q debug
+#PBS -l select=1:system=polaris
+#PBS -l place=scatter
+#PBS -l filesystems=home:eagle
+#PBS -l walltime=01:00:00
+#PBS -r n
+#PBS -j oe
+# ============================================================================
+# B′ gate G0 (prereg runs/makani_eval/bprime_2026-11-14/prereg_bprime.md): one debug job,
+# four checks, before either training arm is submitted.
+#
+#   1. pytest   -- the weight script, the seed knob, and the suites they touch
+#                                                              -> BPRIME_TESTS_OK
+#   2. weights  -- (sigma/delta)^2, floor 1, cap = PS's own value, from the REAL pack;
+#                  emits e3sm_alldata_nosoil_bprime.yaml (2 lines differ from G4D's)
+#                  and installs it under polaris/ (or proves the installed one is
+#                  byte-identical)                             -> BPRIME_WEIGHTS_OK
+#   3. B′ smoke -- 20 steps of the bprime config through the PRODUCTION launcher with
+#                  G4D's knobs (fp32, MULTISTEP=5, dry air, EMA), and the weights makani
+#                  BUILT must equal float32(the config list)  -> BPRIME_SMOKE_OK
+#   4. control  -- the same with G4D's own config and SEED=1: the seed reaches the
+#                  config and the log, the weights stay 1/99   -> CONTROL_SMOKE_OK
+#
+# PASS = BPRIME_G0_OK on the last line (CLAUDE.md #14: not the exit code). The smokes'
+# CSV rows are FUNCTIONAL ONLY and go to bench/makani_bprime_smoke.csv.
+#
+# Submit from the PINNED worktree's makani_sfno/ (MAKANI_ROOT = this tree):
+#   cd .claude/worktrees/arm-bprime/makani_sfno && qsub polaris/polaris_bprime_g0.pbs
+# ============================================================================
+set -u
+cd "${PBS_O_WORKDIR}" || exit 2
+MAKANI_ROOT="$(cd "${PBS_O_WORKDIR}" && pwd)"
+[ -d "${MAKANI_ROOT}/src/sfno_training" ] || { echo "ERROR MAKANI_ROOT_NOT_FOUND: submit from makani_sfno/"; exit 2; }
+REPO="$(cd "${MAKANI_ROOT}/.." && pwd)"
+JOBID="${PBS_JOBID%%.*}"
+
+# ---- environment (verbatim from polaris_makani_ports_smoke.pbs) ----------------
+# shellcheck disable=SC1091
+source "${REPO}/polaris_env.sh" || exit 2
+# shellcheck disable=SC1091
+source "${MAKANI_ROOT}/polaris/polaris_makani_env.sh" || exit 2
+
+if [ ! -x "${SFNO_VENV}/bin/python" ]; then
+    echo "ERROR SFNO_VENV_MISSING: ${SFNO_VENV}"
+    echo "  Build it on a LOGIN node:  bash ${REPO}/polaris_setup_sfno_venv.sh"
+    exit 3
+fi
+# shellcheck disable=SC1091
+source "${SFNO_VENV}/bin/activate"
+export PYTHONNOUSERSITE=1
+PY="${SFNO_VENV}/bin/python"
+
+if [ ! -d "${MAKANI_H5PY_OVERLAY:-/nonexistent}" ]; then
+    echo "ERROR MAKANI_H5PY_OVERLAY_MISSING: ${MAKANI_H5PY_OVERLAY:-<unset>}"
+    exit 3
+fi
+
+# sfno_training lives under <root>/src -- NOT <root>.
+export PYTHONPATH="${MAKANI_ROOT}/src:${PYTHONPATH:-}"
+export WANDB_MODE="${WANDB_MODE:-offline}"
+export HDF5_USE_FILE_LOCKING=FALSE
+export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
+# -----------------------------------------------------------------------------
+
+PACK="${PACK:-${MEMBER_ROOT}/data/e3sm_makani_alldata_production}"
+STUDY="${MEMBER_ROOT}/runs/makani_eval/bprime_2026-11-14"
+OUT="${STUDY}/g0/${JOBID}"
+CFG_NAME="e3sm_alldata_nosoil_bprime"
+CFG="${MAKANI_ROOT}/polaris/${CFG_NAME}.yaml"
+SMOKE_CSV="${MEMBER_ROOT}/bench/makani_bprime_smoke.csv"
+mkdir -p "${OUT}" || exit 2
+echo "job=${JOBID} makani_root=${MAKANI_ROOT} head=$(git -C "${MAKANI_ROOT}" rev-parse --short HEAD) pack=${PACK}"
+declare -A OK
+
+# ---- 1. tests ----------------------------------------------------------------
+echo "=== 1. pytest ==="
+( cd "${MAKANI_ROOT}" && exec "${PY}" -m pytest -q -p no:cacheprovider \
+    polaris/test_make_capped_weights.py \
+    tests/sfno_training/test_training_seed.py \
+    tests/sfno_training/test_train_plasim.py \
+    tests/sfno_training/test_data_loader.py \
+    tests/sfno_training/test_trainer_ci.py \
+    tests/sfno_training/test_wrappers.py \
+    tests/sfno_training/test_channel_subset.py \
+    tests/sfno_training/test_ema.py \
+    polaris/test_channel_subset_gate.py ) > "${OUT}/pytest.log" 2>&1
+_prc=$?
+tail -15 "${OUT}/pytest.log"
+if [ "${_prc}" = "0" ]; then OK[tests]=1; echo "BPRIME_TESTS_OK"; else echo "ERROR BPRIME_TESTS_FAILED (see ${OUT}/pytest.log)"; fi
+
+# ---- 2. weights from the real pack --------------------------------------------
+echo "=== 2. weights ==="
+( cd "${MAKANI_ROOT}/polaris" && exec "${PY}" make_capped_weights.py --pack "${PACK}" \
+    --config e3sm_alldata_nosoil.yaml --root-key e3sm_alldata_nosoil --power 2 --cap-channel PS \
+    --out "${OUT}/weights" --emit-config "${OUT}/${CFG_NAME}.yaml" ) 2>&1 | tee "${OUT}/weights.log"
+if grep -q "CAPPED_WEIGHTS_CONFIG_OK" "${OUT}/weights.log" && grep -q "^CAPPED_WEIGHTS_OK" "${OUT}/weights.log"; then
+    if [ ! -f "${CFG}" ]; then
+        cp "${OUT}/${CFG_NAME}.yaml" "${CFG}" && echo "installed ${CFG} (commit it before any training submission)"
+    fi
+    if cmp -s "${OUT}/${CFG_NAME}.yaml" "${CFG}"; then
+        OK[weights]=1
+        echo "BPRIME_WEIGHTS_OK sha256=$(sha256sum "${CFG}" | cut -c1-16) cfg=${CFG}"
+    else
+        echo "ERROR BPRIME_CONFIG_STALE: ${CFG} differs from a fresh regeneration (${OUT}/${CFG_NAME}.yaml)"
+    fi
+else
+    echo "ERROR BPRIME_WEIGHTS_FAILED (see ${OUT}/weights.log)"
+fi
+
+# ---- 3 / 4. training smokes through the production launcher --------------------
+# G4D's knobs (submit_g1_nf4_scratch.sh dryair) at 1 node: LB2 fp32 depth-4 peaks 31.4 GB.
+smoke() {   # smoke <tag> <config yaml> [SEED]
+    local tag="$1" cfg="$2" seed="${3:-}" run="smoke_${1}_${JOBID}"
+    env CONFIG_YAML="${cfg}" PACK="${PACK}" RUN_NUM="${run}" STEPS=20 LOCAL_BATCH=2 EPOCHS=1 \
+        EVAL_SAMPLES=16 EMA=1 EMA_DECAY=0.9995 WANDB=0 AMP_MODE=none CONSERVE_DRY_AIR=1 MULTISTEP=5 \
+        LR=2.0E-3 BETA2=0.95 MAX_GRAD_NORM=32 MAKANI_SCALING_CSV="${SMOKE_CSV}" ${seed:+SEED=${seed}} \
+        bash "${MAKANI_ROOT}/polaris/polaris_makani_multinode_scaling.pbs" > "${OUT}/smoke_${tag}.out" 2>&1
+    echo "smoke ${tag} rc=$?"
+}
+check_weights() {   # check_weights <run dir> <config yaml or 'constant'>
+    "${PY}" - "$1/loss_channel_weights.json" "$2" "${MAKANI_ROOT}/polaris" <<'PY'
+import json, os, sys
+import numpy as np, yaml
+rec = json.load(open(sys.argv[1]))
+got = np.asarray(rec["weights"], np.float64)
+if sys.argv[2] == "constant":
+    want = np.full(got.size, np.float32(1.0) / np.float32(got.size), np.float32).astype(np.float64)
+    names_ok = True
+else:
+    path = os.path.join(sys.argv[3], sys.argv[2])
+    key = os.path.splitext(os.path.basename(path))[0]
+    cfg = yaml.safe_load(open(path))[key]
+    want = np.asarray(cfg["losses"][0]["channel_weights"][0], np.float64).astype(np.float32).astype(np.float64)
+    names_ok = rec["channel_names"] == cfg["channel_names"]
+same = got.shape == want.shape and np.array_equal(got, want)
+diff = float(np.max(np.abs(got - want))) if got.shape == want.shape else float("nan")
+print(f"LOSS_WEIGHTS_CHECK n={got.size} names_match={names_ok} max_abs_diff={diff:.3g} "
+      f"sum={got.sum():.9f} sha256_f32={rec.get('sha256_f32')}")
+sys.exit(0 if (names_ok and same) else 1)
+PY
+}
+smoke_ok() {   # smoke_ok <tag> -> 0 if the launcher passed and no loss went non-finite
+    local tag="$1" run="smoke_${1}_${JOBID}"
+    local tlog="${MEMBER_ROOT}/runs/makani_mn_scaling/${run}.log"
+    local nan; nan=$(grep -ciE "loss.*\b(nan|inf)\b" "${tlog}" 2>/dev/null)
+    grep -E "CHANNEL_SUBSET_GATE_OK|EMA_ASSERT_OK|MAKANI_MN_SCALING_OK|^ERROR" "${OUT}/smoke_${tag}.out" | tail -6
+    grep -q "MAKANI_MN_SCALING_OK" "${OUT}/smoke_${tag}.out" && grep -q "EMA_ASSERT_OK" "${OUT}/smoke_${tag}.out" \
+        && [ "${nan:-0}" = "0" ]
+}
+
+RUNS="${MEMBER_ROOT}/runs/makani_mn_scaling"
+if [ -n "${OK[weights]:-}" ]; then
+    echo "=== 3. B′ smoke (${CFG_NAME}.yaml, seed unset) ==="
+    smoke bprime "${CFG_NAME}.yaml"
+    R3="${RUNS}/e3sm_mn_scaling/smoke_bprime_${JOBID}"
+    grep -h "LOSS_CHANNEL_WEIGHTS" "${R3}/out.log" "${RUNS}/smoke_bprime_${JOBID}.log" 2>/dev/null | head -1
+    if smoke_ok bprime && check_weights "${R3}" "${CFG_NAME}.yaml" \
+       && ! cat "${R3}/out.log" "${RUNS}/smoke_bprime_${JOBID}.log" 2>/dev/null | grep -q "TRAINING_SEED" \
+       && ! grep -q "^ *seed:" "${RUNS}/e3sm_mn_scaling.smoke_bprime_${JOBID}.yaml"; then
+        OK[bprime]=1; echo "BPRIME_SMOKE_OK run=${R3}"
+    else
+        echo "ERROR BPRIME_SMOKE_FAILED (see ${OUT}/smoke_bprime.out, ${RUNS}/smoke_bprime_${JOBID}.log)"
+    fi
+else
+    echo "SKIP 3: no verified weights"
+fi
+
+echo "=== 4. seed-control smoke (e3sm_alldata_nosoil.yaml, SEED=1) ==="
+smoke control e3sm_alldata_nosoil.yaml 1
+R4="${RUNS}/e3sm_mn_scaling/smoke_control_${JOBID}"
+grep -h "TRAINING_SEED\|LOSS_CHANNEL_WEIGHTS" "${R4}/out.log" "${RUNS}/smoke_control_${JOBID}.log" 2>/dev/null | head -2
+if smoke_ok control && check_weights "${R4}" constant \
+   && cat "${R4}/out.log" "${RUNS}/smoke_control_${JOBID}.log" 2>/dev/null | grep -q "TRAINING_SEED 1 " \
+   && grep -q "^ *seed: 1$" "${RUNS}/e3sm_mn_scaling.smoke_control_${JOBID}.yaml"; then
+    OK[control]=1; echo "CONTROL_SMOKE_OK run=${R4}"
+else
+    echo "ERROR CONTROL_SMOKE_FAILED (see ${OUT}/smoke_control.out, ${RUNS}/smoke_control_${JOBID}.log)"
+fi
+
+echo
+echo "sections ok: ${!OK[*]}"
+if [ "${#OK[@]}" -eq 4 ]; then
+    echo "BPRIME_G0_OK job=${JOBID} out=${OUT}"
+else
+    echo "ERROR BPRIME_G0_INCOMPLETE ok=${!OK[*]} (want tests weights bprime control)"
+    exit 1
+fi
