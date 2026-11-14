@@ -1,0 +1,83 @@
+#!/bin/bash -l
+#PBS -N bprime_g0b
+#PBS -A lighthouse-uchicago
+#PBS -q debug
+#PBS -l select=1:system=polaris
+#PBS -l place=scatter
+#PBS -l filesystems=home:eagle
+#PBS -l walltime=00:30:00
+#PBS -r n
+#PBS -j oe
+# ============================================================================
+# B′ gate G0b (prereg addendum 1): the review fixes, on the EXACT commit the arms will be submitted at.
+# G0 (7846086, BPRIME_G0_OK) covered the training code; these commits change only the wrapper, its
+# stdlib checker, tests and comments, which G0 never exercised.
+#   1. pytest -rs on the two new test files; any skip fails the gate        -> BPRIME_TESTS_OK
+#   2. bprime_ckpt_check.py self-test under /usr/bin/python3 (the wrapper's
+#      interpreter) on a compute node, against G4D's real checkpoints       -> CHECKER_SELFTEST_OK
+#   3. the training wrapper's real every-start preamble (knobs, HEAD, every
+#      pinned file hashed against HEAD) for both arms, PREFLIGHT_ONLY=1      -> BPRIME_PREFLIGHT_OK x2
+# PASS = BPRIME_G0B_OK. Submit from arm-bprime/makani_sfno:  qsub -o <study>/g0/ polaris/polaris_bprime_g0b.pbs
+# ============================================================================
+set -u
+cd "${PBS_O_WORKDIR}" || exit 2
+MAKANI_ROOT="$(cd "${PBS_O_WORKDIR}" && pwd)"
+[ -d "${MAKANI_ROOT}/src/sfno_training" ] || { echo "ERROR MAKANI_ROOT_NOT_FOUND: submit from makani_sfno/"; exit 2; }
+REPO="$(cd "${MAKANI_ROOT}/.." && pwd)"
+JOBID="${PBS_JOBID%%.*}"
+SHA="$(git -C "${MAKANI_ROOT}" rev-parse --short=12 HEAD)"
+
+# ---- environment (verbatim from polaris_bprime_g0.pbs) ----------------------------------
+# shellcheck disable=SC1091
+source "${REPO}/polaris_env.sh" || exit 2
+# shellcheck disable=SC1091
+source "${MAKANI_ROOT}/polaris/polaris_makani_env.sh" || exit 2
+if [ ! -x "${SFNO_VENV}/bin/python" ]; then echo "ERROR SFNO_VENV_MISSING: ${SFNO_VENV}"; exit 3; fi
+# shellcheck disable=SC1091
+source "${SFNO_VENV}/bin/activate"
+export PYTHONNOUSERSITE=1
+PY="${SFNO_VENV}/bin/python"
+export PYTHONPATH="${MAKANI_ROOT}/src:${PYTHONPATH:-}"
+export HDF5_USE_FILE_LOCKING=FALSE
+# ------------------------------------------------------------------------------------------
+
+OUT="${MEMBER_ROOT}/runs/makani_eval/bprime_2026-11-14/g0/${JOBID}"
+mkdir -p "${OUT}" || exit 2
+echo "job=${JOBID} head=${SHA} prereg sha256 $(sha256sum "${MEMBER_ROOT}/runs/makani_eval/bprime_2026-11-14/prereg_bprime.md" | cut -c1-16)"
+declare -A OK
+
+echo "=== 1. pytest -rs ==="
+( cd "${MAKANI_ROOT}" && exec "${PY}" -m pytest -q -rs -p no:cacheprovider \
+    polaris/test_make_capped_weights.py tests/sfno_training/test_training_seed.py ) > "${OUT}/pytest.log" 2>&1
+_prc=$?
+tail -6 "${OUT}/pytest.log"
+if [ "${_prc}" = "0" ] && ! grep -qiE "\bskipped\b|SKIPPED" "${OUT}/pytest.log"; then
+    OK[tests]=1; echo "BPRIME_TESTS_OK"
+else
+    echo "ERROR BPRIME_TESTS_FAILED rc=${_prc} (a skip counts as a failure; see ${OUT}/pytest.log)"
+fi
+
+echo "=== 2. checker self-test (/usr/bin/python3) ==="
+/usr/bin/python3 --version
+/usr/bin/python3 "${MAKANI_ROOT}/polaris/selftest_bprime_ckpt_check.py" \
+    "${MAKANI_ROOT}/polaris/e3sm_alldata_nosoil_bprime.yaml" 7846086 > "${OUT}/selftest.log" 2>&1
+grep -E "^ERROR|_OK" "${OUT}/selftest.log" | tail -4
+grep -q "^CHECKER_SELFTEST_OK" "${OUT}/selftest.log" && OK[selftest]=1
+
+echo "=== 3. wrapper preamble, both arms ==="
+for arm in bprime control; do
+    if [ "${arm}" = "bprime" ]; then cfg=e3sm_alldata_nosoil_bprime.yaml; seed=""; else cfg=e3sm_alldata_nosoil.yaml; seed=1; fi
+    env -u SEED ARM="${arm}" RUN_NUM="preflight_${arm}_${JOBID}" EPOCHS=43 CONFIG_YAML="${cfg}" WORKTREE_SHA="${SHA}" \
+        PREFLIGHT_ONLY=1 ${seed:+SEED=${seed}} bash "${MAKANI_ROOT}/polaris/polaris_bprime_train.pbs" > "${OUT}/preflight_${arm}.log" 2>&1
+    tail -2 "${OUT}/preflight_${arm}.log"
+    grep -q "^BPRIME_PREFLIGHT_OK arm=${arm}" "${OUT}/preflight_${arm}.log" && OK[pre_${arm}]=1
+done
+
+echo
+echo "sections ok: ${!OK[*]}"
+if [ "${#OK[@]}" -eq 4 ]; then
+    echo "BPRIME_G0B_OK job=${JOBID} head=${SHA} out=${OUT}"
+else
+    echo "ERROR BPRIME_G0B_INCOMPLETE ok=${!OK[*]} (want tests selftest pre_bprime pre_control)"
+    exit 1
+fi

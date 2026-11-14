@@ -133,6 +133,34 @@ def test_cli_end_to_end_power2_cap_ps(tmp_path):
     np.testing.assert_allclose(lw, raw / raw.sum(), rtol=1e-12)   # config order PS, PRECT, FSNT
 
 
+def test_cli_cap_channel_lands_exactly_on_the_cap(tmp_path):
+    # A Z3_l17-like channel far above PS: it must be clipped to PS's own weight bit for bit, and PS must
+    # sit exactly at the cap (the float64 promotion is what makes these equal).
+    pack = tmp_path / "pack"
+    (pack / "metadata").mkdir(parents=True)
+    (pack / "stats").mkdir()
+    (pack / "metadata" / "data.json").write_text(json.dumps({"coords": {"channel": ["PS", "PRECT", "FSNT", "Z3L17"]}}))
+    np.save(pack / "stats" / "global_stds.npy", np.array([9353.14, 8.30657e-8, 307.162, 815.558], dtype=np.float32))
+    np.save(pack / "stats" / "time_diff_stds.npy", np.array([242.287, 8.04124e-8, 421.457, 0.090182], dtype=np.float32))
+    cfg = tmp_path / "e3sm_toy.yaml"
+    cfg.write_text(BASE.replace('["PS","PRECT","FSNT"]', '["PS","PRECT","FSNT","Z3L17"]'))
+    out_cfg = tmp_path / "e3sm_toy_bprime.yaml"
+    r = subprocess.run([sys.executable, str(HERE / "make_capped_weights.py"), "--pack", str(pack),
+                        "--config", str(cfg), "--root-key", "e3sm_toy", "--power", "2",
+                        "--cap-channel", "PS", "--out", str(tmp_path / "w"), "--emit-config", str(out_cfg)],
+                       capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "2 channels at the cap: ['PS', 'Z3L17']" in r.stdout and "1 at the floor" in r.stdout
+    lw = yaml.safe_load(out_cfg.read_text())["e3sm_toy_bprime"]["losses"][0]["channel_weights"][0]
+    s = np.load(pack / "stats" / "global_stds.npy").astype(np.float64)
+    d = np.load(pack / "stats" / "time_diff_stds.npy").astype(np.float64)
+    raw = (s / d) ** 2
+    want = np.clip(raw, 1.0, raw[0])
+    want = want / want.sum()
+    np.testing.assert_array_equal(np.asarray(lw), want)       # bitwise, not approx
+    assert lw[0] == lw[3]
+
+
 def test_cli_refuses_unknown_channel(tmp_path):
     pack = tmp_path / "pack"
     _toy_pack(pack)
