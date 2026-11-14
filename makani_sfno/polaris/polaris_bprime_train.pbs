@@ -33,8 +33,11 @@
 # ============================================================================
 EXP_DIR=/eagle/projects/lighthouse-uchicago/members/mehta5/runs/makani_mn_scaling
 G4D_DIR="${EXP_DIR}/e3sm_mn_scaling/f_nosoil_4n_b32_e23_scratch_fp32_dryair_nf4"
+G4D_CKPT="${G4D_DIR}/training_checkpoints"
 PREREG=/eagle/projects/lighthouse-uchicago/members/mehta5/runs/makani_eval/bprime_2026-11-14/prereg_bprime.md
-LAUNCHER="${PBS_O_WORKDIR}/polaris/polaris_makani_multinode_scaling.pbs"
+# BPRIME_TEST_LAUNCHER exists only for G0b, which points it at a stub so a wrongly taken launch path
+# fails loudly; submit_bprime.sh never sets it (qsub -v passes only the listed variables).
+LAUNCHER="${BPRIME_TEST_LAUNCHER:-${PBS_O_WORKDIR}/polaris/polaris_makani_multinode_scaling.pbs}"
 CHECK="${PBS_O_WORKDIR}/polaris/bprime_ckpt_check.py"
 JOBID="${PBS_JOBID%%.*}"
 STAMP="${JOBID}_$(date -u +%Y%m%dT%H%M%SZ)"   # a requeue keeps the job id; the stamp keeps each start's files
@@ -69,6 +72,7 @@ if [ "${_n}" -lt 300 ]; then echo "ERROR PINNED_SET_TOO_SMALL: only ${_n} files 
 if [ ${#_drift[@]} -gt 0 ]; then
     echo "ERROR WORKTREE_DRIFT: ${#_drift[@]} of ${_n} pinned files differ from HEAD ${_head}: ${_drift[*]:0:10}"; exit 2
 fi
+echo "launcher ${LAUNCHER}"
 echo "worktree ${WT_ROOT} @ ${_head}: ${_n} pinned files match HEAD; config sha256 $(sha256sum "${PBS_O_WORKDIR}/polaris/${CONFIG_YAML}" | cut -c1-16)"
 # PREFLIGHT_ONLY=1 stops here: G0b runs this preamble on a compute node before any arm is submitted.
 if [ "${PREFLIGHT_ONLY:-0}" = "1" ]; then echo "BPRIME_PREFLIGHT_OK arm=${ARM} files=${_n}"; exit 0; fi
@@ -82,7 +86,7 @@ LAUNCH=1
 if compgen -G "${CKPT_DIR}/ckpt_mp0_v*.tar" > /dev/null; then
     echo "restart: ${CKPT_DIR} has checkpoints"
     "${SYSPY}" "${CHECK}" newest "${CKPT_DIR}" "${STAMP}" || { echo "ERROR BPRIME_RESTART_STATE (see above)"; exit 2; }
-    if [ -f "${FINAL}" ] && "${SYSPY}" "${CHECK}" verify "${CKPT_DIR}" "${G4D_DIR}" "v$(( EPOCHS - 1 ))" > /dev/null; then
+    if [ -f "${FINAL}" ] && "${SYSPY}" "${CHECK}" verify "${CKPT_DIR}" "${G4D_CKPT}" "v$(( EPOCHS - 1 ))" > /dev/null; then
         echo "final checkpoint $(basename "${FINAL}") already healthy: training is complete, verdict only"
         LAUNCH=0
     fi
@@ -114,7 +118,7 @@ else
     echo "verdict on a run finished by an earlier start: launcher tokens not required (final checkpoint verified above)"
 fi
 [ -f "${FINAL}" ] || fail+=(ckpt_v$(( EPOCHS - 1 ))_missing)
-"${SYSPY}" "${CHECK}" verify "${CKPT_DIR}" "${G4D_DIR}" "v15,v35,v$(( EPOCHS - 1 ))" || fail+=(checkpoints_differ_from_g4d)
+"${SYSPY}" "${CHECK}" verify "${CKPT_DIR}" "${G4D_CKPT}" "v15,v35,v$(( EPOCHS - 1 ))" || fail+=(checkpoints_differ_from_g4d)
 "${SYSPY}" "${CHECK}" config "${RUN_DIR}/config.json" "${G4D_DIR}/config.json" "${ARM}" \
     "${PBS_O_WORKDIR}/polaris/e3sm_alldata_nosoil_bprime.yaml" "${EPOCHS}" || fail+=(config_differs_from_g4d)
 "${SYSPY}" "${CHECK}" weights "${RUN_DIR}/loss_channel_weights.json" "${ARM}" \

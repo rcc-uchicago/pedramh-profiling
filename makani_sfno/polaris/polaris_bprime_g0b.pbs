@@ -76,24 +76,34 @@ for arm in bprime control; do
 done
 
 echo "=== 4. the wrapper's verdict code on fabricated finished runs ==="
-# A run dir whose v15/v35/v42 are symlinks to G4D's (healthy, and equal to G4D by construction), a
-# config.json that is G4D's with the arm's allowed changes, G0's smoke weight record, and a one-start
-# log. The wrapper must take the "training is complete" path and print BPRIME_TRAIN_OK; with one
-# undeclared optimizer change it must print BPRIME_TRAIN_FAILED. Removed afterwards (only the links).
+# A run dir whose v15/v35/v42 are small zips holding only G4D's data.pkl for those versions (all the
+# checker reads; nothing links to G4D's real files, so a stray launch cannot touch them), a config.json
+# that is G4D's with the arm's allowed changes, G0's smoke weight record, and a one-start log. The
+# wrapper must take the "training is complete" path and print BPRIME_TRAIN_OK; with one undeclared
+# optimizer change it must print BPRIME_TRAIN_FAILED. The launcher is a stub that fails loudly, and
+# any scaling row goes to a scratch CSV. Everything is removed afterwards.
 EXPRUN="${MEMBER_ROOT}/runs/makani_mn_scaling"
 G4D="${EXPRUN}/e3sm_mn_scaling/f_nosoil_4n_b32_e23_scratch_fp32_dryair_nf4"
+STUB="${OUT}/stub_launcher.sh"
+printf '#!/bin/bash\necho "ERROR FAKE_LAUNCHER_CALLED: the wrapper tried to train a finished run"\nexit 1\n' > "${STUB}"
 fake_run() {   # fake_run <arm> <tag> <drift 0|1> -> prints the wrapper's last lines into ${OUT}/fake_<tag>.log
     local arm="$1" tag="$2" drift="$3" run="g0b_fake_${2}_${JOBID}"
     local rd="${EXPRUN}/e3sm_mn_scaling/${run}" cfg seed=""
     [ "${arm}" = "bprime" ] && cfg=e3sm_alldata_nosoil_bprime.yaml || { cfg=e3sm_alldata_nosoil.yaml; seed=1; }
     mkdir -p "${rd}/training_checkpoints" || return 1
-    for v in 15 35 42; do ln -s "${G4D}/training_checkpoints/ckpt_mp0_v${v}.tar" "${rd}/training_checkpoints/"; done
     "${PY}" - "${G4D}/config.json" "${rd}" "${arm}" "${MAKANI_ROOT}/polaris" \
         "${EXPRUN}/e3sm_mn_scaling/smoke_${arm}_7846086/loss_channel_weights.json" "${EXPRUN}/${run}.log" "${drift}" <<'PY'
-import json, shutil, sys
+import json, os, shutil, sys, time, zipfile
 g4d, rd, arm, pol, rec, log, drift = sys.argv[1:]
 sys.path.insert(0, pol)
 import bprime_ckpt_check as bc
+for v in (15, 35, 42):   # oldest first: v42 must be the newest by mtime, as in a real run
+    with zipfile.ZipFile(os.path.join(os.path.dirname(g4d), "training_checkpoints", "ckpt_mp0_v%d.tar" % v)) as z:
+        name = [n for n in z.namelist() if n == "data.pkl" or n.endswith("/data.pkl")][0]
+        blob = z.read(name)
+    with zipfile.ZipFile(os.path.join(rd, "training_checkpoints", "ckpt_mp0_v%d.tar" % v), "w") as o:
+        o.writestr(name, blob)
+    time.sleep(0.05)
 c = json.load(open(g4d))
 c.update(max_epochs=43, resuming=False, experiment_dir=rd, wandb_dir=rd, _yaml_filename=rd + ".yaml",
          checkpoint_path=rd + "/training_checkpoints/ckpt_mp{mp_rank}_v{checkpoint_version}.tar",
@@ -110,18 +120,19 @@ seed = "x 0: TRAINING_SEED 1 (weight init + sampler shuffle)\n" if arm == "contr
 open(log, "w").write(seed + "".join("x 0: INFO:root:Epoch %d summary:\n" % e for e in range(1, 44)))
 PY
     env -u SEED ARM="${arm}" RUN_NUM="${run}" EPOCHS=43 CONFIG_YAML="${cfg}" WORKTREE_SHA="${SHA}" \
+        BPRIME_TEST_LAUNCHER="${STUB}" MAKANI_SCALING_CSV="${OUT}/fake_scaling.csv" \
         ${seed:+SEED=${seed}} bash "${MAKANI_ROOT}/polaris/polaris_bprime_train.pbs" > "${OUT}/fake_${tag}.log" 2>&1
-    rm -rf "${rd}" "${EXPRUN}/${run}.log"
+    rm -rf "${rd}" "${EXPRUN}/${run}".*log "${EXPRUN}/e3sm_mn_scaling.${run}.yaml"
     grep -E "training is complete|_OK|^ERROR|BPRIME_TRAIN" "${OUT}/fake_${tag}.log" | tail -9
 }
 fake_run bprime bprime 0
-grep -q "training is complete, verdict only" "${OUT}/fake_bprime.log" \
+grep -q "training is complete, verdict only" "${OUT}/fake_bprime.log" && ! grep -q FAKE_LAUNCHER_CALLED "${OUT}/fake_bprime.log" \
     && grep -q "^BPRIME_TRAIN_OK arm=bprime" "${OUT}/fake_bprime.log" && _f1=1
 fake_run control control 0
-grep -q "training is complete, verdict only" "${OUT}/fake_control.log" \
+grep -q "training is complete, verdict only" "${OUT}/fake_control.log" && ! grep -q FAKE_LAUNCHER_CALLED "${OUT}/fake_control.log" \
     && grep -q "^BPRIME_TRAIN_OK arm=control" "${OUT}/fake_control.log" && _f2=1
 fake_run bprime drift 1
-grep -q "^ERROR BPRIME_TRAIN_FAILED config_differs_from_g4d" "${OUT}/fake_drift.log" && _f3=1
+grep -q "^ERROR BPRIME_TRAIN_FAILED config_differs_from_g4d (" "${OUT}/fake_drift.log" && ! grep -q FAKE_LAUNCHER_CALLED "${OUT}/fake_drift.log" && _f3=1
 [ -n "${_f1:-}" ] && [ -n "${_f2:-}" ] && [ -n "${_f3:-}" ] && { OK[verdict]=1; echo "BPRIME_VERDICT_OK (pass x2, drift caught)"; }
 
 echo
