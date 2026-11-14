@@ -31,6 +31,8 @@ done
 NODES=4; LB=2; EPOCHS=43
 RUN_NUM="f_nosoil_${NODES}n_b32_e${EPOCHS}_scratch_fp32_dryair_nf4_${SUFFIX}"
 [ -e "${M}/runs/makani_mn_scaling/e3sm_mn_scaling/${RUN_NUM}" ] && { echo "ERROR RUN_DIR_EXISTS ${RUN_NUM} (would resume)"; exit 2; }
+# The verdict reads every <run>.log / <run>.before_*.log as this run's starts: none may predate it.
+compgen -G "${M}/runs/makani_mn_scaling/${RUN_NUM}.*log" > /dev/null && { echo "ERROR RUN_LOGS_EXIST ${RUN_NUM}"; exit 2; }
 VARS="TARGET_NODES=${NODES},HPAR=1,WPAR=1,LOCAL_BATCH=${LB},FULL=1,EPOCHS=${EPOCHS},EVAL_SAMPLES=512,WANDB=0"
 VARS="${VARS},RUN_NUM=${RUN_NUM},LR=2.0E-3,BETA2=0.95,MAX_GRAD_NORM=32"
 VARS="${VARS},SCHED=CosineAnnealingWarmRestarts,SCHED_T0=20,SCHED_TMULT=1,SCHED_MIN_LR=1.0E-6"

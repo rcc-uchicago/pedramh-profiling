@@ -62,6 +62,13 @@ def main(cfg, g0):
                 z.writestr("archive/data.pkl", pickle.dumps({"epoch": v + 1, "iters": 1}))
             touch_later(os.path.join(ck, "ckpt_mp0_v%d.tar" % v))
         expect(2, "newest", ck, "S2")
+        # newest: a lone damaged v0 (preempted inside the first save) -> quarantined, fresh start
+        ck0 = os.path.join(tmp, "ck0")
+        os.mkdir(ck0)
+        with open(os.path.join(ck0, "ckpt_mp0_v0.tar"), "wb") as f:
+            f.write(b"PK\x03\x04truncated")
+        expect(0, "newest", ck0, "S3")
+        assert os.listdir(ck0) == ["ckpt_mp0_v0.tar.bad_S3"], os.listdir(ck0)
         # config parity
         g = json.load(open(G4D + "/config.json"))
         good = dict(g, max_epochs=43, resuming=False, experiment_dir="/x", checkpoint_path="/x/c",
@@ -93,16 +100,28 @@ def main(cfg, g0):
                 touch_later(p)
                 paths.append(p)
             return paths
-        expect(0, "segments", "bprime", "2", *logs(ep % 1, resume + ep % 2))
-        expect(0, "segments", "bprime", "2", *logs(ep % 1, "started, preempted before any epoch\n", resume + ep % 2))
-        expect(1, "segments", "bprime", "2", *logs(ep % 1, "Resuming from checkpoint /x\n" + ep % 2))
-        expect(1, "segments", "bprime", "2", *logs(ep % 1, resume + "EMA resume: checkpoint /x missing ema_state\n" + ep % 2))
-        expect(1, "segments", "bprime", "2", *logs(resume + ep % 1 + ep % 2))
-        expect(1, "segments", "bprime", "3", *logs(ep % 1, resume + ep % 2))
+        expect(0, "segments", "bprime", "2", "0", *logs(ep % 1, resume + ep % 2))
+        expect(0, "segments", "bprime", "2", "0", *logs(ep % 1, "started, preempted before any epoch\n", resume + ep % 2))
+        expect(1, "segments", "bprime", "2", "0", *logs(ep % 1, "Resuming from checkpoint /x\n" + ep % 2))
+        expect(1, "segments", "bprime", "2", "0", *logs(ep % 1, resume + "EMA resume: checkpoint /x missing ema_state\n" + ep % 2))
+        expect(1, "segments", "bprime", "2", "0", *logs(resume + ep % 1 + ep % 2))
+        expect(1, "segments", "bprime", "3", "0", *logs(ep % 1, resume + ep % 2))
         seed = "TRAINING_SEED 1 (weight init + sampler shuffle)\n"
-        expect(0, "segments", "control", "2", *logs(seed + ep % 1, seed + resume + ep % 2))
-        expect(1, "segments", "control", "2", *logs(seed + ep % 1, resume + ep % 2))
-        expect(1, "segments", "bprime", "1", *logs(seed + ep % 1))
+        expect(0, "segments", "control", "2", "0", *logs(seed + ep % 1, seed + resume + ep % 2))
+        expect(1, "segments", "control", "2", "0", *logs(seed + ep % 1, resume + ep % 2))
+        expect(1, "segments", "bprime", "1", "0", *logs(seed + ep % 1))
+        # the first start preempted before its first save: the next start is legitimately fresh
+        expect(0, "segments", "bprime", "2", "0", *logs("started, preempted before any epoch\n", ep % 1 + ep % 2))
+        expect(0, "segments", "bprime", "2", "0", *logs("pre\n", "pre\n", ep % 1, resume + ep % 2))
+        # ...but a fresh start after a start that HAD trained is a silent restart from scratch
+        expect(1, "segments", "bprime", "2", "0", *logs(ep % 1, ep % 2))
+        # a start that resumed (after an untrained start that saved v0 before its summary) needs its EMA
+        expect(0, "segments", "bprime", "2", "0", *logs("saved v0, killed before the summary\n", resume + ep % 2))
+        expect(1, "segments", "bprime", "2", "0", *logs("saved v0, killed before the summary\n",
+                                                         "Resuming from checkpoint /x\n" + ep % 2))
+        # a run finished by an earlier start, verified by the wrapper: no final summary needed
+        expect(0, "segments", "bprime", "3", "1", *logs(ep % 1, resume + ep % 2))
+        expect(1, "segments", "bprime", "3", "0", *logs(ep % 1, resume + ep % 2))
     finally:
         shutil.rmtree(tmp)
     print("CHECKER_SELFTEST_OK")

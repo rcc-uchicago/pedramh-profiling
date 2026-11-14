@@ -5,8 +5,10 @@ no yaml: it runs on the job's head node, where only the stdlib is known to work.
                                       rule) must open, carry epoch == version+1 and an EMA shadow. A damaged
                                       one -- a preemption inside the ~19 s in-place save + EMA rewrite -- is
                                       renamed <name>.bad_<STAMP> so makani resumes from the one before. At most
-                                      one file is quarantined; a second bad file stops the job.
-                                      -> CKPT_NEWEST_OK version=V | CKPT_NONE | ERROR CKPT_DAMAGED_TWICE
+                                      one file is quarantined; a second bad file stops the job. If the
+                                      quarantined file was the only one (v0), the run starts fresh.
+                                      -> CKPT_NEWEST_OK version=V | CKPT_NONE[_AFTER_QUARANTINE]
+                                         | ERROR CKPT_DAMAGED_TWICE
     verify  CKPT_DIR G4D_DIR V[,V..]  each version: epoch == V+1, EMA present, iters and the stored learning
                                       rate equal G4D's at the same version.         -> CKPT_VERIFY_OK
     config  RUN_CONFIG_JSON G4D_CONFIG_JSON ARM WEIGHTS_YAML EPOCHS
@@ -17,10 +19,13 @@ no yaml: it runs on the job's head node, where only the stdlib is known to work.
                                       the weights makani built (loss_channel_weights.json) equal the committed
                                       list at float32 resolution (B′), or are constant 1/99 (control).
                                       -> TRAIN_LOSS_WEIGHTS_OK
-    segments ARM EPOCHS LOG [LOG..]   continuity over the per-start logs: the first start fresh; every later
-                                      start that trained resumed and reloaded the EMA; no EMA re-seed warning;
-                                      the seed (control) or its absence (B′) at every start; epoch EPOCHS
-                                      summarised.                                   -> SEGMENTS_OK
+    segments ARM EPOCHS FINAL_VERIFIED LOG [LOG..]
+                                      continuity over the per-start logs: the first start fresh; a start that
+                                      trained after an earlier start had trained resumed and reloaded the EMA
+                                      (a start after starts that never finished an epoch may be fresh); no EMA
+                                      re-seed warning; the seed (control) or its absence (B′) at every start;
+                                      epoch EPOCHS summarised, unless FINAL_VERIFIED=1 (the wrapper verified
+                                      the final checkpoint itself).                 -> SEGMENTS_OK
 
 The checkpoint reader is ckpt_lr.py from runs/makani_mn_scaling/g4d_lr_schedule_2026-11-04 (only data.pkl is
 unpickled, tensors stubbed out).
@@ -95,8 +100,10 @@ def cmd_newest(ckpt_dir, stamp):
     while True:
         files = glob.glob(os.path.join(ckpt_dir, "ckpt_mp0_v*.tar"))
         if not files:
-            print("CKPT_NONE dir=%s quarantined=%d" % (ckpt_dir, quarantined))
-            return 0 if quarantined == 0 else 2
+            # Only one file can have been quarantined here, so it was v0 (or the only file): no complete
+            # checkpoint ever existed and makani starts fresh, which is the run's correct continuation.
+            print("CKPT_NONE%s dir=%s" % ("_AFTER_QUARANTINE" if quarantined else "", ckpt_dir))
+            return 0
         newest = max(files, key=os.path.getmtime)
         ok, why = _healthy(newest)
         if ok:
@@ -187,18 +194,19 @@ def cmd_weights(record_json, arm, weights_yaml):
     return 0
 
 
-def cmd_segments(arm, epochs, *logs):
+def cmd_segments(arm, epochs, final_verified, *logs):
     """Continuity over the run's per-start logs (<run>.before_*.log plus <run>.log).
 
-    The first start must be fresh. Every later start that trained must have resumed and reloaded the EMA
-    shadow; no start may warn that the EMA shadow was re-seeded. The control logs its seed at every start;
-    B′ never does. The last epoch's summary appears in some start.
+    makani logs 'Epoch N summary' after saving that epoch's checkpoint, so a start without a summary never
+    left a complete checkpoint behind, and the next start may legitimately begin fresh. Once any start has
+    trained, every later start that trains must resume and reload the EMA shadow. A start that resumed
+    must reload the EMA whatever came before. No start may warn that the EMA shadow was re-seeded.
     """
     segs = sorted((p for p in logs if os.path.isfile(p)), key=os.path.getmtime)
     if not segs:
         print("ERROR SEGMENTS_NONE")
         return 1
-    problems, trained_any = [], False
+    problems, trained_before, summarised = [], False, False
     for i, p in enumerate(segs):
         text = open(p, errors="replace").read()
         trained = re.search(r"INFO:root:Epoch \d+ summary:", text) is not None
@@ -206,27 +214,30 @@ def cmd_segments(arm, epochs, *logs):
         ema_ok = "EMA resume: loaded shadow" in text
         ema_bad = re.search(r"EMA resume: (checkpoint|ema_config mismatch)", text) is not None
         seeded = re.search(r"TRAINING_SEED (\d+) ", text)
+        summarised |= "INFO:root:Epoch %s summary:" % epochs in text
         print("SEGMENT %d %s trained=%d resumed=%d ema_loaded=%d ema_warning=%d seed=%s" % (
             i, os.path.basename(p), trained, resumed, ema_ok, ema_bad, seeded.group(1) if seeded else "-"))
-        trained_any |= trained
         if i == 0 and resumed:
             problems.append("first start resumed from an existing checkpoint")
-        if i > 0 and trained and not (resumed and ema_ok):
-            problems.append("start %d trained without resuming and reloading the EMA" % i)
+        if trained and trained_before and not resumed:
+            problems.append("start %d trained from scratch after an earlier start had trained" % i)
+        if resumed and trained and not ema_ok:
+            problems.append("start %d resumed without reloading the EMA" % i)
         if ema_bad:
             problems.append("start %d re-seeded the EMA shadow" % i)
         if arm == "control" and trained and not (seeded and seeded.group(1) == "1"):
             problems.append("start %d has no TRAINING_SEED 1" % i)
         if arm == "bprime" and seeded:
             problems.append("start %d is seeded" % i)
-    if not any("INFO:root:Epoch %s summary:" % epochs in open(p, errors="replace").read() for p in segs):
+        trained_before |= trained
+    if not summarised and final_verified != "1":
         problems.append("no 'Epoch %s summary' in any start" % epochs)
-    if not trained_any:
+    if not trained_before:
         problems.append("no start trained")
     if problems:
         print("ERROR SEGMENTS_FAILED %s" % problems)
         return 1
-    print("SEGMENTS_OK arm=%s starts=%d" % (arm, len(segs)))
+    print("SEGMENTS_OK arm=%s starts=%d final_verified=%s" % (arm, len(segs), final_verified))
     return 0
 
 
@@ -244,7 +255,7 @@ def main(argv):
             return cmd_config(*args)
         if cmd == "weights" and len(args) == 3:
             return cmd_weights(*args)
-        if cmd == "segments" and len(args) >= 3:
+        if cmd == "segments" and len(args) >= 4:
             return cmd_segments(*args)
     except Exception as exc:  # noqa: BLE001 -- one greppable line, never a bare traceback
         print("ERROR BPRIME_CHECK_%s: %r" % (cmd.upper(), exc))
