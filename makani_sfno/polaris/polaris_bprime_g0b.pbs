@@ -103,7 +103,7 @@ for v in (15, 35, 42):   # oldest first: v42 must be the newest by mtime, as in 
         blob = z.read(name)
     with zipfile.ZipFile(os.path.join(rd, "training_checkpoints", "ckpt_mp0_v%d.tar" % v), "w") as o:
         o.writestr(name, blob)
-    time.sleep(0.05)
+    time.sleep(1.1)   # Lustre mtimes are whole seconds; makani and the checker pick the newest by mtime
 c = json.load(open(g4d))
 c.update(max_epochs=43, resuming=False, experiment_dir=rd, wandb_dir=rd, _yaml_filename=rd + ".yaml",
          checkpoint_path=rd + "/training_checkpoints/ckpt_mp{mp_rank}_v{checkpoint_version}.tar",
