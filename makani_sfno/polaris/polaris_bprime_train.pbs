@@ -12,21 +12,33 @@
 # One training arm of B′ (prereg runs/makani_eval/bprime_2026-11-14/prereg_bprime.md), G4D's
 # recipe from scratch to e43 through the production launcher, unchanged:
 #   ARM=bprime   e3sm_alldata_nosoil_bprime.yaml (capped (sigma/delta)^2 weights), seed unset
-#   ARM=control  e3sm_alldata_nosoil.yaml (G4D's own config), SEED=1
-# A preemption restart (-r y) finds the run dir and makani resumes from its newest
-# checkpoint; the previous log is kept as <run>.before_<job>_<utc stamp>.log.
+#   ARM=control  e3sm_alldata_nosoil.yaml (G4D's own config), SEED=1  (the prereg's arm S1)
 #
-# SUBMIT ONLY THROUGH polaris/submit_bprime.sh, from the pinned arm-bprime worktree: the
-# launcher imports PBS_O_WORKDIR/src at every (re)start, so that tree is READ-ONLY until
-# both arms end.
-# PASS = BPRIME_TRAIN_OK
+# Every start (the first, and each preemption requeue, -r y):
+#   1. the worktree is still at the submitted commit AND every tracked file under src/ and polaris/,
+#      plus polaris_env.sh, still hashes to HEAD (a restart re-imports src/ and re-reads the config);
+#   2. the newest checkpoint is healthy (bprime_ckpt_check.py newest). makani saves in place and the fork
+#      rewrites the file to add the EMA shadow, so a preemption inside that ~19 s leaves a truncated or
+#      EMA-less newest file; it is quarantined as .bad_<stamp> and makani resumes from the one before;
+#   3. if the final checkpoint already exists and is healthy, training is skipped (a preemption after
+#      the last save, during the tail) and only the verdict runs.
+# The verdict (bprime_ckpt_check.py, stdlib only): the launcher tokens, v15/v35/v42 against G4D's
+# (epoch, iters, stored LR, EMA), config.json against G4D's, the weights makani built, and continuity
+# over every start's log (fresh first start, each later start resumed with its EMA, the seed).
+#
+# SUBMIT ONLY THROUGH polaris/submit_bprime.sh, from the pinned arm-bprime worktree, which is
+# READ-ONLY until both arms end. PASS = BPRIME_TRAIN_OK
 # ============================================================================
 EXP_DIR=/eagle/projects/lighthouse-uchicago/members/mehta5/runs/makani_mn_scaling
+G4D_DIR="${EXP_DIR}/e3sm_mn_scaling/f_nosoil_4n_b32_e23_scratch_fp32_dryair_nf4"
+PREREG=/eagle/projects/lighthouse-uchicago/members/mehta5/runs/makani_eval/bprime_2026-11-14/prereg_bprime.md
 LAUNCHER="${PBS_O_WORKDIR}/polaris/polaris_makani_multinode_scaling.pbs"
+CHECK="${PBS_O_WORKDIR}/polaris/bprime_ckpt_check.py"
 JOBID="${PBS_JOBID%%.*}"
 STAMP="${JOBID}_$(date -u +%Y%m%dT%H%M%SZ)"   # a requeue keeps the job id; the stamp keeps each start's files
 SYSPY=/usr/bin/python3
 echo "=== bprime_train $(date -Iseconds) job ${JOBID} arm ${ARM:-?} on $(hostname) ==="
+echo "prereg sha256 $(sha256sum "${PREREG}" | cut -c1-16)"
 
 for _v in ARM RUN_NUM EPOCHS CONFIG_YAML WORKTREE_SHA; do
     if [ -z "${!_v:-}" ]; then echo "ERROR BPRIME_KNOB_UNSET: ${_v}"; exit 2; fi
@@ -38,59 +50,74 @@ case "${ARM}" in
                  || { echo "ERROR BPRIME_ARM_MISMATCH: control needs G4D's config and SEED=1"; exit 2; } ;;
     *) echo "ERROR BPRIME_ARM_INVALID ${ARM} (bprime | control)"; exit 2 ;;
 esac
-_head=$(git -C "${PBS_O_WORKDIR}" rev-parse --short=12 HEAD)
+
+# ---- 1. the code this start will import is the submitted commit, byte for byte --------
+WT_ROOT="$(git -C "${PBS_O_WORKDIR}" rev-parse --show-toplevel)"
+_head=$(git -C "${WT_ROOT}" rev-parse --short=12 HEAD)
 if [ "${_head}" != "${WORKTREE_SHA}" ]; then
     echo "ERROR WORKTREE_MOVED: HEAD ${_head} != submitted ${WORKTREE_SHA}"; exit 2
 fi
-echo "worktree ${PBS_O_WORKDIR} @ ${_head}; launcher sha256 $(sha256sum "${LAUNCHER}" | cut -c1-16)"
+_n=0; _drift=()
+while read -r f; do
+    _n=$(( _n + 1 ))
+    [ "$(git -C "${WT_ROOT}" show "HEAD:${f}" | sha256sum | cut -d' ' -f1)" = \
+      "$(sha256sum < "${WT_ROOT}/${f}" | cut -d' ' -f1)" ] || _drift+=("${f}")
+done < <(git -C "${WT_ROOT}" ls-tree -r --name-only HEAD makani_sfno/src makani_sfno/polaris; echo polaris_env.sh)
+if [ ${#_drift[@]} -gt 0 ]; then
+    echo "ERROR WORKTREE_DRIFT: ${#_drift[@]} of ${_n} pinned files differ from HEAD ${_head}: ${_drift[*]:0:10}"; exit 2
+fi
+echo "worktree ${WT_ROOT} @ ${_head}: ${_n} pinned files match HEAD; config sha256 $(sha256sum "${PBS_O_WORKDIR}/polaris/${CONFIG_YAML}" | cut -c1-16)"
+# PREFLIGHT_ONLY=1 stops here: G0b runs this preamble on a compute node before any arm is submitted.
+if [ "${PREFLIGHT_ONLY:-0}" = "1" ]; then echo "BPRIME_PREFLIGHT_OK arm=${ARM} files=${_n}"; exit 0; fi
 
+# ---- 2/3. checkpoint state ------------------------------------------------------------
 RUN_DIR="${EXP_DIR}/e3sm_mn_scaling/${RUN_NUM}"
 CKPT_DIR="${RUN_DIR}/training_checkpoints"
 LOG="${EXP_DIR}/${RUN_NUM}.log"
+FINAL="${CKPT_DIR}/ckpt_mp0_v$(( EPOCHS - 1 )).tar"
+LAUNCH=1
 if compgen -G "${CKPT_DIR}/ckpt_mp0_v*.tar" > /dev/null; then
-    echo "restart: ${CKPT_DIR} has checkpoints; makani resumes from the newest"
+    echo "restart: ${CKPT_DIR} has checkpoints"
+    "${SYSPY}" "${CHECK}" newest "${CKPT_DIR}" "${STAMP}" || { echo "ERROR BPRIME_RESTART_STATE (see above)"; exit 2; }
+    if [ -f "${FINAL}" ] && "${SYSPY}" "${CHECK}" verify "${CKPT_DIR}" "${G4D_DIR}" "v$(( EPOCHS - 1 ))" > /dev/null; then
+        echo "final checkpoint $(basename "${FINAL}") already healthy: training is complete, verdict only"
+        LAUNCH=0
+    fi
 else
-    mkdir -p "${CKPT_DIR}" || exit 2
+    mkdir -p "${CKPT_DIR}" "${RUN_DIR}/wandb" || exit 2
     lfs setstripe -c 8 -S 4M "${CKPT_DIR}" 2>/dev/null || echo "WARN STRIPE_FAILED: default layout"
     echo "first start: fresh run dir"
 fi
-[ -f "${LOG}" ] && mv "${LOG}" "${EXP_DIR}/${RUN_NUM}.before_${STAMP}.log"
 
 # ---- the launcher, unchanged ------------------------------------------------------
-LAUNCH_OUT="${RUN_DIR}/launcher_${STAMP}.out"
-set -o pipefail
-bash "${LAUNCHER}" 2>&1 | tee "${LAUNCH_OUT}"
-rc=$?
-set +o pipefail
-echo "=== launcher rc=${rc} $(date -Iseconds) ==="
-grep -v " NCCL INFO " "${LAUNCH_OUT}" > "${LAUNCH_OUT}.tmp" && mv "${LAUNCH_OUT}.tmp" "${LAUNCH_OUT}"
-
-# ---- verdict: tokens, the last checkpoint, and the weights makani built -------------
-fail=()
-grep -q "MAKANI_MN_SCALING_OK" "${LAUNCH_OUT}" || fail+=(launcher_not_ok)
-grep -q "EMA_ASSERT_OK" "${LAUNCH_OUT}" || fail+=(ema_unconfirmed)
-grep -q "INFO:root:Epoch ${EPOCHS} summary:" "${LOG}" || fail+=(epoch_${EPOCHS}_missing)
-[ -f "${CKPT_DIR}/ckpt_mp0_v$(( EPOCHS - 1 )).tar" ] || fail+=(ckpt_v$(( EPOCHS - 1 ))_missing)
-"${SYSPY}" - "${RUN_DIR}/loss_channel_weights.json" "${PBS_O_WORKDIR}/polaris/${CONFIG_YAML}" "${ARM}" <<'PY' || fail+=(loss_weights_wrong)
-import json, os, sys
-import yaml
-rec = json.load(open(sys.argv[1]))
-got = rec["weights"]
-if sys.argv[3] == "control":
-    ok = len(got) == 99 and max(got) == min(got)
-else:
-    key = os.path.splitext(os.path.basename(sys.argv[2]))[0]
-    want = yaml.safe_load(open(sys.argv[2]))[key]["losses"][0]["channel_weights"][0]
-    # makani holds float32; compare at float32 resolution
-    ok = len(got) == len(want) == 99 and max(abs(g - w) / w for g, w in zip(got, want)) < 1e-6
-print("TRAIN_LOSS_WEIGHTS arm=%s n=%d ok=%s sha256_f32=%s" % (sys.argv[3], len(got), ok, rec.get("sha256_f32")))
-sys.exit(0 if ok else 1)
-PY
-if [ "${ARM}" = "control" ]; then
-    cat "${RUN_DIR}/out.log" "${LOG}" 2>/dev/null | grep -q "TRAINING_SEED 1 " || fail+=(seed_not_logged)
-else
-    cat "${RUN_DIR}/out.log" "${LOG}" 2>/dev/null | grep -q "TRAINING_SEED" && fail+=(unexpected_seed)
+rc=0
+if [ "${LAUNCH}" = "1" ]; then
+    [ -f "${LOG}" ] && mv "${LOG}" "${EXP_DIR}/${RUN_NUM}.before_${STAMP}.log"
+    LAUNCH_OUT="${RUN_DIR}/launcher_${STAMP}.out"
+    set -o pipefail
+    bash "${LAUNCHER}" 2>&1 | tee "${LAUNCH_OUT}"
+    rc=$?
+    set +o pipefail
+    echo "=== launcher rc=${rc} $(date -Iseconds) ==="
+    grep -v " NCCL INFO " "${LAUNCH_OUT}" > "${LAUNCH_OUT}.tmp" && mv "${LAUNCH_OUT}.tmp" "${LAUNCH_OUT}"
 fi
+
+# ---- verdict ------------------------------------------------------------------------
+fail=()
+# The launcher tokens of the start that trained the last epoch (this one, or an earlier one if this
+# start only found a finished run).
+_outs=$(ls -t "${RUN_DIR}"/launcher_*.out 2>/dev/null)
+_last_ok=""
+for o in ${_outs}; do grep -q "MAKANI_MN_SCALING_OK" "${o}" && grep -q "EMA_ASSERT_OK" "${o}" && { _last_ok="${o}"; break; }; done
+[ -n "${_last_ok}" ] || fail+=(launcher_not_ok)
+[ "${LAUNCH}" = "1" ] && [ "${_last_ok}" != "${LAUNCH_OUT:-}" ] && fail+=(this_start_not_ok)
+[ -f "${FINAL}" ] || fail+=(ckpt_v$(( EPOCHS - 1 ))_missing)
+"${SYSPY}" "${CHECK}" verify "${CKPT_DIR}" "${G4D_DIR}" "v15,v35,v$(( EPOCHS - 1 ))" || fail+=(checkpoints_differ_from_g4d)
+"${SYSPY}" "${CHECK}" config "${RUN_DIR}/config.json" "${G4D_DIR}/config.json" "${ARM}" \
+    "${PBS_O_WORKDIR}/polaris/e3sm_alldata_nosoil_bprime.yaml" "${EPOCHS}" || fail+=(config_differs_from_g4d)
+"${SYSPY}" "${CHECK}" weights "${RUN_DIR}/loss_channel_weights.json" "${ARM}" \
+    "${PBS_O_WORKDIR}/polaris/e3sm_alldata_nosoil_bprime.yaml" || fail+=(loss_weights_wrong)
+"${SYSPY}" "${CHECK}" segments "${ARM}" "${EPOCHS}" "${EXP_DIR}/${RUN_NUM}".before_*.log "${LOG}" || fail+=(segments_broken)
 if [ ${#fail[@]} -eq 0 ]; then
     echo "BPRIME_TRAIN_OK arm=${ARM} run=${RUN_NUM} job=${JOBID} epochs_to=${EPOCHS}"
     exit 0

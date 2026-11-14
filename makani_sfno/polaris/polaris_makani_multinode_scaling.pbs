@@ -506,6 +506,8 @@ if _pck:
 # -v SEED=<int> seeds weight init and the sampler shuffle (train_plasim._maybe_seed_training).
 # Unset = no `seed` key = makani's unseeded default, i.e. every earlier run's init and
 # data order. It exists for seed controls, which must differ from the run they control.
+# SEED=0 is NOT the default: it renders `seed: 0`, i.e. torch.manual_seed(0) (the sampler
+# stays at 0). Leave SEED unset for the default.
 _seed = _os.environ.get("SEED")
 if _seed:
     keys += [("seed", int(_seed))]

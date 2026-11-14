@@ -21,7 +21,8 @@ esac
 case "${HERE}" in */.claude/worktrees/arm-bprime/makani_sfno) ;; *) echo "ERROR NOT_PINNED_WORKTREE: ${HERE}"; exit 2 ;; esac
 SHA="$(git -C "${HERE}" rev-parse --short=12 HEAD)"
 # The config the job will read must be the committed one, byte for byte (object-only git, no tree walk).
-for f in "polaris/${CFG}" polaris/polaris_bprime_train.pbs polaris/polaris_makani_multinode_scaling.pbs \
+for f in "polaris/${CFG}" polaris/e3sm_alldata_nosoil_bprime.yaml polaris/polaris_bprime_train.pbs \
+         polaris/polaris_makani_multinode_scaling.pbs polaris/bprime_ckpt_check.py \
          src/sfno_training/train_plasim.py src/sfno_training/trainer/plasim_trainer.py; do
     want=$(git -C "${HERE}" show "HEAD:makani_sfno/${f}" | sha256sum | cut -d' ' -f1)
     got=$(sha256sum "${HERE}/${f}" | cut -d' ' -f1)
