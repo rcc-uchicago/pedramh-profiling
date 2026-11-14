@@ -17,6 +17,8 @@
 #      interpreter) on a compute node, against G4D's real checkpoints       -> CHECKER_SELFTEST_OK
 #   3. the training wrapper's real every-start preamble (knobs, HEAD, every
 #      pinned file hashed against HEAD) for both arms, PREFLIGHT_ONLY=1      -> BPRIME_PREFLIGHT_OK x2
+#   4. the wrapper's verdict code end to end on fabricated finished runs
+#      (links to G4D's checkpoints): both arms pass, a config drift fails    -> BPRIME_VERDICT_OK
 # PASS = BPRIME_G0B_OK. Submit from arm-bprime/makani_sfno:  qsub -o <study>/g0/ polaris/polaris_bprime_g0b.pbs
 # ============================================================================
 set -u
@@ -73,11 +75,60 @@ for arm in bprime control; do
     grep -q "^BPRIME_PREFLIGHT_OK arm=${arm}" "${OUT}/preflight_${arm}.log" && OK[pre_${arm}]=1
 done
 
+echo "=== 4. the wrapper's verdict code on fabricated finished runs ==="
+# A run dir whose v15/v35/v42 are symlinks to G4D's (healthy, and equal to G4D by construction), a
+# config.json that is G4D's with the arm's allowed changes, G0's smoke weight record, and a one-start
+# log. The wrapper must take the "training is complete" path and print BPRIME_TRAIN_OK; with one
+# undeclared optimizer change it must print BPRIME_TRAIN_FAILED. Removed afterwards (only the links).
+EXPRUN="${MEMBER_ROOT}/runs/makani_mn_scaling"
+G4D="${EXPRUN}/e3sm_mn_scaling/f_nosoil_4n_b32_e23_scratch_fp32_dryair_nf4"
+fake_run() {   # fake_run <arm> <tag> <drift 0|1> -> prints the wrapper's last lines into ${OUT}/fake_<tag>.log
+    local arm="$1" tag="$2" drift="$3" run="g0b_fake_${2}_${JOBID}"
+    local rd="${EXPRUN}/e3sm_mn_scaling/${run}" cfg seed=""
+    [ "${arm}" = "bprime" ] && cfg=e3sm_alldata_nosoil_bprime.yaml || { cfg=e3sm_alldata_nosoil.yaml; seed=1; }
+    mkdir -p "${rd}/training_checkpoints" || return 1
+    for v in 15 35 42; do ln -s "${G4D}/training_checkpoints/ckpt_mp0_v${v}.tar" "${rd}/training_checkpoints/"; done
+    "${PY}" - "${G4D}/config.json" "${rd}" "${arm}" "${MAKANI_ROOT}/polaris" \
+        "${EXPRUN}/e3sm_mn_scaling/smoke_${arm}_7846086/loss_channel_weights.json" "${EXPRUN}/${run}.log" "${drift}" <<'PY'
+import json, shutil, sys
+g4d, rd, arm, pol, rec, log, drift = sys.argv[1:]
+sys.path.insert(0, pol)
+import bprime_ckpt_check as bc
+c = json.load(open(g4d))
+c.update(max_epochs=43, resuming=False, experiment_dir=rd, wandb_dir=rd, _yaml_filename=rd + ".yaml",
+         checkpoint_path=rd + "/training_checkpoints/ckpt_mp{mp_rank}_v{checkpoint_version}.tar",
+         best_checkpoint_path=rd + "/training_checkpoints/best_ckpt_mp{mp_rank}.tar")
+if arm == "bprime":
+    c["losses"] = [dict(c["losses"][0], channel_weights=[bc.committed_weights(pol + "/e3sm_alldata_nosoil_bprime.yaml")])]
+else:
+    c["seed"] = 1
+if drift == "1":
+    c["optimizer_beta2"] = 0.999
+json.dump(c, open(rd + "/config.json", "w"))
+shutil.copy(rec, rd + "/loss_channel_weights.json")
+seed = "x 0: TRAINING_SEED 1 (weight init + sampler shuffle)\n" if arm == "control" else ""
+open(log, "w").write(seed + "".join("x 0: INFO:root:Epoch %d summary:\n" % e for e in range(1, 44)))
+PY
+    env -u SEED ARM="${arm}" RUN_NUM="${run}" EPOCHS=43 CONFIG_YAML="${cfg}" WORKTREE_SHA="${SHA}" \
+        ${seed:+SEED=${seed}} bash "${MAKANI_ROOT}/polaris/polaris_bprime_train.pbs" > "${OUT}/fake_${tag}.log" 2>&1
+    rm -rf "${rd}" "${EXPRUN}/${run}.log"
+    grep -E "training is complete|_OK|^ERROR|BPRIME_TRAIN" "${OUT}/fake_${tag}.log" | tail -9
+}
+fake_run bprime bprime 0
+grep -q "training is complete, verdict only" "${OUT}/fake_bprime.log" \
+    && grep -q "^BPRIME_TRAIN_OK arm=bprime" "${OUT}/fake_bprime.log" && _f1=1
+fake_run control control 0
+grep -q "training is complete, verdict only" "${OUT}/fake_control.log" \
+    && grep -q "^BPRIME_TRAIN_OK arm=control" "${OUT}/fake_control.log" && _f2=1
+fake_run bprime drift 1
+grep -q "^ERROR BPRIME_TRAIN_FAILED config_differs_from_g4d" "${OUT}/fake_drift.log" && _f3=1
+[ -n "${_f1:-}" ] && [ -n "${_f2:-}" ] && [ -n "${_f3:-}" ] && { OK[verdict]=1; echo "BPRIME_VERDICT_OK (pass x2, drift caught)"; }
+
 echo
 echo "sections ok: ${!OK[*]}"
-if [ "${#OK[@]}" -eq 4 ]; then
+if [ "${#OK[@]}" -eq 5 ]; then
     echo "BPRIME_G0B_OK job=${JOBID} head=${SHA} out=${OUT}"
 else
-    echo "ERROR BPRIME_G0B_INCOMPLETE ok=${!OK[*]} (want tests selftest pre_bprime pre_control)"
+    echo "ERROR BPRIME_G0B_INCOMPLETE ok=${!OK[*]} (want tests selftest pre_bprime pre_control verdict)"
     exit 1
 fi
