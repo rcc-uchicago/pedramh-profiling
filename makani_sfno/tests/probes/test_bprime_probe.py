@@ -238,3 +238,30 @@ def test_fetch_batch_keeps_the_first_samples():
     assert ids == [7, 6] and gdata[0].shape == (2, 2)
     gdata, ids = bp._fetch_batch(tr, idx, 2, keep=1)
     assert ids == [7] and gdata[0].shape == (1, 2) and float(gdata[1][0, 0]) == 7.0
+
+
+def test_grad_fn_is_freed_by_refcount_alone():
+    """The H gradient closure must not be a reference cycle: its batch has to be freed without gc (G0 7854478)."""
+    import gc
+    import weakref
+
+    class _Batch:
+        pass
+
+    batch = _Batch()
+    ref = weakref.ref(batch)
+    model = torch.nn.Linear(2, 1)
+    tr = types.SimpleNamespace(
+        model_train=model, amp_enabled=False, amp_dtype=torch.float32,
+        preprocessor=types.SimpleNamespace(cache_unpredicted_features=lambda *g: (torch.ones(1, 2), torch.ones(1, 1)),
+                                           flatten_history=lambda x: x),
+        loss_obj=lambda pred, tar, inp=None: ((pred - tar) ** 2).mean())
+    fn = bp._make_grad_fn(tr, list(model.parameters()), [batch])
+    fn()
+    assert fn.holder["loss"] >= 0.0
+    gc.disable()
+    try:
+        del fn, batch
+        assert ref() is None, "the closure kept its batch alive without gc"
+    finally:
+        gc.enable()

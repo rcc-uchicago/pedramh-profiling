@@ -115,6 +115,8 @@ grep -q "BPRIME_PROBE_INSTALL arm=bprime world=4 start_epoch=23 iters=31464 lr=0
 grep -q "BPRIME_PROBE_H_DONE arm=bprime restore_exact=1" "${OUT}/smoke.out" || fail+=(h_restore)
 [ "$(grep -c "BPRIME_PROBE_H arm=bprime" "${OUT}/smoke.out")" -ge 4 ] || fail+=(h_lines)
 grep -q "BPRIME_PROBE_SKIP step=" "${OUT}/smoke.out" || fail+=(no_skip)
+_leak=$(grep -o "BPRIME_PROBE_MEM .*leak_mb=-\?[0-9]*" "${OUT}/smoke.out" | head -1 | sed 's/.*leak_mb=//')
+{ [ -n "${_leak}" ] && [ "${_leak#-}" -le 64 ]; } || fail+=(h_leak_${_leak:-none})
 grep -q "BPRIME_PROBE_R_DONE steps=12 " "${OUT}/smoke.out" || fail+=(r_steps)
 [ "$(ls "${PDIR}"/r_rank0[0-3].npz 2>/dev/null | wc -l)" = "4" ] || fail+=(r_files)
 grep -q "BPRIME_PROBE_SUMMARY arm=bprime" "${OUT}/smoke_summary.log" || fail+=(summary)

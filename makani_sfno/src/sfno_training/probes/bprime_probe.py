@@ -197,6 +197,11 @@ def _fetch_batch(trainer, idx: List[int], step: int, keep: Optional[int] = None)
 
 
 def _make_grad_fn(trainer, params, gdata):
+    # The last loss lives in a holder dict, not on grad_fn itself. A function that names itself in its own body
+    # is a reference cycle, which refcounting never frees, so it kept this batch's GPU tensors alive into training
+    # (G0 7854478 ran out of memory at e24 step 11).
+    holder = {"loss": float("nan")}
+
     def grad_fn():
         trainer.model_train.zero_grad(set_to_none=True)
         inp, tar = trainer.preprocessor.cache_unpredicted_features(*gdata)
@@ -206,10 +211,10 @@ def _make_grad_fn(trainer, params, gdata):
             pred = trainer.model_train(inp)
             loss = trainer.loss_obj(pred, tar, inp=inp)
         loss.backward()
-        grad_fn.last_loss = float(loss.detach())
+        holder["loss"] = float(loss.detach())
         return [_rv(p.grad) for p in params]
 
-    grad_fn.last_loss = float("nan")
+    grad_fn.holder = holder
     return grad_fn
 
 
@@ -246,7 +251,7 @@ def variant_weights(orig: torch.Tensor, names: Sequence[str], op, chans) -> torc
 
 def _noise_floor(gfn):
     g1 = [x.detach().clone() for x in gfn()]
-    loss0 = gfn.last_loss
+    loss0 = gfn.holder["loss"]
     g2 = gfn()
     gnorm = _norm(g2)
     for a, b in zip(g1, g2):
@@ -294,6 +299,7 @@ def run_sharpness(trainer, steps: Sequence[int], iters: int, rms0: float, eta_re
     loss variant, all with the same Adam preconditioner; the loss's channel weights are restored exactly."""
     rank, _ = _world()
     t0 = time.time()
+    mem0 = torch.cuda.memory_allocated() if torch.cuda.is_available() else 0
     trainer._set_train()
     params = [p for p in trainer.model.parameters() if p.requires_grad]
     D = adam_sqrt_inv_preconditioner(trainer.optimizer, params)
@@ -356,7 +362,14 @@ def run_sharpness(trainer, steps: Sequence[int], iters: int, rms0: float, eta_re
     trainer.model_train.zero_grad(set_to_none=True)
     bad = max(float((_rv(p.data) - t).abs().max()) for p, t in zip(params, theta0))
     del theta0, D
+    import gc
+    gc.collect()
     torch.cuda.empty_cache()
+    mem1 = torch.cuda.memory_allocated() if torch.cuda.is_available() else 0
+    res["mem_allocated_before_after_mb"] = [mem0 / 2 ** 20, mem1 / 2 ** 20]
+    if rank == 0:
+        print("BPRIME_PROBE_MEM before_h_mb=%.0f after_h_mb=%.0f leak_mb=%.0f" % (
+            mem0 / 2 ** 20, mem1 / 2 ** 20, (mem1 - mem0) / 2 ** 20), flush=True)
     if bad != 0.0:
         raise RuntimeError("ERROR BPRIME_PROBE_RESTORE max_abs_diff=%g" % bad)
     if not torch.equal(cw, orig_w):
