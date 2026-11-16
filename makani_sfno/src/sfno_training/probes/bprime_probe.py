@@ -25,6 +25,8 @@ Knobs (environment):
 - BPRIME_PROBE_H_VARIANTS: loss-weight variants for H (addendum 1, probe HZ), e.g.
   'full;z3low_off=-Z3_l13,Z3_l14'. Unset means H as in the base prereg.
 - BPRIME_PROBE_H_ONLY: 1 means stop after H. No epoch is trained and no R hooks are installed.
+- BPRIME_PROBE_H_SAMPLES_PER_RANK: samples per rank in H's batches, default 1 (two plus the probe's vectors
+  overflow the A100; prereg amendment 1).
 """
 
 from __future__ import annotations
@@ -184,9 +186,11 @@ def _epoch_indices(trainer) -> List[int]:
     return [int(i) for i in iter(sampler)]
 
 
-def _fetch_batch(trainer, idx: List[int], step: int):
+def _fetch_batch(trainer, idx: List[int], step: int, keep: Optional[int] = None):
+    """This rank's samples of the epoch's ``step``-th batch, optionally only its first ``keep``. H keeps 1:
+    two samples plus the probe's vectors overflow a 40 GB A100 (G0 7854392; prereg amendment 1)."""
     bs = int(trainer.params.batch_size)
-    ids = idx[(step - 1) * bs: step * bs]
+    ids = idx[(step - 1) * bs: step * bs][:keep]
     ds = trainer.train_dataloader.dataset
     data = torch.utils.data.default_collate([ds[i] for i in ids])
     return [x.to(trainer.device) for x in data], ids
@@ -301,12 +305,13 @@ def run_sharpness(trainer, steps: Sequence[int], iters: int, rms0: float, eta_re
     idx = _epoch_indices(trainer)
     res = {"arm": os.environ.get("BPRIME_PROBE_ARM", "?"), "eta": eta, "eta_ref": eta_ref, "beta1": beta1,
            "adam_threshold": adam_thr, "n_elements": n_el, "iters": iters, "batches": [],
-           "variants_spec": [list(v[:2]) + [v[2]] for v in (variants or [])]}
+           "variants_spec": [list(v[:2]) + [v[2]] for v in (variants or [])],
+           "samples_per_rank": int(os.environ.get("BPRIME_PROBE_H_SAMPLES_PER_RANK", "1"))}
     cw = trainer.loss_obj.channel_weights
     orig_w = cw.detach().clone()
     names = list(trainer.params.channel_names)
     for s in steps:
-        gdata, ids = _fetch_batch(trainer, idx, s)
+        gdata, ids = _fetch_batch(trainer, idx, s, keep=int(os.environ.get("BPRIME_PROBE_H_SAMPLES_PER_RANK", "1")))
         gfn = _make_grad_fn(trainer, params, gdata)
         loss0, gnorm, noise = _noise_floor(gfn)
         brec = {"step": s, "ids_rank": ids, "loss": loss0, "gnorm": gnorm, "noise": noise}

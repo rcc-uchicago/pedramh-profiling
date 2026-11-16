@@ -226,3 +226,15 @@ def test_apply_h_only_trains_nothing():
     bp.apply_h_only(tr)
     assert tr.params["max_epochs"] == 23 and tr.params.max_epochs == 23
     assert list(range(tr.start_epoch, tr.params.max_epochs)) == []
+
+
+def test_fetch_batch_keeps_the_first_samples():
+    """H uses each rank's first sample of the step's pair (prereg amendment 1)."""
+    ds = [(torch.full((2,), float(i)), torch.full((1,), float(i))) for i in range(10)]
+    tr = types.SimpleNamespace(params=types.SimpleNamespace(batch_size=2), device="cpu",
+                               train_dataloader=types.SimpleNamespace(dataset=ds))
+    idx = [9, 8, 7, 6, 5, 4]
+    gdata, ids = bp._fetch_batch(tr, idx, 2)
+    assert ids == [7, 6] and gdata[0].shape == (2, 2)
+    gdata, ids = bp._fetch_batch(tr, idx, 2, keep=1)
+    assert ids == [7] and gdata[0].shape == (1, 2) and float(gdata[1][0, 0]) == 7.0

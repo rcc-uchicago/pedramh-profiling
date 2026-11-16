@@ -81,9 +81,15 @@ if [ "${_prc}" = "0" ]; then OK[tests]=1; echo "BPRIME_PROBE_TESTS_OK"; else ech
 
 # ---- 2. probe M ----------------------------------------------------------------
 echo "=== 2. probe M ==="
-"${PY}" "${MAKANI_ROOT}/polaris/bprime_probe_read_scores.py" "${STUDY}/probes_2026-11-16/m_scores.json" \
-    "bprime=${SRC_BP}" "s1=${SRC_S1}" "g4d=${SRC_G4D}" 2>&1 | tee "${OUT}/m.log"
-grep -q "BPRIME_PROBE_M_OK" "${OUT}/m.log" && OK[m]=1
+# Probe M already ran in G0 7854392 (m_scores.json, 149 files). It is never overwritten: others may be reading it.
+if [ -s "${STUDY}/probes_2026-11-16/m_scores.json" ]; then
+    echo "BPRIME_PROBE_M_OK (kept from an earlier G0: $(sha256sum "${STUDY}/probes_2026-11-16/m_scores.json" | cut -c1-16))"
+    OK[m]=1
+else
+    "${PY}" "${MAKANI_ROOT}/polaris/bprime_probe_read_scores.py" "${STUDY}/probes_2026-11-16/m_scores.json" \
+        "bprime=${SRC_BP}" "s1=${SRC_S1}" "g4d=${SRC_G4D}" 2>&1 | tee "${OUT}/m.log"
+    grep -q "BPRIME_PROBE_M_OK" "${OUT}/m.log" && OK[m]=1
+fi
 
 # ---- 3. smoke ----------------------------------------------------------------------
 echo "=== 3. smoke ==="
