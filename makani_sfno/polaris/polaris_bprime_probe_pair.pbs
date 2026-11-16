@@ -17,7 +17,7 @@
 #   - measures H on the e24 batches of steps 1 and 447;
 #   - trains e24 with the R recording and the skip guard (tau = 100);
 #   - is summarized.
-#   -v PAIR="bprime:R1,g4d:R1"    (J1)      -v PAIR="bprime:R2,s1:R1"    (J2)
+#   -v PAIR=bprime:R1+g4d:R1    (J1)      -v PAIR=bprime:R2+s1:R1    (J2)   ("+": qsub -v splits on commas)
 #   -v WORKTREE_SHA=<12-char HEAD of the probe worktree>
 # Checkpoints are SYMLINKS to the source runs. SAVE_CKPT=none and version arithmetic (the next save would be
 # v23) mean nothing is ever written through them; they are removed at the end.
@@ -119,7 +119,7 @@ launch() {   # launch <arm> <rep> <nodefile>
         bash "${MAKANI_ROOT}/polaris/polaris_makani_multinode_scaling.pbs" > "${PROBES}/${tag}.launcher.out" 2>&1
 }
 
-IFS=',' read -r -a ITEMS <<< "${PAIR}"
+IFS='+' read -r -a ITEMS <<< "${PAIR}"
 [ "${#ITEMS[@]}" = "2" ] || { echo "ERROR BPRIME_PROBE_PAIR needs two arm:rep items"; exit 2; }
 NF=("${PROBES}/nodes_${JOBID}.a" "${PROBES}/nodes_${JOBID}.b")
 PIDS=(); TAGS=()
