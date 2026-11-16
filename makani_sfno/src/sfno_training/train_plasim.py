@@ -437,6 +437,11 @@ def main() -> None:
         params["local_ensemble_size"] = 1
         trainer = PlasimTrainer(params, world_rank)
 
+    # B′ divergence probes: a no-op unless BPRIME_PROBE_DIR is set
+    # (prereg runs/makani_eval/bprime_2026-11-14/prereg_probes_divergence_2026-11-16.md).
+    from sfno_training.probes.bprime_probe import install as _install_bprime_probe
+    _install_bprime_probe(trainer)
+
     # torch.profiler / CUPTI capture branch ported from
     # makani-src/makani/train.py:147-169. Default behaviour
     # (no --capture_ranks) is identical to a bare trainer.train() call.
