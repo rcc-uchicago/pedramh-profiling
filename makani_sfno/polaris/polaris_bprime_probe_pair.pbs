@@ -1,0 +1,160 @@
+#!/bin/bash -l
+#PBS -N bprime_probe_pair
+#PBS -A lighthouse-uchicago
+#PBS -q debug-scaling
+#PBS -l select=8:system=polaris
+#PBS -l place=scatter
+#PBS -l filesystems=home:eagle
+#PBS -l walltime=00:58:00
+#PBS -r n
+#PBS -j oe
+# ============================================================================
+# B′ divergence probes H + R (prereg runs/makani_eval/bprime_2026-11-14/prereg_probes_divergence_2026-11-16.md).
+# Two 4-node launches side by side on one 8-node allocation (debug-scaling allows one job per user).
+# Each launch:
+#   - resumes its arm's own ckpt_mp0_v22 (end of e23) through the PRODUCTION launcher, with that arm's
+#     original knobs: submit_bprime.sh's VARS, EPOCHS=24, SAVE_CKPT=none;
+#   - measures H on the e24 batches of steps 1 and 447;
+#   - trains e24 with the R recording and the skip guard (tau = 100);
+#   - is summarized.
+#   -v PAIR="bprime:R1,g4d:R1"    (J1)      -v PAIR="bprime:R2,s1:R1"    (J2)
+#   -v WORKTREE_SHA=<12-char HEAD of the probe worktree>
+# Checkpoints are SYMLINKS to the source runs. SAVE_CKPT=none and version arithmetic (the next save would be
+# v23) mean nothing is ever written through them; they are removed at the end.
+# PASS = BPRIME_PROBE_PAIR_OK on the last line.
+# ============================================================================
+set -u
+cd "${PBS_O_WORKDIR}" || exit 2
+MAKANI_ROOT="$(cd "${PBS_O_WORKDIR}" && pwd)"
+[ -d "${MAKANI_ROOT}/src/sfno_training" ] || { echo "ERROR MAKANI_ROOT_NOT_FOUND: submit from makani_sfno/"; exit 2; }
+REPO="$(cd "${MAKANI_ROOT}/.." && pwd)"
+JOBID="${PBS_JOBID%%.*}"
+for _v in PAIR WORKTREE_SHA; do [ -n "${!_v:-}" ] || { echo "ERROR BPRIME_PROBE_KNOB_UNSET: ${_v}"; exit 2; }; done
+
+# ---- environment (verbatim from polaris_bprime_g0.pbs) ------------------------
+# shellcheck disable=SC1091
+source "${REPO}/polaris_env.sh" || exit 2
+# shellcheck disable=SC1091
+source "${MAKANI_ROOT}/polaris/polaris_makani_env.sh" || exit 2
+
+if [ ! -x "${SFNO_VENV}/bin/python" ]; then
+    echo "ERROR SFNO_VENV_MISSING: ${SFNO_VENV}"
+    echo "  Build it on a LOGIN node:  bash ${REPO}/polaris_setup_sfno_venv.sh"
+    exit 3
+fi
+# shellcheck disable=SC1091
+source "${SFNO_VENV}/bin/activate"
+export PYTHONNOUSERSITE=1
+PY="${SFNO_VENV}/bin/python"
+
+if [ ! -d "${MAKANI_H5PY_OVERLAY:-/nonexistent}" ]; then
+    echo "ERROR MAKANI_H5PY_OVERLAY_MISSING: ${MAKANI_H5PY_OVERLAY:-<unset>}"
+    exit 3
+fi
+
+# sfno_training lives under <root>/src -- NOT <root>.
+export PYTHONPATH="${MAKANI_ROOT}/src:${PYTHONPATH:-}"
+export WANDB_MODE="${WANDB_MODE:-offline}"
+export HDF5_USE_FILE_LOCKING=FALSE
+export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
+# -----------------------------------------------------------------------------
+
+STUDY="${MEMBER_ROOT}/runs/makani_eval/bprime_2026-11-14"
+PREREG="${STUDY}/prereg_probes_divergence_2026-11-16.md"
+PROBES="${STUDY}/probes_2026-11-16"
+EXP="${MEMBER_ROOT}/runs/makani_mn_scaling/e3sm_mn_scaling"
+PACK="${MEMBER_ROOT}/data/e3sm_makani_alldata_production"
+mkdir -p "${PROBES}" || exit 2
+echo "=== bprime_probe_pair $(date -Iseconds) job ${JOBID} pair ${PAIR} ==="
+echo "prereg sha256 $(sha256sum "${PREREG}" | cut -c1-16)"
+
+# ---- the code this job imports is the submitted commit, byte for byte (object-only git) ----
+WT_ROOT="$(git -C "${MAKANI_ROOT}" rev-parse --show-toplevel)"
+_head=$(git -C "${WT_ROOT}" rev-parse --short=12 HEAD)
+[ "${_head}" = "${WORKTREE_SHA}" ] || { echo "ERROR WORKTREE_MOVED: HEAD ${_head} != submitted ${WORKTREE_SHA}"; exit 2; }
+_n=0; _drift=()
+while read -r f; do
+    _n=$(( _n + 1 ))
+    [ "$(git -C "${WT_ROOT}" show "HEAD:${f}" | sha256sum | cut -d' ' -f1)" = \
+      "$(sha256sum < "${WT_ROOT}/${f}" | cut -d' ' -f1)" ] || _drift+=("${f}")
+done < <(git -C "${WT_ROOT}" ls-tree -r --name-only HEAD makani_sfno/src makani_sfno/polaris; echo polaris_env.sh)
+[ "${_n}" -ge 300 ] || { echo "ERROR PINNED_SET_TOO_SMALL: ${_n}"; exit 2; }
+[ ${#_drift[@]} -eq 0 ] || { echo "ERROR WORKTREE_DRIFT: ${_drift[*]:0:10}"; exit 2; }
+echo "worktree ${WT_ROOT} @ ${_head}: ${_n} pinned files match HEAD"
+
+# ---- split the allocation ------------------------------------------------------------
+sort -u "${PBS_NODEFILE}" > "${PROBES}/nodes_${JOBID}.all"
+[ "$(wc -l < "${PROBES}/nodes_${JOBID}.all")" -ge 8 ] || { echo "ERROR NEED_8_NODES"; exit 2; }
+head -4 "${PROBES}/nodes_${JOBID}.all" > "${PROBES}/nodes_${JOBID}.a"
+sed -n '5,8p' "${PROBES}/nodes_${JOBID}.all" > "${PROBES}/nodes_${JOBID}.b"
+
+arm_src() {
+    case "$1" in
+        bprime) echo "${EXP}/f_nosoil_4n_b32_e43_scratch_fp32_dryair_nf4_bprime e3sm_alldata_nosoil_bprime.yaml -" ;;
+        g4d)    echo "${EXP}/f_nosoil_4n_b32_e23_scratch_fp32_dryair_nf4 e3sm_alldata_nosoil.yaml -" ;;
+        s1)     echo "${EXP}/f_nosoil_4n_b32_e43_scratch_fp32_dryair_nf4_seed1 e3sm_alldata_nosoil.yaml 1" ;;
+        *) return 1 ;;
+    esac
+}
+
+launch() {   # launch <arm> <rep> <nodefile>
+    local arm="$1" rep="$2" nf="$3" src cfg seed
+    read -r src cfg seed <<< "$(arm_src "${arm}")"
+    [ -n "${src}" ] && [ -f "${src}/training_checkpoints/ckpt_mp0_v22.tar" ] || { echo "ERROR BPRIME_PROBE_ARM ${arm}"; return 2; }
+    local tag="${arm}_${rep}_${JOBID}" run="probe_${arm}_${rep}_${JOBID}"
+    local ck="${EXP}/${run}/training_checkpoints"
+    mkdir -p "${ck}" "${PROBES}/${tag}" || return 2
+    ln -s "${src}/training_checkpoints/ckpt_mp0_v0.tar" "${ck}/ckpt_mp0_v0.tar" || return 2
+    ln -s "${src}/training_checkpoints/ckpt_mp0_v22.tar" "${ck}/ckpt_mp0_v22.tar" || return 2
+    echo "launch ${tag}: src=${src} cfg=${cfg} seed=${seed} nodes=$(paste -sd' ' "${nf}")"
+    env PBS_NODEFILE="${nf}" TARGET_NODES=4 HPAR=1 WPAR=1 LOCAL_BATCH=2 FULL=1 EPOCHS=24 EVAL_SAMPLES=512 WANDB=0 \
+        RUN_NUM="${run}" LR=2.0E-3 BETA2=0.95 MAX_GRAD_NORM=32 \
+        SCHED=CosineAnnealingWarmRestarts SCHED_T0=20 SCHED_TMULT=1 SCHED_MIN_LR=1.0E-6 \
+        WARMUP_EPOCHS=3 LR_START=0.01 CKPT_VERSIONS=250 EMA=1 EMA_DECAY=0.9995 \
+        CONFIG_YAML="${cfg}" PACK="${PACK}" MAKANI_SCALING_CSV="${PROBES}/${tag}.csv" \
+        AMP_MODE=none CONSERVE_DRY_AIR=1 MULTISTEP=5 SAVE_CKPT=none \
+        $( [ "${seed}" != "-" ] && echo "SEED=${seed}" ) \
+        BPRIME_PROBE_DIR="${PROBES}/${tag}" BPRIME_PROBE_ARM="${arm}" BPRIME_PROBE_TAU=100 \
+        BPRIME_PROBE_H_STEPS=1,447 BPRIME_PROBE_H_ITERS=20 BPRIME_PROBE_H_RMS=1e-5 \
+        bash "${MAKANI_ROOT}/polaris/polaris_makani_multinode_scaling.pbs" > "${PROBES}/${tag}.launcher.out" 2>&1
+}
+
+IFS=',' read -r -a ITEMS <<< "${PAIR}"
+[ "${#ITEMS[@]}" = "2" ] || { echo "ERROR BPRIME_PROBE_PAIR needs two arm:rep items"; exit 2; }
+NF=("${PROBES}/nodes_${JOBID}.a" "${PROBES}/nodes_${JOBID}.b")
+PIDS=(); TAGS=()
+for k in 0 1; do
+    arm="${ITEMS[$k]%%:*}"; rep="${ITEMS[$k]##*:}"
+    launch "${arm}" "${rep}" "${NF[$k]}" &
+    PIDS+=($!); TAGS+=("${arm}_${rep}_${JOBID}")
+    sleep 20
+done
+RCS=()
+for k in 0 1; do wait "${PIDS[$k]}"; RCS+=($?); done
+echo "=== launchers done $(date -Iseconds) rc=${RCS[*]} ==="
+
+ok=0
+for k in 0 1; do
+    tag="${TAGS[$k]}"; out="${PROBES}/${tag}.launcher.out"; arm="${tag%%_*}"
+    grep -v " NCCL INFO " "${out}" | grep -E "BPRIME_PROBE_(INSTALL|H |H_DONE|R_DONE)|ERROR|Traceback|MAKANI_MN_SCALING" | head -20
+    "${PY}" "${MAKANI_ROOT}/polaris/bprime_probe_summary.py" run "${PROBES}/${tag}" "${PROBES}/${tag}.summary.json" \
+        2>&1 | tee "${PROBES}/${tag}.summary.log"
+    f=()
+    grep -q "BPRIME_PROBE_INSTALL arm=${arm} world=16 start_epoch=23 iters=31464 lr=0.002 " "${out}" || f+=(install_state)
+    grep -q "BPRIME_PROBE_H_DONE arm=${arm} restore_exact=1" "${out}" || f+=(h)
+    grep -q "BPRIME_PROBE_R_DONE steps=1368 " "${out}" || f+=(r_incomplete)
+    grep -q "MAKANI_MN_SCALING_OK" "${out}" || f+=(launcher)
+    grep -q "BPRIME_PROBE_SUMMARY arm=${arm}" "${PROBES}/${tag}.summary.log" || f+=(summary)
+    run="probe_${tag}"; ck="${EXP}/${run}/training_checkpoints"
+    [ -L "${ck}/ckpt_mp0_v22.tar" ] && [ -L "${ck}/ckpt_mp0_v0.tar" ] || f+=(links_replaced)
+    rm -f "${ck}/ckpt_mp0_v0.tar" "${ck}/ckpt_mp0_v22.tar" "${ck}/best_ckpt_ema_mp0.tar"
+    if [ ${#f[@]} -eq 0 ]; then
+        ok=$(( ok + 1 ))
+        echo "BPRIME_PROBE_RUN_OK tag=${tag} $(grep -o 'r_class=[A-Z_]*' "${PROBES}/${tag}.summary.log" | head -1)"
+    else
+        echo "ERROR BPRIME_PROBE_RUN_FAILED tag=${tag} ${f[*]} (launcher rc=${RCS[$k]})"
+    fi
+done
+if [ "${ok}" = "2" ]; then echo "BPRIME_PROBE_PAIR_OK job=${JOBID} pair=${PAIR}"; exit 0; fi
+echo "ERROR BPRIME_PROBE_PAIR_FAILED ok=${ok}/2"
+exit 1
