@@ -79,3 +79,37 @@ def test_aggregate_refuses_wrong_arm_set(tmp_path, capsys):
     json.dump(_s("bprime", "NO_EVENT", 1, 1), open(p, "w"))
     assert summ.aggregate([p]) == 2
     assert "ERROR BPRIME_PROBE_AGG_ARMS" in capsys.readouterr().out
+
+
+# ---- addendum 1 (probe HZ) --------------------------------------------------------------------------------------
+def _hz_file(tmp_path, per_step, valid=True):
+    batches = []
+    for step, lams in per_step.items():
+        batches.append({"step": step, "variants": {k: {"lambda": v, "valid": valid} for k, v in lams.items()}})
+    p = str(tmp_path / "h.json")
+    json.dump({"batches": batches}, open(p, "w"))
+    return p
+
+
+@pytest.mark.parametrize("per_step,want", [
+    ({1: dict(full=100, z3low_off=30, z3low_only=80, ps_off=95), 447: dict(full=90, z3low_off=40, z3low_only=70, ps_off=90)},
+     "Z3_DRIVES_SHARPNESS"),
+    ({1: dict(full=100, z3low_off=95, z3low_only=10, ps_off=60), 447: dict(full=90, z3low_off=85, z3low_only=9, ps_off=50)},
+     "Z3_NOT_DRIVER"),
+    ({1: dict(full=100, z3low_off=62, z3low_only=40, ps_off=95), 447: dict(full=90, z3low_off=30, z3low_only=70, ps_off=90)},
+     "PARTIAL"),
+])
+def test_hz_decisions(tmp_path, capsys, per_step, want):
+    assert summ.hz(_hz_file(tmp_path, per_step)) == 0
+    assert "BPRIME_PROBE_HZ_DECISION hz=%s" % want in capsys.readouterr().out
+
+
+def test_hz_invalid_and_g4d_ratio(tmp_path, capsys):
+    assert summ.hz(_hz_file(tmp_path, {1: dict(full=1, z3low_off=1, z3low_only=1)}, valid=False)) == 0
+    assert "hz=HZ_INVALID" in capsys.readouterr().out
+    g = str(tmp_path / "g4d.json")
+    json.dump({"arm": "g4d", "h": {"batches": [{"step": 1, "pre": {"lambda": 20.0, "valid": True}}]}}, open(g, "w"))
+    p = _hz_file(tmp_path, {1: dict(full=100, z3low_off=30, z3low_only=80)})
+    assert summ.hz(p, g) == 0
+    out = capsys.readouterr().out
+    assert '"z3low_off_vs_g4d_full": 1.5' in out

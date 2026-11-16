@@ -165,3 +165,64 @@ def test_install_is_noop_without_env(monkeypatch):
     before = dict(vars(tr))
     assert bp.install(tr) is None
     assert vars(tr) == before
+
+
+# ---- addendum 1 (probe HZ): loss-weight variants and the H-only exit ------------------------------------------
+def test_parse_variants():
+    v = bp.parse_variants("full; z3low_off=-Z3_l13,Z3_l14 ;only=+PS")
+    assert v == [("full", None, []), ("z3low_off", "-", ["Z3_l13", "Z3_l14"]), ("only", "+", ["PS"])]
+    assert bp.parse_variants("") == []
+    for bad in ("x=*PS", "x=-", "x=+"):
+        with pytest.raises(ValueError):
+            bp.parse_variants(bad)
+
+
+def test_variant_weights_zero_keep_and_untouched():
+    names = ["PS", "T", "Z3_l13", "Z3_l17"]
+    orig = torch.tensor([[0.4, 0.1, 0.3, 0.2]])
+    keep = orig.clone()
+    assert torch.equal(bp.variant_weights(orig, names, None, []), orig)
+    assert torch.equal(bp.variant_weights(orig, names, "-", ["Z3_l13", "Z3_l17"]), torch.tensor([[0.4, 0.1, 0.0, 0.0]]))
+    assert torch.equal(bp.variant_weights(orig, names, "+", ["Z3_l13", "Z3_l17"]), torch.tensor([[0.0, 0.0, 0.3, 0.2]]))
+    assert torch.equal(orig, keep)
+    with pytest.raises(ValueError):
+        bp.variant_weights(orig, names, "-", ["NOPE"])
+
+
+def test_hessian_is_additive_over_channel_weight_variants():
+    """The premise of HZ: with the loss a weighted channel sum, H_full = H_off + H_only (here exactly, on quadratics)."""
+    torch.manual_seed(0)
+    n, nch = 5, 4
+    A = [(lambda m: m @ m.T)(torch.randn(n, n, dtype=torch.float64)) for _ in range(nch)]
+    theta = torch.nn.Parameter(torch.randn(n, dtype=torch.float64))
+    cw = torch.tensor([[0.4, 0.1, 0.3, 0.2]], dtype=torch.float64)
+    names = ["PS", "T", "Z3_l13", "Z3_l17"]
+
+    def grad_fn():
+        theta.grad = None
+        sum(cw[0, c] * 0.5 * theta @ A[c] @ theta for c in range(nch)).backward()
+        return [theta.grad]
+
+    theta0 = [theta.detach().clone()]
+    w = [torch.randn(n, dtype=torch.float64)]
+    orig = cw.clone()
+    out = {}
+    for name, op, chans in bp.parse_variants("full;off=-Z3_l13,Z3_l17;only=+Z3_l13,Z3_l17"):
+        cw.copy_(bp.variant_weights(orig, names, op, chans))
+        out[name] = bp.fd_hvp(grad_fn, [theta], theta0, w, h=1e-3)[0]
+        cw.copy_(orig)
+    assert torch.allclose(out["full"], out["off"] + out["only"], rtol=1e-9, atol=1e-10)
+    assert torch.equal(cw, orig)
+
+
+class _Params(dict):
+    def __setitem__(self, k, v):
+        super().__setitem__(k, v)
+        setattr(self, k, v)
+
+
+def test_apply_h_only_trains_nothing():
+    tr = types.SimpleNamespace(start_epoch=23, params=_Params(max_epochs=24))
+    bp.apply_h_only(tr)
+    assert tr.params["max_epochs"] == 23 and tr.params.max_epochs == 23
+    assert list(range(tr.start_epoch, tr.params.max_epochs)) == []

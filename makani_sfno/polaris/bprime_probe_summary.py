@@ -5,6 +5,7 @@ The prereg is runs/makani_eval/bprime_2026-11-14/prereg_probes_divergence_2026-1
 
     python bprime_probe_summary.py run <probe_dir> <out.json>    # compute node (numpy): one run's H + R
     python bprime_probe_summary.py aggregate <summary.json>...    # stdlib only: the prereg's H and R decisions
+    python bprime_probe_summary.py hz <h_results.json> [<g4d summary.json>]   # stdlib: addendum 1 (probe HZ)
 
 Each summary records its arm label, from probe_meta.json. The aggregate needs `bprime` twice and `g4d` and
 `s1` once each.
@@ -181,10 +182,57 @@ def aggregate(paths):
     return 0
 
 
+def hz(h_path, g4d_summary=None):
+    """Addendum 1: f = lam(z3low_off)/lam(full), g = lam(z3low_only)/lam(full) per batch, valid only."""
+    h = json.load(open(h_path))
+    g4d = {}
+    if g4d_summary and os.path.exists(g4d_summary):
+        g4d = _h_values(json.load(open(g4d_summary)))
+    rows, verdicts = {}, []
+    for b in h.get("batches", []):
+        v = b.get("variants", {})
+
+        def lam(n):
+            k = v.get(n)
+            return float(k["lambda"]) if k and k.get("valid") else None
+
+        full, off, only, psoff = lam("full"), lam("z3low_off"), lam("z3low_only"), lam("ps_off")
+        r = {"full": full, "z3low_off": off, "z3low_only": only, "ps_off": psoff,
+             "f": (off / full) if (full and off is not None) else None,
+             "g": (only / full) if (full and only is not None) else None,
+             "ps_off_ratio": (psoff / full) if (full and psoff is not None) else None,
+             "z3low_off_vs_g4d_full": (off / g4d[int(b["step"])]) if (off is not None and g4d.get(int(b["step"])))
+             else None}
+        if r["f"] is None or r["g"] is None:
+            r["verdict"] = "NOT_VALID"
+        elif r["f"] <= 0.5 and r["g"] >= 0.5:
+            r["verdict"] = "DRIVES"
+        elif r["f"] >= 0.8:
+            r["verdict"] = "NOT_DRIVER"
+        else:
+            r["verdict"] = "PARTIAL"
+        rows[int(b["step"])] = r
+        verdicts.append(r["verdict"])
+    if not verdicts or all(x == "NOT_VALID" for x in verdicts):
+        dec = "HZ_INVALID"
+    elif len(verdicts) >= 2 and all(x == "DRIVES" for x in verdicts):
+        dec = "Z3_DRIVES_SHARPNESS"
+    elif len(verdicts) >= 2 and all(x == "NOT_DRIVER" for x in verdicts):
+        dec = "Z3_NOT_DRIVER"
+    else:
+        dec = "PARTIAL"
+    out = {"hz_decision": dec, "per_batch": rows, "input": h_path, "g4d_summary": g4d_summary}
+    print(json.dumps(out, indent=1))
+    print("BPRIME_PROBE_HZ_DECISION hz=%s" % dec)
+    return 0
+
+
 if __name__ == "__main__":
     if len(sys.argv) >= 4 and sys.argv[1] == "run":
         sys.exit(run(sys.argv[2], sys.argv[3]))
     if len(sys.argv) >= 3 and sys.argv[1] == "aggregate":
         sys.exit(aggregate(sys.argv[2:]))
+    if len(sys.argv) >= 3 and sys.argv[1] == "hz":
+        sys.exit(hz(sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else None))
     print(__doc__)
     sys.exit(2)

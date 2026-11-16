@@ -22,6 +22,9 @@ Knobs (environment):
 - BPRIME_PROBE_H_RMS: the starting RMS parameter perturbation, default 1e-5.
 - BPRIME_PROBE_ETA_REF: a second LR to report eta*lambda at, default 1.3306e-5 (e23's).
 - BPRIME_PROBE_ARM: a label.
+- BPRIME_PROBE_H_VARIANTS: loss-weight variants for H (addendum 1, probe HZ), e.g.
+  'full;z3low_off=-Z3_l13,Z3_l14'. Unset means H as in the base prereg.
+- BPRIME_PROBE_H_ONLY: 1 means stop after H. No epoch is trained and no R hooks are installed.
 """
 
 from __future__ import annotations
@@ -206,7 +209,85 @@ def _make_grad_fn(trainer, params, gdata):
     return grad_fn
 
 
-def run_sharpness(trainer, steps: Sequence[int], iters: int, rms0: float, eta_ref: float, out_dir: str) -> dict:
+def parse_variants(spec: str):
+    """'full;z3low_off=-Z3_l13,Z3_l14;ps_only=+PS' -> [(name, op, channels)]: op '-' zeroes the listed channels'
+    loss weights, '+' keeps only them, None (a bare name) leaves the weights alone."""
+    out = []
+    for item in [x.strip() for x in (spec or "").split(";") if x.strip()]:
+        if "=" not in item:
+            out.append((item, None, []))
+            continue
+        name, rhs = item.split("=", 1)
+        op, chans = rhs[:1], [c.strip() for c in rhs[1:].split(",") if c.strip()]
+        if op not in ("+", "-") or not chans:
+            raise ValueError("bad loss variant %r (want name=-ch,ch or name=+ch,ch)" % item)
+        out.append((name.strip(), op, chans))
+    return out
+
+
+def variant_weights(orig: torch.Tensor, names: Sequence[str], op, chans) -> torch.Tensor:
+    """The channel-weight tensor of one loss variant (last dim = channels, in ``names`` order); orig untouched."""
+    w = orig.clone()
+    if op is None:
+        return w
+    idx = [list(names).index(c) for c in chans]
+    if op == "-":
+        w[..., idx] = 0
+    else:
+        keep = torch.zeros_like(w)
+        keep[..., idx] = 1
+        w = w * keep
+    return w
+
+
+def _noise_floor(gfn):
+    g1 = [x.detach().clone() for x in gfn()]
+    loss0 = gfn.last_loss
+    g2 = gfn()
+    gnorm = _norm(g2)
+    for a, b in zip(g1, g2):
+        a.sub_(b)
+    return loss0, gnorm, _norm(g1)
+
+
+def _measure(gfn, params, theta0, DD, n_el, noise, rms0, iters, seed):
+    """lambda_max of D H D (DD given) or of H (DD None), by power iteration, with the validity numbers."""
+    gen = torch.Generator(device="cpu").manual_seed(seed)
+    u = [torch.randn(t.shape, generator=gen, dtype=t.dtype).to(t.device) for t in theta0]
+    rms = rms0
+    while True:   # raise the perturbation until the difference clears the noise floor
+        cur = {"rms": rms}
+
+        def hvp(w, _cur=cur):
+            h = _cur["rms"] * math.sqrt(n_el) / max(_norm(w), 1e-30)
+            return fd_hvp(gfn, params, theta0, w, h)
+
+        w0 = u if DD is None else [d * x for d, x in zip(DD, u)]
+        h0 = rms * math.sqrt(n_el) / max(_norm(w0), 1e-30)
+        hw = hvp(w0)
+        snr = (2.0 * h0 * _norm(hw) / noise) if noise > 0 else float("inf")
+        del hw, w0
+        if snr >= H_SNR_TARGET or rms >= H_RMS_MAX:
+            break
+        rms *= 10.0
+    lams, u = power_iteration(hvp, DD, u, iters)
+    lam = lams[-1]
+    tail = lams[-3:]
+    conv = (max(tail) - min(tail)) / max(abs(lam), 1e-30) if len(tail) == 3 else float("inf")
+    cur["rms"] = rms * 10.0
+    lam10 = rayleigh(hvp, DD, u)
+    cur["rms"] = rms
+    lin = lam10 / lam if lam != 0 else float("nan")
+    valid = (snr >= 10.0) and (0.7 <= lin <= 1.3) and (conv <= 0.10)
+    del u
+    return {"lambda": lam, "history": lams, "rms": rms, "snr": snr, "linearity": lin, "conv": conv,
+            "valid": bool(valid)}
+
+
+def run_sharpness(trainer, steps: Sequence[int], iters: int, rms0: float, eta_ref: float, out_dir: str,
+                  variants=None) -> dict:
+    """Probe H. With ``variants`` (addendum 1, probe HZ) only the preconditioned operator is measured, once per
+    loss variant, all with the same Adam preconditioner; the loss's channel weights are restored exactly."""
     rank, _ = _world()
     t0 = time.time()
     trainer._set_train()
@@ -219,58 +300,50 @@ def run_sharpness(trainer, steps: Sequence[int], iters: int, rms0: float, eta_re
     adam_thr = (2.0 + 2.0 * beta1) / (1.0 - beta1)
     idx = _epoch_indices(trainer)
     res = {"arm": os.environ.get("BPRIME_PROBE_ARM", "?"), "eta": eta, "eta_ref": eta_ref, "beta1": beta1,
-           "adam_threshold": adam_thr, "n_elements": n_el, "iters": iters, "batches": []}
+           "adam_threshold": adam_thr, "n_elements": n_el, "iters": iters, "batches": [],
+           "variants_spec": [list(v[:2]) + [v[2]] for v in (variants or [])]}
+    cw = trainer.loss_obj.channel_weights
+    orig_w = cw.detach().clone()
+    names = list(trainer.params.channel_names)
     for s in steps:
         gdata, ids = _fetch_batch(trainer, idx, s)
         gfn = _make_grad_fn(trainer, params, gdata)
-        g1 = [x.detach().clone() for x in gfn()]
-        loss0 = gfn.last_loss
-        g2 = gfn()
-        gnorm = _norm(g2)
-        for a, b in zip(g1, g2):
-            a.sub_(b)
-        noise = _norm(g1)
-        del g1
+        loss0, gnorm, noise = _noise_floor(gfn)
         brec = {"step": s, "ids_rank": ids, "loss": loss0, "gnorm": gnorm, "noise": noise}
-        for kind, DD in (("pre", D), ("plain", None)):
-            gen = torch.Generator(device="cpu").manual_seed(1000 + 7 * s + (0 if kind == "pre" else 1))
-            u = [torch.randn(t.shape, generator=gen, dtype=t.dtype).to(t.device) for t in theta0]
-            rms = rms0
-            while True:   # raise the perturbation until the difference clears the noise floor
-                cur = {"rms": rms}
-
-                def hvp(w, _cur=cur):
-                    h = _cur["rms"] * math.sqrt(n_el) / max(_norm(w), 1e-30)
-                    return fd_hvp(gfn, params, theta0, w, h)
-
-                w0 = u if DD is None else [d * x for d, x in zip(DD, u)]
-                h0 = rms * math.sqrt(n_el) / max(_norm(w0), 1e-30)
-                hw = hvp(w0)
-                snr = (2.0 * h0 * _norm(hw) / noise) if noise > 0 else float("inf")
-                del hw, w0
-                if snr >= H_SNR_TARGET or rms >= H_RMS_MAX:
-                    break
-                rms *= 10.0
-            lams, u = power_iteration(hvp, DD, u, iters)
-            lam = lams[-1]
-            tail = lams[-3:]
-            conv = (max(tail) - min(tail)) / max(abs(lam), 1e-30) if len(tail) == 3 else float("inf")
-            cur["rms"] = rms * 10.0
-            lam10 = rayleigh(hvp, DD, u)
-            cur["rms"] = rms
-            lin = lam10 / lam if lam != 0 else float("nan")
-            valid = (snr >= 10.0) and (0.7 <= lin <= 1.3) and (conv <= 0.10)
-            k = {"lambda": lam, "history": lams, "rms": rms, "snr": snr, "linearity": lin, "conv": conv,
-                 "valid": bool(valid)}
-            if kind == "pre":
-                k.update(eta_lambda=eta * lam, eta_ref_lambda=eta_ref * lam)
-            else:
-                k.update(two_over_eta=2.0 / eta, two_over_eta_ref=2.0 / eta_ref)
-            brec[kind] = k
-            del u
-            if rank == 0:
-                print("BPRIME_PROBE_H arm=%s step=%d kind=%s lambda=%.6g eta_lambda=%.6g snr=%.3g lin=%.3f conv=%.3f "
-                      "rms=%.1e valid=%s" % (res["arm"], s, kind, lam, eta * lam, snr, lin, conv, rms, valid), flush=True)
+        if variants:
+            brec["variants"] = {}
+            for vi, (vname, op, chans) in enumerate(variants):
+                vw = variant_weights(orig_w, names, op, chans)
+                with torch.no_grad():
+                    cw.copy_(vw)
+                try:
+                    vloss, vgnorm, vnoise = _noise_floor(gfn)
+                    k = _measure(gfn, params, theta0, D, n_el, vnoise, rms0, iters, seed=1000 + 7 * s + 2 + vi)
+                finally:
+                    with torch.no_grad():
+                        cw.copy_(orig_w)
+                k.update(loss=vloss, gnorm=vgnorm, noise=vnoise, weight_sum=float(vw.sum()),
+                         eta_lambda=eta * k["lambda"], eta_ref_lambda=eta_ref * k["lambda"])
+                brec["variants"][vname] = k
+                if rank == 0:
+                    print("BPRIME_PROBE_H arm=%s step=%d kind=pre:%s lambda=%.6g eta_lambda=%.6g snr=%.3g lin=%.3f "
+                          "conv=%.3f rms=%.1e weight_sum=%.4f valid=%s" % (
+                              res["arm"], s, vname, k["lambda"], eta * k["lambda"], k["snr"], k["linearity"],
+                              k["conv"], k["rms"], k["weight_sum"], k["valid"]), flush=True)
+        else:
+            for kind, DD in (("pre", D), ("plain", None)):
+                k = _measure(gfn, params, theta0, DD, n_el, noise, rms0, iters,
+                             seed=1000 + 7 * s + (0 if kind == "pre" else 1))
+                if kind == "pre":
+                    k.update(eta_lambda=eta * k["lambda"], eta_ref_lambda=eta_ref * k["lambda"])
+                else:
+                    k.update(two_over_eta=2.0 / eta, two_over_eta_ref=2.0 / eta_ref)
+                brec[kind] = k
+                if rank == 0:
+                    print("BPRIME_PROBE_H arm=%s step=%d kind=%s lambda=%.6g eta_lambda=%.6g snr=%.3g lin=%.3f "
+                          "conv=%.3f rms=%.1e valid=%s" % (res["arm"], s, kind, k["lambda"], eta * k["lambda"],
+                                                         k["snr"], k["linearity"], k["conv"], k["rms"], k["valid"]),
+                          flush=True)
         res["batches"].append(brec)
         del gdata, gfn
     # restore, bit-exact
@@ -281,6 +354,8 @@ def run_sharpness(trainer, steps: Sequence[int], iters: int, rms0: float, eta_re
     torch.cuda.empty_cache()
     if bad != 0.0:
         raise RuntimeError("ERROR BPRIME_PROBE_RESTORE max_abs_diff=%g" % bad)
+    if not torch.equal(cw, orig_w):
+        raise RuntimeError("ERROR BPRIME_PROBE_WEIGHTS_RESTORE")
     res["restore_max_abs_diff"] = bad
     res["seconds"] = time.time() - t0
     if rank == 0:
@@ -289,6 +364,13 @@ def run_sharpness(trainer, steps: Sequence[int], iters: int, rms0: float, eta_re
         print("BPRIME_PROBE_H_DONE arm=%s restore_exact=1 seconds=%.0f" % (res["arm"], res["seconds"]), flush=True)
     return res
 
+
+def apply_h_only(trainer) -> None:
+    """End the run after H: makani's loop is range(start_epoch, max_epochs), so this trains nothing."""
+    trainer.params["max_epochs"] = int(trainer.start_epoch)
+    rank, _ = _world()
+    if rank == 0:
+        print("BPRIME_PROBE_H_ONLY max_epochs=%d (no training)" % int(trainer.start_epoch), flush=True)
 
 class StepRecorder:
     """Per-step R record on one rank; dumped to <dir>/r_rank<NN>.npz when training ends."""
@@ -372,8 +454,12 @@ def install(trainer) -> None:
         print("BPRIME_PROBE_INSTALL arm=%s world=%d start_epoch=%d iters=%d lr=%.6g tau=%g h_steps=%s" % (
             meta["arm"], world, meta["start_epoch"], meta["iters_at_start"], meta["lr_at_start"], tau, h_steps), flush=True)
 
+    variants = parse_variants(os.environ.get("BPRIME_PROBE_H_VARIANTS", ""))
     if h_steps:
-        run_sharpness(trainer, h_steps, iters, rms0, eta_ref, out_dir)
+        run_sharpness(trainer, h_steps, iters, rms0, eta_ref, out_dir, variants=variants)
+    if os.environ.get("BPRIME_PROBE_H_ONLY", "0") == "1":
+        apply_h_only(trainer)
+        return
 
     guard = GuardState(tau)
     rec = StepRecorder(trainer, out_dir, guard)
