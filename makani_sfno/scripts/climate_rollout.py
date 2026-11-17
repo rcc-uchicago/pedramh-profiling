@@ -80,6 +80,10 @@ def _parse_args(argv=None) -> argparse.Namespace:
                    help="Comma-separated Z3 levels (e.g. 15,16,17) replaced after every step by the hydrostatic "
                         "value from the prediction's own T column (sfno_training/models/z3_hypso_fix.py; "
                         "DIAGNOSTIC). Empty (default) = off")
+    p.add_argument("--z3-hypso-d2-stats", type=Path, default=None,
+                   help="With --z3-hypso-levels: an .npz of the D2 training-year terms (xbar, mbar, rbar, f; "
+                        "runs/makani_eval/z3_shortcuts_2026-11-17/out/d2_train_stats.npz). Switches the "
+                        "replacement from D1 to D2, which adds the moisture and hybrid-PS terms (T2)")
     p.add_argument("--feedback-fp32", action="store_true",
                    help="Feed back the fp32 prediction instead of its native (autocast) dtype; "
                         "the forward pass itself is unchanged. Off by default")
@@ -175,6 +179,10 @@ def main(argv=None) -> int:
             raise ValueError("Z3_HYPSO: --time-means override is not supported with --z3-hypso-levels")
         eval_params.z3_hypso_levels = z3_hypso_levels
         eval_params.z3_hypso_lev_hpa = pack_level_hpa(pack)
+        if args.z3_hypso_d2_stats is not None:
+            eval_params.z3_hypso_d2_stats = str(args.z3_hypso_d2_stats)
+    elif args.z3_hypso_d2_stats is not None:
+        raise ValueError("Z3_HYPSO: --z3-hypso-d2-stats needs --z3-hypso-levels")
 
     years = cd.years_needed(start[0], start[1], args.n_steps)
     year_files = cd.locate_year_files(pack, years)
@@ -201,6 +209,13 @@ def main(argv=None) -> int:
         if getattr(wrapper.preprocessor, "z3_hypso_fix", None) is None:
             raise RuntimeError("Z3_HYPSO requested but the wrapper's preprocessor has none")
         provenance["z3_hypso_levels"] = ",".join(str(j) for j in z3_hypso_levels)
+        mode = getattr(wrapper.preprocessor.z3_hypso_fix, "mode", "D1")
+        if mode != ("D1" if args.z3_hypso_d2_stats is None else "D2"):
+            raise RuntimeError(f"Z3_HYPSO mode {mode} does not match --z3-hypso-d2-stats {args.z3_hypso_d2_stats}")
+        if args.z3_hypso_d2_stats is not None:
+            provenance["z3_hypso_mode"] = mode
+            provenance["z3_hypso_d2_stats"] = str(args.z3_hypso_d2_stats)
+            provenance["z3_hypso_d2_stats_sha16"] = _sha256_prefix(args.z3_hypso_d2_stats)
     elif getattr(wrapper.preprocessor, "z3_hypso_fix", None) is not None:
         raise RuntimeError("Z3_HYPSO active without --z3-hypso-levels (the run config carries z3_hypso_levels)")
     res = cd.run_member(
@@ -226,7 +241,9 @@ def main(argv=None) -> int:
              f" tf32_cudnn={int(torch.backends.cudnn.allow_tf32)}"))
     if z3_hypso_levels:
         print(f"Z3_HYPSO levels={provenance['z3_hypso_levels']} "
-              f"lev_hpa={','.join(f'{x:g}' for x in eval_params.z3_hypso_lev_hpa)}")
+              f"lev_hpa={','.join(f'{x:g}' for x in eval_params.z3_hypso_lev_hpa)}"
+              + (f" mode=D2 d2_stats_sha16={provenance['z3_hypso_d2_stats_sha16']}"
+                 if "z3_hypso_d2_stats" in provenance else ""))
     for h in res.handoffs:
         print(f"HANDOFF step={h['step']} {h['from']}->{h['to']} local={h['to_local_idx']} "
               f"forcing_direct_match={h['forcing_direct_match']}")
