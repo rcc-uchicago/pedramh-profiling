@@ -67,13 +67,15 @@ def _build_z3_hypso_fix(params):
 
     # Pointwise per column, no spatial reduction -- no h/w_parallel_size restriction.
     # z3_hypso_lev_hpa is set by the caller (scripts/climate_rollout.py reads the pack's level table).
-    # z3_hypso_d2_stats (optional, an .npz path) switches the fix from D1 to D2 (T2).
+    # z3_hypso_d2_stats (optional, an .npz path) switches the fix from D1 to D2 (T2); z3_hypso_d2_levels (optional)
+    # limits D2 to those levels, D1 elsewhere (T2c).
     out_channels = _pget(params, "out_channels", None)
     d2_path = _pget(params, "z3_hypso_d2_stats", None)
     d2_stats = None
     if d2_path:
         with np.load(d2_path) as f:
             d2_stats = {k: f[k] for k in f.files}
+    d2_levels = _pget(params, "z3_hypso_d2_levels", None)
     return Z3HypsoFix(
         channel_names=list(params.channel_names),
         global_means=np.load(params.global_means_path),
@@ -83,6 +85,7 @@ def _build_z3_hypso_fix(params):
         levels=list(_pget(params, "z3_hypso_levels")),
         stats_index=None if out_channels is None else list(out_channels),
         d2_stats=d2_stats,
+        d2_levels=None if d2_levels is None else list(d2_levels),
     )
 
 

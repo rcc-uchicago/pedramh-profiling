@@ -84,6 +84,9 @@ def _parse_args(argv=None) -> argparse.Namespace:
                    help="With --z3-hypso-levels: an .npz of the D2 training-year terms (xbar, mbar, rbar, f; "
                         "runs/makani_eval/z3_shortcuts_2026-11-17/out/d2_train_stats.npz). Switches the "
                         "replacement from D1 to D2, which adds the moisture and hybrid-PS terms (T2)")
+    p.add_argument("--z3-hypso-d2-levels", default="",
+                   help="With --z3-hypso-d2-stats: comma-separated subset of --z3-hypso-levels that gets D2; the "
+                        "other levels keep D1 (T2c). Empty (default) = D2 at every hooked level")
     p.add_argument("--feedback-fp32", action="store_true",
                    help="Feed back the fp32 prediction instead of its native (autocast) dtype; "
                         "the forward pass itself is unchanged. Off by default")
@@ -183,6 +186,16 @@ def main(argv=None) -> int:
             eval_params.z3_hypso_d2_stats = str(args.z3_hypso_d2_stats)
     elif args.z3_hypso_d2_stats is not None:
         raise ValueError("Z3_HYPSO: --z3-hypso-d2-stats needs --z3-hypso-levels")
+    z3_hypso_d2_levels = parse_z3_hypso_levels(args.z3_hypso_d2_levels)
+    if z3_hypso_d2_levels:
+        if args.z3_hypso_d2_stats is None:
+            raise ValueError("Z3_HYPSO: --z3-hypso-d2-levels needs --z3-hypso-d2-stats")
+        if not set(z3_hypso_d2_levels) <= set(z3_hypso_levels):
+            raise ValueError(f"Z3_HYPSO: --z3-hypso-d2-levels {z3_hypso_d2_levels} not within "
+                             f"--z3-hypso-levels {z3_hypso_levels}")
+        eval_params.z3_hypso_d2_levels = z3_hypso_d2_levels
+    want_mode = ("D1" if args.z3_hypso_d2_stats is None
+                 else "D2" if not z3_hypso_d2_levels or z3_hypso_d2_levels == z3_hypso_levels else "D1+D2")
 
     years = cd.years_needed(start[0], start[1], args.n_steps)
     year_files = cd.locate_year_files(pack, years)
@@ -210,12 +223,15 @@ def main(argv=None) -> int:
             raise RuntimeError("Z3_HYPSO requested but the wrapper's preprocessor has none")
         provenance["z3_hypso_levels"] = ",".join(str(j) for j in z3_hypso_levels)
         mode = getattr(wrapper.preprocessor.z3_hypso_fix, "mode", "D1")
-        if mode != ("D1" if args.z3_hypso_d2_stats is None else "D2"):
-            raise RuntimeError(f"Z3_HYPSO mode {mode} does not match --z3-hypso-d2-stats {args.z3_hypso_d2_stats}")
+        if mode != want_mode:
+            raise RuntimeError(f"Z3_HYPSO mode {mode} does not match --z3-hypso-d2-stats {args.z3_hypso_d2_stats} "
+                               f"--z3-hypso-d2-levels {args.z3_hypso_d2_levels!r} (want {want_mode})")
         if args.z3_hypso_d2_stats is not None:
             provenance["z3_hypso_mode"] = mode
             provenance["z3_hypso_d2_stats"] = str(args.z3_hypso_d2_stats)
             provenance["z3_hypso_d2_stats_sha16"] = _sha256_prefix(args.z3_hypso_d2_stats)
+        if mode == "D1+D2":
+            provenance["z3_hypso_d2_levels"] = ",".join(str(j) for j in wrapper.preprocessor.z3_hypso_fix.d2_levels)
     elif getattr(wrapper.preprocessor, "z3_hypso_fix", None) is not None:
         raise RuntimeError("Z3_HYPSO active without --z3-hypso-levels (the run config carries z3_hypso_levels)")
     res = cd.run_member(
@@ -243,7 +259,10 @@ def main(argv=None) -> int:
         print(f"Z3_HYPSO levels={provenance['z3_hypso_levels']} "
               f"lev_hpa={','.join(f'{x:g}' for x in eval_params.z3_hypso_lev_hpa)}"
               + (f" mode=D2 d2_stats_sha16={provenance['z3_hypso_d2_stats_sha16']}"
-                 if "z3_hypso_d2_stats" in provenance else ""))
+                 if provenance.get("z3_hypso_mode") == "D2" else "")
+              + (f" mode=D1+D2 d2_levels={provenance['z3_hypso_d2_levels']}"
+                 f" d2_stats_sha16={provenance['z3_hypso_d2_stats_sha16']}"
+                 if provenance.get("z3_hypso_mode") == "D1+D2" else ""))
     for h in res.handoffs:
         print(f"HANDOFF step={h['step']} {h['from']}->{h['to']} local={h['to_local_idx']} "
               f"forcing_direct_match={h['forcing_direct_match']}")

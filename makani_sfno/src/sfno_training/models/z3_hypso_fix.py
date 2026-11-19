@@ -28,6 +28,10 @@ The D2 mode (``d2_stats`` given) adds the two terms D1 leaves out, as ``d2_6h.as
 ``r̄``, ``m̄``, ``x̄`` (per cell) and ``f_j`` are that study's training-year fit (``d2_train_stats.npz``). D2 reads the
 prediction's own RELHUM and PS, the PS after any dry-air fix, so it couples Z3 to the predicted PS.
 
+The mixed mode (``d2_levels``, a proper subset of ``levels``; T2c, ``prereg_addendum_2026-11-19.md``) adds the D2
+terms at ``d2_levels`` only and leaves D1 at the other levels. Without ``d2_levels``, D2 covers every level, and that
+path is T2's code unchanged.
+
 Physical values are computed in float64; the replaced channels are written back in z-space in the prediction's
 dtype, promoted to at least float32. All other channels come back unchanged after that promotion.
 """
@@ -85,15 +89,22 @@ class Z3HypsoFix:
     """
 
     def __init__(self, *, channel_names, global_means, global_stds, time_means, lev_hpa, levels,
-                 stats_index=None, d2_stats=None):
+                 stats_index=None, d2_stats=None, d2_levels=None):
         """``channel_names``: the model's output channels, in tensor order. ``time_means``: the pack's time-mean
         file, ``(1, C, H, W)`` or ``(C, H, W)``, as wide as the stats. ``stats_index``: the run's ``out_channels``
         (same rule as ``DryAirFix``). ``d2_stats``: a mapping with ``xbar`` (H, W), ``mbar`` and ``rbar``
-        (18, H, W) and ``f`` (18,); given, the fix computes D2 instead of D1."""
+        (18, H, W) and ``f`` (18,); given, the fix computes D2 instead of D1. ``d2_levels`` (needs ``d2_stats``):
+        the levels that get D2; the rest of ``levels`` keep D1. Omitted, or equal to ``levels``, means all."""
         names = list(channel_names)
         levels = sorted({int(j) for j in levels})
         if not levels or levels[0] < 0 or levels[-1] >= NLEV:
             raise ValueError(f"Z3_HYPSO_FIX: levels {levels} not in 0..{NLEV - 1}")
+        if d2_levels is not None:
+            if d2_stats is None:
+                raise ValueError("Z3_HYPSO_FIX: d2_levels needs d2_stats")
+            d2_levels = sorted({int(j) for j in d2_levels})
+            if not d2_levels or not set(d2_levels) <= set(levels):
+                raise ValueError(f"Z3_HYPSO_FIX: d2_levels {d2_levels} is not a non-empty subset of levels {levels}")
         t_names = [f"T_l{k:02d}" for k in range(NLEV)]
         z_names = [f"Z3_l{j:02d}" for j in levels]
         rh_names = [f"RELHUM_l{k:02d}" for k in range(NLEV)] + ["PS"] if d2_stats is not None else []
@@ -101,7 +112,8 @@ class Z3HypsoFix:
             if n not in names:
                 raise ValueError(f"Z3_HYPSO_FIX: channel {n} not in channel_names")
         self.levels = levels
-        self.mode = "D1" if d2_stats is None else "D2"
+        self.d2_levels = [] if d2_stats is None else (levels if d2_levels is None else d2_levels)
+        self.mode = "D1" if d2_stats is None else ("D2" if self.d2_levels == levels else "D1+D2")
         self.i_t = [names.index(n) for n in t_names]
         self.i_z = [names.index(n) for n in z_names]
 
@@ -137,6 +149,7 @@ class Z3HypsoFix:
         self.mu_z = torch.as_tensor(mu[rz], dtype=torch.float64)
         self.sd_z = torch.as_tensor(sd_z, dtype=torch.float64)
         self._on = {}                                                   # device -> the tensors above, moved once
+        self._d2_pos = [levels.index(j) for j in self.d2_levels]        # rows of z that get the D2 terms
         self._d2 = None if d2_stats is None else self._d2_setup(names, mu, sd, rows, tm, lev, d2_stats)
         self._d2_on = {}
 
@@ -161,10 +174,13 @@ class Z3HypsoFix:
             raise ValueError("Z3_HYPSO_FIX: the time-mean PS is not finite and positive")
         if not (np.isfinite(sd[rrh]).all() and (sd[rrh] > 0).all() and np.isfinite(sd[rps]) and sd[rps] > 0):
             raise ValueError("Z3_HYPSO_FIX: a RELHUM or PS global std is not finite and positive")
-        lv = self.levels
-        return {"sig": lev / 1000.0, "c_ps": c_ps, "rbar": st["rbar"][lv], "mbar": st["mbar"][lv],
-                "xbar": st["xbar"], "f": st["f"][lv], "mu_rh": mu[rrh], "sd_rh": sd[rrh],
-                "mu_ps": np.float64(mu[rps]), "sd_ps": np.float64(sd[rps])}
+        lv = self.d2_levels                                             # == self.levels unless mixed
+        out = {"sig": lev / 1000.0, "c_ps": c_ps, "rbar": st["rbar"][lv], "mbar": st["mbar"][lv],
+               "xbar": st["xbar"], "f": st["f"][lv], "mu_rh": mu[rrh], "sd_rh": sd[rrh],
+               "mu_ps": np.float64(mu[rps]), "sd_ps": np.float64(sd[rps])}
+        if self.mode == "D1+D2":
+            out["M2"] = self.M.numpy()[self._d2_pos]                    # the thickness rows of the D2 levels
+        return out
 
     def _tensors(self, device):
         key = str(device)
@@ -193,11 +209,17 @@ class Z3HypsoFix:
                 + d["mu_rh"][None, :, None, None]
             ps = pred_z[:, self.i_ps].to(torch.float64) * d["sd_ps"] + d["mu_ps"]          # (B, H, W)
             q = torch.clamp(rh, min=0.0) / 100.0 * qsat(t, d["sig"][None, :, None, None] * ps[:, None])
-            m = torch.einsum("jk,bkhw->bjhw", M, ZVIR * t * q)
+            mixed = self.mode == "D1+D2"
+            m = torch.einsum("jk,bkhw->bjhw", d["M2"] if mixed else M, ZVIR * t * q)
             x = R_OVER_G * t[:, NLEV - 1] * torch.log(ps / d["c_ps"][None])
-            z = z + d["rbar"][None]
-            z = z + (m - d["mbar"][None])
-            z = z + d["f"][None, :, None, None] * (x - d["xbar"][None])[:, None]
+            zd = z[:, self._d2_pos] if mixed else z
+            zd = zd + d["rbar"][None]
+            zd = zd + (m - d["mbar"][None])
+            zd = zd + d["f"][None, :, None, None] * (x - d["xbar"][None])[:, None]
+            if mixed:
+                z[:, self._d2_pos] = zd                                 # the D1 rows stay as computed above
+            else:
+                z = zd
         out_dtype = torch.promote_types(pred_z.dtype, torch.float32)
         out = pred_z.to(out_dtype).clone()
         out[:, self.i_z] = ((z - mu_z[None, :, None, None]) / sd_z[None, :, None, None]).to(out_dtype)

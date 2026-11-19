@@ -478,3 +478,103 @@ def test_d2_preprocessor_composes_with_the_dry_air_fix(stub_base):
     fixed = dry(inp, pred)
     assert torch.equal(out, f(fixed))                             # D2 reads the dry-air-fixed PS
     assert torch.equal(out[:, 0], fixed[:, 0])
+
+
+# ---------------------------------------------------------------------------
+# mixed mode (T2c): D2 at d2_levels only, D1 at the other hooked levels
+# ---------------------------------------------------------------------------
+
+D2_LEVELS3 = [13, 14]
+D1_LEVELS3 = [15, 16, 17]
+
+
+def _numpy_d1_2(phys, levels):
+    """D1 on the D2 fixture's stats: C_Z3 + (R/g) ∫ (T - C_T) d ln σ, per level."""
+    tm = TM2[0]
+    out = np.empty((phys.shape[0], len(levels), H, W))
+    for b in range(phys.shape[0]):
+        for n, j in enumerate(levels):
+            out[b, n] = tm[I2_Z[j]] + _numpy_trap(phys[b, I2_T] - tm[I2_T], j)
+    return out
+
+
+def test_mixed_mode_attribute():
+    f = _fix2(d2_levels=D2_LEVELS3)
+    assert f.mode == "D1+D2" and f.levels == LEVELS2 and f.d2_levels == D2_LEVELS3
+    assert _fix2(d2_levels=LEVELS2).mode == "D2"                     # all levels named = plain D2
+    assert _fix2().d2_levels == LEVELS2 and _fix2(d2=False).d2_levels == []
+
+
+def test_mixed_matches_independent_references():
+    pred = _pred2(30)
+    phys = _phys2(pred.numpy())
+    got = _phys2(_fix2(d2_levels=D2_LEVELS3)(pred).numpy())
+    np.testing.assert_allclose(got[:, [I2_Z[j] for j in D2_LEVELS3]], _numpy_d2(phys, D2_LEVELS3),
+                               rtol=1e-12, atol=1e-8)
+    np.testing.assert_allclose(got[:, [I2_Z[j] for j in D1_LEVELS3]], _numpy_d1_2(phys, D1_LEVELS3),
+                               rtol=1e-12, atol=1e-8)
+
+
+def test_mixed_rows_equal_the_single_mode_fixes():
+    pred = _pred2(31)
+    mixed = _phys2(_fix2(d2_levels=D2_LEVELS3)(pred).numpy())
+    d2 = _phys2(_fix2(levels=D2_LEVELS3)(pred).numpy())               # T2-style D2, l13-14 only
+    d1 = _phys2(_fix2(levels=D1_LEVELS3, d2=False)(pred).numpy())     # T1's D1, l15-17
+    i2, i1 = [I2_Z[j] for j in D2_LEVELS3], [I2_Z[j] for j in D1_LEVELS3]
+    np.testing.assert_allclose(mixed[:, i2], d2[:, i2], rtol=1e-13, atol=1e-9)
+    np.testing.assert_allclose(mixed[:, i1], d1[:, i1], rtol=1e-13, atol=1e-9)
+
+
+def test_d2_levels_equal_to_levels_is_t2_bitwise():
+    pred = _pred2(32)
+    assert torch.equal(_fix2(d2_levels=LEVELS2)(pred), _fix2()(pred))
+
+
+def test_mixed_only_the_chosen_z3_channels_change():
+    pred = _pred2(33).float()
+    out = _fix2(d2_levels=D2_LEVELS3)(pred)
+    changed = [I2_Z[j] for j in LEVELS2]
+    keep = [i for i in range(len(NAMES2)) if i not in changed]
+    assert torch.equal(out[:, keep], pred[:, keep])
+    assert not torch.equal(out[:, changed], pred[:, changed])
+    assert out.dtype == torch.float32
+
+
+def test_mixed_refusals():
+    with pytest.raises(ValueError, match="d2_levels needs d2_stats"):
+        _fix2(d2=False, d2_levels=D2_LEVELS3)
+    with pytest.raises(ValueError, match="not a non-empty subset"):
+        _fix2(d2_levels=[12, 13])
+    with pytest.raises(ValueError, match="not a non-empty subset"):
+        _fix2(d2_levels=[])
+
+
+def test_mixed_build_from_params(tmp_path):
+    np.save(tmp_path / "m.npy", MU2.reshape(1, -1, 1, 1))
+    np.save(tmp_path / "s.npy", SD2.reshape(1, -1, 1, 1))
+    np.save(tmp_path / "t.npy", TM2)
+    np.savez(tmp_path / "d2.npz", n=np.int64(7), **ST2)
+    prm = SimpleNamespace(channel_names=NAMES2, global_means_path=str(tmp_path / "m.npy"),
+                          global_stds_path=str(tmp_path / "s.npy"), time_means_path=str(tmp_path / "t.npy"),
+                          z3_hypso_levels=LEVELS2, z3_hypso_lev_hpa=list(LEV),
+                          z3_hypso_d2_stats=str(tmp_path / "d2.npz"), z3_hypso_d2_levels=D2_LEVELS3)
+    f = P._build_z3_hypso_fix(prm)
+    assert f.mode == "D1+D2" and f.d2_levels == D2_LEVELS3
+    pred = _pred2(34)
+    assert torch.equal(f(pred), _fix2(d2_levels=D2_LEVELS3)(pred))
+    prm.z3_hypso_d2_levels = None
+    assert P._build_z3_hypso_fix(prm).mode == "D2"
+
+
+def test_mixed_preprocessor_composes_with_the_dry_air_fix(stub_base):
+    dry = D.DryAirFix(channel_names=NAMES2, global_means=MU2, global_stds=SD2, nlat=H)
+    f = _fix2(d2_levels=D2_LEVELS3)
+    pp = _pp(dry_fix=dry, z3_fix=f)
+    pp.n_state_channels = len(NAMES2) - 1
+    pp.n_full_out_channels = len(NAMES2)
+    inp, pred = _pred2(35)[:, :-1], _pred2(36)
+    pp.append_unpredicted_features(inp)
+    out = pp.history_denormalize(pred, target=True)
+    fixed = dry(inp, pred)
+    assert torch.equal(out, f(fixed))                             # D2 at l13-14 reads the dry-air-fixed PS
+    assert torch.equal(out[:, 0], fixed[:, 0])
