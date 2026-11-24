@@ -116,7 +116,9 @@ def test_real_hook_l15_17_gives_no_weight_to_l00_04():
     lev = np.array([4.715, 10.655, 19.235, 28.8, 50.1, 69.6, 96.5, 145.0, 201.0, 256.7, 302.2, 386.0, 492.5,
                     608.6, 713.7, 849.7, 925.5, 998.496])
     M = Z.thickness_weights(lev)[[15, 16, 17]]
-    assert np.all(M[:, :5] == 0) and np.all(M[:, 15:] != 0)
+    assert np.all(M[:, :15] == 0)
+    # the trapezoid runs from level j down to the surface: Z3_l15 reads T_l15-17, Z3_l16 T_l16-17, Z3_l17 T_l17
+    assert np.array_equal(M[:, 15:] != 0, np.triu(np.ones((3, 3), bool)))
 
 
 def test_hook_overlap_is_refused():
