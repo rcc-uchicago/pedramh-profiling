@@ -89,7 +89,50 @@ def _parse_args(argv=None) -> argparse.Namespace:
                         "forces bf16 autocast (and so a bf16 carried state) on a run whose amp_mode "
                         "is not bf16 -- the same pair load_eval_params derives from amp_mode bf16. "
                         "TF32 flags are PyTorch's defaults and are logged")
+    p.add_argument("--donor-run-dir", type=Path, default=None,
+                   help="STITCH (sfno_inference/stitch.py; DIAGNOSTIC): a second model whose prediction at "
+                        "--donor-levels replaces this run's after every step. Needs --donor-ckpt and "
+                        "--donor-levels. Off by default")
+    p.add_argument("--donor-ckpt", type=Path, default=None)
+    p.add_argument("--donor-levels", default="",
+                   help="e.g. 0-4: every <VAR>_lNN channel at these levels comes from the donor")
+    p.add_argument("--donor-dry-air-fix", choices=("config", "on", "off"), default="config",
+                   help="--dry-air-fix for the donor's own wrapper")
     return p.parse_args(argv)
+
+
+def build_stitch(args, eval_params, primary, channel_names, first_file, device):
+    """``primary`` wrapped with the donor of ``args.donor_*`` (sfno_inference/stitch.py), plus provenance keys."""
+    from sfno_inference import stitch as st
+    from sfno_inference.checkpoint_loader import build_wrapper_from_checkpoint, load_eval_params
+    from eval_inference import _resolve_and_check_channel_names
+
+    if not (args.donor_run_dir and args.donor_ckpt and args.donor_levels):
+        raise ValueError("STITCH: --donor-run-dir, --donor-ckpt and --donor-levels go together")
+    if args.amp != "config":
+        # one stream_rollout autocast serves both models, so both must run under their own config's
+        raise ValueError("STITCH: --amp override is not supported with a donor")
+    dparams = load_eval_params(args.donor_run_dir, K=1)
+    if args.donor_dry_air_fix != "config":
+        dparams.conserve_dry_air = args.donor_dry_air_fix == "on"
+    if dparams.get("z3_hypso_levels", None):
+        raise ValueError("STITCH: the donor's config carries z3_hypso_levels")
+    st.check_compatible(eval_params, dparams)
+    if _resolve_and_check_channel_names(args.donor_run_dir, first_file) != list(channel_names):
+        raise st.StitchError("STITCH_INCOMPATIBLE channel names (run dir vs data file)")
+    donor = build_wrapper_from_checkpoint(dparams, args.donor_ckpt, device=device)
+    if getattr(donor.preprocessor, "z3_hypso_fix", None) is not None:
+        raise st.StitchError("STITCH: the donor's wrapper has a Z3 hook")
+    idx, names = st.donor_channel_index(channel_names, st.parse_levels(args.donor_levels))
+    wrapper = st.StitchWrapper(primary, donor, idx)
+    prov = dict(
+        donor_run_dir=str(args.donor_run_dir), donor_ckpt=str(args.donor_ckpt),
+        donor_ckpt_sha256_16=_sha256_prefix(args.donor_ckpt), donor_ckpt_epoch=_ckpt_epoch(args.donor_ckpt),
+        donor_levels=",".join(str(j) for j in st.parse_levels(args.donor_levels)),
+        donor_channels=",".join(names),
+        donor_dry_air_fix=int(bool(dparams.get("conserve_dry_air", False))),
+    )
+    return wrapper, prov
 
 
 def parse_z3_hypso_levels(text: str) -> list[int]:
@@ -195,6 +238,9 @@ def main(argv=None) -> int:
         timestamp_axis=ts_mode, created=time.strftime("%Y-%m-%dT%H:%M:%S%z"),
         dry_air_fix=int(dry_air_fix), dry_air_fix_in_training=int(trained_with_fix),
     )
+    if args.donor_run_dir or args.donor_ckpt or args.donor_levels:
+        wrapper, stitch_prov = build_stitch(args, eval_params, wrapper, channel_names, first_file, device)
+        provenance.update(stitch_prov)
     if dry_air_fix and wrapper.preprocessor.dry_air_fix is None:
         raise RuntimeError("DRY_AIR_FIX requested but the wrapper's preprocessor has none")
     if z3_hypso_levels:
@@ -227,6 +273,10 @@ def main(argv=None) -> int:
     if z3_hypso_levels:
         print(f"Z3_HYPSO levels={provenance['z3_hypso_levels']} "
               f"lev_hpa={','.join(f'{x:g}' for x in eval_params.z3_hypso_lev_hpa)}")
+    if "donor_ckpt" in provenance:
+        print(f"STITCH donor_epoch={provenance['donor_ckpt_epoch']} donor_sha={provenance['donor_ckpt_sha256_16']} "
+              f"levels={provenance['donor_levels']} n_channels={len(provenance['donor_channels'].split(','))} "
+              f"donor_dry_air_fix={provenance['donor_dry_air_fix']} channels={provenance['donor_channels']}")
     for h in res.handoffs:
         print(f"HANDOFF step={h['step']} {h['from']}->{h['to']} local={h['to_local_idx']} "
               f"forcing_direct_match={h['forcing_direct_match']}")
