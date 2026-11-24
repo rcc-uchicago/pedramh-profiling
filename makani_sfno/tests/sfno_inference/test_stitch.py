@@ -105,11 +105,17 @@ def test_check_compatible(tmp_path):
         st.check_compatible(_params(), _params(channel_names=["a", "c"]))
     with pytest.raises(st.StitchError, match="amp_dtype"):
         st.check_compatible(_params(), _params(amp_dtype=torch.bfloat16))
-    p = tmp_path / "m.npy"
+    p, q, r = tmp_path / "m.npy", tmp_path / "copy.npy", tmp_path / "other.npy"
     np.save(p, np.arange(3.0))
+    np.save(q, np.arange(3.0))
+    np.save(r, np.arange(3.0) + 1e-7)
     st.check_compatible(_params(global_means_path=str(p)), _params(global_means_path=str(p)))
-    with pytest.raises(st.StitchError, match="global_means_path"):
-        st.check_compatible(_params(global_means_path=str(p)), _params(global_means_path=str(tmp_path / "x.npy")))
+    # load_eval_params points each run at its own copy: equal contents under two paths are compatible
+    st.check_compatible(_params(global_means_path=str(p)), _params(global_means_path=str(q)))
+    with pytest.raises(st.StitchError, match="global_means_path: contents differ"):
+        st.check_compatible(_params(global_means_path=str(p)), _params(global_means_path=str(r)))
+    with pytest.raises(st.StitchError, match="global_means_path: set for one run only"):
+        st.check_compatible(_params(global_means_path=str(p)), _params())
 
 
 def test_real_hook_l15_17_gives_no_weight_to_l00_04():

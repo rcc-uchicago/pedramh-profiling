@@ -32,10 +32,14 @@ LEVEL_RE = re.compile(r"^(?P<var>[A-Za-z0-9]+)_l(?P<lev>\d{2})$")
 COMPAT_KEYS = (
     "channel_names", "in_channels", "out_channels", "n_state_channels", "n_diagnostic_channels",
     "n_forcing_channels", "N_in_channels", "N_out_channels", "n_history", "n_future",
-    "global_means_path", "global_stds_path", "time_means_path",
-    "forcing_means_path", "forcing_stds_path", "img_shape_x", "img_shape_y",
-    "img_crop_shape_x", "img_crop_shape_y", "history_normalization_mode", "normalization",
-    "add_zenith", "add_grid", "amp_enabled", "amp_dtype",
+    "img_shape_x", "img_shape_y", "img_crop_shape_x", "img_crop_shape_y",
+    "history_normalization_mode", "normalization", "add_zenith", "add_grid", "amp_enabled", "amp_dtype",
+)
+# .npy files that must hold the same array. Compared by content: load_eval_params points the stats at each run
+# directory's own copy, so the two paths always differ.
+COMPAT_ARRAY_KEYS = (
+    "global_means_path", "global_stds_path", "time_means_path", "forcing_means_path", "forcing_stds_path",
+    "forcing_global_means_path", "forcing_global_stds_path",
 )
 
 
@@ -98,12 +102,16 @@ def check_compatible(primary_params, donor_params) -> None:
         a, b = _pget(primary_params, k), _pget(donor_params, k)
         if a != b:
             bad.append(f"{k}: {str(a)[:60]} != {str(b)[:60]}")
+    for k in COMPAT_ARRAY_KEYS:
+        a, b = _pget(primary_params, k), _pget(donor_params, k)
+        if not a and not b:
+            continue
+        if not a or not b:
+            bad.append(f"{k}: set for one run only")
+        elif not np.array_equal(np.load(a), np.load(b)):
+            bad.append(f"{k}: contents differ")
     if bad:
         raise StitchError("STITCH_INCOMPATIBLE " + "; ".join(bad))
-    for k in ("global_means_path", "global_stds_path"):         # same path, and the file has not moved under us
-        p = _pget(primary_params, k)
-        if p and not np.array_equal(np.load(p), np.load(_pget(donor_params, k))):
-            raise StitchError(f"STITCH_INCOMPATIBLE {k}: contents differ")
 
 
 def check_hook_disjoint(z3_hypso_fix, idx) -> None:
