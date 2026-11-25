@@ -32,7 +32,7 @@ from __future__ import annotations
 
 from collections import OrderedDict
 from contextlib import contextmanager
-from typing import Iterator
+from typing import Iterator, Optional
 
 import torch
 from torch import nn
@@ -102,6 +102,13 @@ class EMAModel:
         self.decay_max = float(decay)
         self.warmup = bool(warmup)
         self._step: int = 0
+        # Opt-in batched update (PlasimTrainer sets it under params.fast_train_step). Off = the per-parameter loop
+        # below, unchanged. The cache holds the shadow and live tensors themselves; load_state_dict and applied_to
+        # copy into them in place, so it stays valid.
+        self.use_foreach: bool = False
+        self._fe_key: Optional[tuple] = None
+        self._fe_groups: list = []
+        self._fe_rest: list = []
 
         self._prefix = _get_model_state_dict_prefix(model)
         self._shadow: "OrderedDict[str, torch.Tensor]" = OrderedDict()
@@ -151,6 +158,9 @@ class EMAModel:
         self._step += 1
         d = self.decay_t
         one_minus_d = 1.0 - d
+        if self.use_foreach:
+            self._update_foreach(model, d, one_minus_d)
+            return
         for name, p in model.named_parameters():
             if not p.requires_grad:
                 continue
@@ -164,6 +174,39 @@ class EMAModel:
                     f"EMAModel.update: live param {name!r} (stripped: {stripped!r}) "
                     f"has no shadow. Reconstruct EMAModel after model surgery."
                 )
+            shadow.mul_(d).add_(p.detach().to(shadow.dtype), alpha=one_minus_d)
+
+    def _update_foreach(self, model: nn.Module, d: float, one_minus_d: float) -> None:
+        """``update``'s per-parameter ``mul_(d).add_(p, alpha=1-d)``, as one ``_foreach`` pair per (dtype, device)
+        group. Same arithmetic per element; the job's G0 checks it is bitwise equal on the GPU."""
+        params = [p for p in model.parameters() if p.requires_grad]
+        key = tuple(id(p) for p in params)
+        if key != self._fe_key:
+            groups: dict = {}
+            rest = []
+            for name, p in model.named_parameters():
+                if not p.requires_grad:
+                    continue
+                stripped = name.removeprefix(self._prefix)
+                shadow = self._shadow.get(stripped)
+                if shadow is None:
+                    raise KeyError(
+                        f"EMAModel.update: live param {name!r} (stripped: {stripped!r}) "
+                        f"has no shadow. Reconstruct EMAModel after model surgery."
+                    )
+                if shadow.dtype == p.dtype and shadow.device == p.device:
+                    g = groups.setdefault((shadow.dtype, shadow.device), ([], []))
+                    g[0].append(shadow)
+                    g[1].append(p)
+                else:
+                    rest.append((shadow, p))
+            self._fe_groups = list(groups.values())
+            self._fe_rest = rest
+            self._fe_key = key
+        for shadows, live in self._fe_groups:
+            torch._foreach_mul_(shadows, d)
+            torch._foreach_add_(shadows, [p.detach() for p in live], alpha=one_minus_d)
+        for shadow, p in self._fe_rest:
             shadow.mul_(d).add_(p.detach().to(shadow.dtype), alpha=one_minus_d)
 
     # ------------------------------------------------------------------

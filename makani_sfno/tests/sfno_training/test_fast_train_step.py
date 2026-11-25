@@ -1,0 +1,192 @@
+"""Tests for the Tier-1 training step (perf/train-step-tier1): ``EMAModel.use_foreach``,
+``PlasimTrainer._clip_grads_foreach`` and ``PlasimTrainer._train_one_epoch_fast``.
+
+Each one is compared BITWISE with the code it replaces: the per-parameter EMA loop, makani's ``clip_grads``, and
+makani's ``Trainer.train_one_epoch`` run on the same stand-in trainer. Every test runs on CPU, and again on CUDA when a
+GPU is visible. The GPU run (the measurement job's G0) is the one that matters, because CPU ``_foreach`` ops fall back to
+the per-tensor loop.
+
+Needs torch + makani: run on a compute node.
+"""
+from __future__ import annotations
+
+import copy
+import logging
+
+import pytest
+
+torch = pytest.importorskip("torch")
+pytest.importorskip("makani")
+from torch import nn  # noqa: E402
+
+from makani.utils.training import deterministic_trainer as DT  # noqa: E402
+from makani.utils.training.training_helpers import clip_grads  # noqa: E402
+from sfno_training.trainer.ema import EMAModel  # noqa: E402
+from sfno_training.trainer.plasim_trainer import PlasimTrainer  # noqa: E402
+
+DEVICES = ["cpu"] + (["cuda"] if torch.cuda.is_available() else [])
+
+
+class Toy(nn.Module):
+    """Real and complex parameters, as SFNO has (complex64 spectral weights)."""
+
+    def __init__(self):
+        super().__init__()
+        self.lin1 = nn.Linear(6, 8)
+        self.lin2 = nn.Linear(8, 6)
+        self.spec = nn.Parameter(torch.randn(4, 3, dtype=torch.complex64))
+
+    def forward(self, x):
+        h = torch.tanh(self.lin1(x))
+        s = (self.spec.abs() ** 2).sum()
+        return self.lin2(h) * (1.0 + 1e-3 * s)
+
+
+def _toy(device, seed=0):
+    torch.manual_seed(seed)
+    return Toy().to(device)
+
+
+def _same(a: nn.Module, b: nn.Module):
+    return all(torch.equal(p, q) for p, q in zip(a.parameters(), b.parameters()))
+
+
+def _shadows_equal(e1: EMAModel, e2: EMAModel):
+    return list(e1._shadow) == list(e2._shadow) and all(
+        torch.equal(e1._shadow[k], e2._shadow[k]) for k in e1._shadow)
+
+
+# ---------------------------------------------------------------------------
+# EMA
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("device", DEVICES)
+def test_foreach_ema_is_bitwise_the_loop(device):
+    m = _toy(device)
+    e_loop, e_fast = EMAModel(m, decay=0.9995), EMAModel(m, decay=0.9995)
+    e_fast.use_foreach = True
+    g = torch.Generator(device="cpu").manual_seed(1)
+    for _ in range(25):                                     # through the warmup and past it
+        with torch.no_grad():
+            for p in m.parameters():
+                p.add_(torch.randn(p.shape, generator=g, dtype=p.dtype).to(device) * 0.01)
+        e_loop.update(m)
+        e_fast.update(m)
+    assert e_loop.step == e_fast.step == 25
+    assert _shadows_equal(e_loop, e_fast)
+
+
+@pytest.mark.parametrize("device", DEVICES)
+def test_foreach_ema_refuses_an_unshadowed_param_and_rebuilds_its_cache(device):
+    m = _toy(device)
+    e = EMAModel(m, decay=0.99)
+    e.use_foreach = True
+    e.update(m)
+    m.extra = nn.Parameter(torch.zeros(2, device=device))   # model surgery: a new trainable parameter
+    with pytest.raises(KeyError, match="has no shadow"):
+        e.update(m)
+
+
+@pytest.mark.parametrize("device", DEVICES)
+def test_foreach_ema_survives_a_state_dict_round_trip(device):
+    m = _toy(device)
+    e_loop, e_fast = EMAModel(m, decay=0.99), EMAModel(m, decay=0.99)
+    e_fast.use_foreach = True
+    e_loop.update(m)
+    e_fast.update(m)                                        # builds the cache
+    sd = copy.deepcopy(e_loop.state_dict())
+    e_loop.load_state_dict(sd)
+    e_fast.load_state_dict(sd)                              # copies into the cached tensors in place
+    with torch.no_grad():
+        for p in m.parameters():
+            p.mul_(1.01)
+    e_loop.update(m)
+    e_fast.update(m)
+    assert _shadows_equal(e_loop, e_fast)
+
+
+# ---------------------------------------------------------------------------
+# gradient clipping
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("device", DEVICES)
+@pytest.mark.parametrize("max_norm", [1e-3, 1e3])          # clipping active / inactive
+def test_foreach_clip_is_bitwise_makani_clip_grads(device, max_norm):
+    a, b = _toy(device), _toy(device)
+    x = torch.randn(5, 6, device=device)
+    for m in (a, b):
+        m(x).pow(2).sum().backward()
+    na = clip_grads(a, max_norm)
+    nb = PlasimTrainer._clip_grads_foreach(None, b, max_norm)
+    assert torch.equal(na, nb)
+    assert all(torch.equal(p.grad, q.grad) for p, q in zip(a.parameters(), b.parameters()))
+
+
+# ---------------------------------------------------------------------------
+# the epoch loop, on a stand-in trainer
+# ---------------------------------------------------------------------------
+
+class _Params(dict):
+    __getattr__ = dict.get
+
+
+class _Prep:
+    def cache_unpredicted_features(self, x, y):
+        return x, y
+
+    def flatten_history(self, x):
+        return x
+
+
+class _NoSync:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+def _stand_in(device, fast, steps=9):
+    t = type("StandIn", (), {})()
+    t.model = _toy(device, seed=3)
+    t.model_train = t.model
+    t.model_train.no_sync = _NoSync
+    t.preprocessor = _Prep()
+    t.loss_obj = lambda pred, tar, inp=None: ((pred - tar) ** 2).mean()
+    t.optimizer = torch.optim.AdamW(t.model.parameters(), lr=1e-2, betas=(0.9, 0.95))
+    t.gscaler = torch.amp.GradScaler(device="cuda" if device == "cuda" else "cpu", enabled=False)
+    t.ema = EMAModel(t.model, decay=0.9995)
+    t.ema.use_foreach = fast
+    t.optimizer.register_step_post_hook(lambda *_a, **_k: t.ema.update(t.model))
+    t.max_grad_norm = 0.05                                  # clipping engages
+    t.params = _Params(gradient_accumulation_steps=1, print_timings_frequency=4, dump_weights_and_grads=0,
+                       experiment_dir="", num_samples_per_epoch=steps * 4)
+    g = torch.Generator().manual_seed(7)
+    t.train_dataloader = [(torch.randn(4, 6, generator=g), torch.randn(4, 6, generator=g)) for _ in range(steps)]
+    t.epoch, t.iters = 0, 0
+    t.device = torch.device(device)
+    t.amp_enabled, t.amp_dtype = False, torch.float32
+    t.log_to_screen = False
+    t._set_train = lambda: t.model.train()
+    t.logger = logging.getLogger("stand_in")
+    t._clip_grads_foreach = PlasimTrainer._clip_grads_foreach.__get__(t)
+    return t
+
+
+@pytest.mark.parametrize("device", DEVICES)
+def test_fast_epoch_is_bitwise_makanis_epoch(device):
+    ref, new = _stand_in(device, fast=False), _stand_in(device, fast=True)
+    for _ in range(2):                                      # two epochs: optimizer and EMA state carry over
+        _, gb_r, logs_r = DT.Trainer.train_one_epoch(ref)
+        _, gb_n, logs_n = PlasimTrainer._train_one_epoch_fast(new)
+        assert logs_r == logs_n and gb_r == gb_n
+    assert ref.iters == new.iters == 18 and ref.epoch == new.epoch == 2
+    assert _same(ref.model, new.model)
+    assert _shadows_equal(ref.ema, new.ema)
+    assert not _same(ref.model, _toy(device, seed=3))       # it trained, so the test can fail
+
+
+def test_fast_step_is_opt_in():
+    t = type("T", (), {"params": _Params()})()
+    assert not t.params.get("fast_train_step", False)
+    assert EMAModel(_toy("cpu"), decay=0.99).use_foreach is False

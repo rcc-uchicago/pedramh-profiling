@@ -489,6 +489,8 @@ class PlasimTrainer(Trainer):
             self.optimizer.register_step_post_hook(
                 lambda *_args, **_kwargs: self.ema.update(self.model)
             )
+            # Tier-1 step (train_one_epoch below): the same EMA arithmetic, batched.
+            self.ema.use_foreach = bool(self.params.get("fast_train_step", False))
             if self.log_to_screen:
                 logger.info(
                     "EMA enabled: decay=%s, warmup=%s, shadowed_params=%d",
@@ -499,6 +501,181 @@ class PlasimTrainer(Trainer):
             # Resume: super().__init__ already loaded model_state and set
             # self.checkpoint_version_current; pull ema_* from the SAME version.
             self._maybe_restore_ema_state()
+
+    # ---- Tier-1 training step (perf/train-step-tier1) ------------------------
+    #
+    # ``fast_train_step`` (config bool, default off) swaps makani's
+    # ``Trainer.train_one_epoch`` for ``_train_one_epoch_fast``: the same loop,
+    # the same arithmetic, minus the host stalls that leave the GPU idle:
+    #   - the batch goes to the GPU with ``non_blocking=True`` (the loader pins
+    #     memory; a blocking copy waits for every queued kernel first);
+    #   - ``loss.item()`` / ``grad_norm.item()`` run only on print steps, not every
+    #     step (each one waits for the whole forward/backward to finish);
+    #   - the gradient-clip scaling is one ``_foreach_mul_`` per dtype group
+    #     instead of one kernel per parameter (the norm itself is makani's,
+    #     unchanged);
+    #   - the EMA update is batched the same way (``EMAModel.use_foreach``).
+    # Off, makani's loop runs untouched. ``param_hash`` (config bool) prints a
+    # sha256 of the weights and EMA shadows after every epoch, on both paths, so a
+    # job can show the two paths train bitwise identically.
+    def train_one_epoch(self, profiler=None):
+        if self.params.get("fast_train_step", False):
+            out = self._train_one_epoch_fast(profiler)
+        else:
+            out = super().train_one_epoch(profiler)
+        if self.params.get("param_hash", False):
+            self._log_param_hash()
+        return out
+
+    def _log_param_hash(self) -> None:
+        import hashlib
+
+        if comm.get_world_rank() != 0:
+            return
+        h_model, h_ema = hashlib.sha256(), hashlib.sha256()
+        for name, p in self.model.named_parameters():
+            h_model.update(name.encode())
+            h_model.update(p.detach().contiguous().cpu().view(torch.uint8).numpy().tobytes())
+        ema = getattr(self, "ema", None)
+        if ema is not None:
+            for name, s in ema._shadow.items():
+                h_ema.update(name.encode())
+                h_ema.update(s.detach().contiguous().cpu().view(torch.uint8).numpy().tobytes())
+        print(f"PARAM_HASH epoch={self.epoch} iters={self.iters} model={h_model.hexdigest()[:24]} "
+              f"ema={h_ema.hexdigest()[:24] if ema is not None else 'none'}", flush=True)
+
+    def _clip_grads_foreach(self, model, max_grad_norm):
+        """makani ``clip_grads`` (training_helpers.py:100-115) with the per-parameter ``grad.mul_(clip_factor)`` loop
+        as one ``_foreach_mul_`` per (dtype, device) group. The norm is makani's own function, unchanged."""
+        from makani.utils.training import training_helpers
+
+        with torch.no_grad():
+            total_gnorm = training_helpers._compute_total_grad_norm(model, norm_type=2.0, verbose=False)
+            clip_factor = max_grad_norm / (total_gnorm + 1e-6)
+            clip_factor = torch.clamp(clip_factor, max=1.0)
+            groups: dict = {}
+            for param in model.parameters():
+                if param.grad is None:
+                    continue
+                groups.setdefault((param.grad.dtype, param.grad.device), []).append(param.grad)
+            for grads in groups.values():
+                torch._foreach_mul_(grads, clip_factor)
+        return total_gnorm
+
+    def _train_one_epoch_fast(self, profiler=None):
+        """makani ``Trainer.train_one_epoch`` (deterministic_trainer.py:445-575), with the changes listed above. Every
+        other line, including the NVTX range names (a cross-project contract), is the same."""
+        from tqdm import tqdm
+        from torch import amp
+
+        self.epoch += 1
+        total_data_bytes = 0
+        self._set_train()
+
+        accumulated_loss = torch.zeros((2), dtype=torch.float32, device=self.device, requires_grad=False)
+        if self.max_grad_norm > 0.0:
+            accumulated_grad_norm = torch.zeros((2), dtype=torch.float32, device=self.device, requires_grad=False)
+        else:
+            accumulated_grad_norm = None
+
+        train_steps = 0
+        train_start = time.perf_counter_ns()
+        self.model_train.zero_grad(set_to_none=True)
+        progress_bar = tqdm(self.train_dataloader, desc=f"Training progress epoch {self.epoch}", disable=not self.log_to_screen)
+        print_every = int(self.params.print_timings_frequency or 0)
+        for data in progress_bar:
+
+            train_steps += 1
+            self.iters += 1
+
+            if torch.cuda.is_available():
+                torch.cuda.nvtx.range_push(f"train step {train_steps}")
+
+            gdata = map(lambda x: x.to(self.device, non_blocking=True), data)
+
+            inp, tar = self.preprocessor.cache_unpredicted_features(*gdata)
+            inp = self.preprocessor.flatten_history(inp)
+            tar = self.preprocessor.flatten_history(tar)
+
+            total_data_bytes += inp.nbytes + tar.nbytes
+
+            do_update = (train_steps % self.params["gradient_accumulation_steps"] == 0)
+            loss_scaling_fact = 1.0
+            if self.params["gradient_accumulation_steps"] > 1:
+                loss_scaling_fact = 1.0 / np.float32(self.params["gradient_accumulation_steps"])
+
+            with amp.autocast(device_type="cuda", enabled=self.amp_enabled, dtype=self.amp_dtype):
+                if do_update:
+                    pred = self.model_train(inp)
+                    loss = self.loss_obj(pred, tar, inp=inp)
+                else:
+                    with self.model_train.no_sync():
+                        pred = self.model_train(inp)
+                        loss = self.loss_obj(pred, tar, inp=inp)
+                loss = loss * loss_scaling_fact
+
+            self.gscaler.scale(loss).backward()
+
+            accumulated_loss[0] += loss.detach().clone() * inp.shape[0]
+            accumulated_loss[1] += inp.shape[0]
+
+            print_step = (print_every > 0) and (self.iters % print_every == 0) and self.log_to_screen
+            grad_norm = None
+            if do_update:
+                if self.max_grad_norm > 0.0:
+                    self.gscaler.unscale_(self.optimizer)
+                    grad_norm = self._clip_grads_foreach(self.model_train, self.max_grad_norm)
+                    accumulated_grad_norm[0] += grad_norm.detach()
+                    accumulated_grad_norm[1] += 1.0
+
+                self.gscaler.step(self.optimizer)
+                self.gscaler.update()
+                self.model_train.zero_grad(set_to_none=True)
+
+            if print_step:
+                pbar_postfix = {"loss": loss.item()}
+                if grad_norm is not None:
+                    pbar_postfix["grad norm"] = grad_norm.item()
+                running_train_time = time.perf_counter_ns() - train_start
+                print("\n")
+                print(f"Average step time after step {self.iters}: {running_train_time / float(train_steps) * 10**(-6):.1f} ms")
+                print(
+                    f"Average effective io rate after step {self.iters}: {total_data_bytes * float(comm.get_world_size()) / (float(running_train_time) * 10**(-9) * 1024. * 1024. * 1024.):.2f} GB/s"
+                )
+                print(f"Current loss {pbar_postfix['loss']}")
+                print("\n")
+                progress_bar.set_postfix(**pbar_postfix)
+
+            if (self.params.dump_weights_and_grads > 0) and ((self.iters - 1) % self.params.dump_weights_and_grads == 0):
+                weights_and_grads_path = self.params["experiment_dir"]
+                if self.log_to_screen:
+                    self.logger.info(f"Dumping weights and gradients to {weights_and_grads_path}")
+                self.dump_weights_and_grads(weights_and_grads_path, self.model, step=(self.epoch * self.params.num_samples_per_epoch + self.iters))
+
+            if torch.cuda.is_available():
+                torch.cuda.nvtx.range_pop()
+
+            if profiler is not None:
+                profiler.step()
+
+        if dist.is_initialized():
+            dist.all_reduce(accumulated_loss, op=dist.ReduceOp.SUM, group=comm.get_group("data"))
+
+        train_loss = accumulated_loss[0] / (accumulated_loss[1] * loss_scaling_fact)
+        logs = {"loss": train_loss.item()}
+        logs["train_steps"] = train_steps
+        if accumulated_grad_norm is not None:
+            grad_norm = accumulated_grad_norm[0] / accumulated_grad_norm[1]
+            logs["gradient norm"] = grad_norm.item()
+
+        if dist.is_initialized():
+            dist.barrier(device_ids=[self.device.index])
+
+        train_end = time.perf_counter_ns()
+        train_time = (train_end - train_start) * 10 ** (-9)
+        total_data_gb = (total_data_bytes / (1024.0 * 1024.0 * 1024.0)) * float(comm.get_world_size())
+
+        return train_time, total_data_gb, logs
 
     # ---- Per-lead validation metrics on E3SM channel names ------------------
     #

@@ -340,6 +340,10 @@ fi
 # it is derived from the filename, which is the repo convention.
 CONFIG_YAML="${CONFIG_YAML:-e3sm_full.yaml}"
 BASE_CFG="${MAKANI_ROOT}/polaris/${CONFIG_YAML}"
+# An absolute -v CONFIG_YAML is used as is: e.g. a past run's rendered
+# e3sm_mn_scaling.<run>.yaml, to re-time exactly that recipe (its root key is
+# already e3sm_mn_scaling, so the rename below is a no-op).
+case "${CONFIG_YAML}" in /*) BASE_CFG="${CONFIG_YAML}" ;; esac
 CFG_KEY="$(basename "${CONFIG_YAML}" .yaml)"
 RENDERED="${EXP_DIR}/e3sm_mn_scaling.${RUN_NUM}.yaml"
 if [ ! -f "${BASE_CFG}" ]; then echo "ERROR BASE_CONFIG_MISSING: ${BASE_CFG}"; exit 2; fi
@@ -494,6 +498,8 @@ _bools = {
     "strict_restore": "STRICT_RESTORE",
     "conserve_dry_air": "CONSERVE_DRY_AIR",   # DIAGNOSTIC mass fix, sfno_training/models/mass_fix.py
     "conserve_soil_moisture": "CONSERVE_SOIL_MOISTURE",   # DIAGNOSTIC fix, sfno_training/models/soil_moisture_fix.py
+    "fast_train_step": "FAST_TRAIN_STEP",   # Tier-1 step, same arithmetic (PlasimTrainer._train_one_epoch_fast)
+    "param_hash": "PARAM_HASH",             # print a weights+EMA sha256 after every epoch (equivalence checks)
 }
 for _key, _env in _bools.items():
     _val = _os.environ.get(_env)
