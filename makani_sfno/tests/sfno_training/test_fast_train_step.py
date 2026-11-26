@@ -190,3 +190,35 @@ def test_fast_step_is_opt_in():
     t = type("T", (), {"params": _Params()})()
     assert not t.params.get("fast_train_step", False)
     assert EMAModel(_toy("cpu"), decay=0.99).use_foreach is False
+
+
+# ---------------------------------------------------------------------------
+# param_dump: the weights the step A/B measures distances on
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("device", DEVICES)
+def test_param_dump_is_bitwise_the_live_weights_and_shadows(device, tmp_path, monkeypatch):
+    from sfno_training.trainer import plasim_trainer as PT
+    monkeypatch.setattr(PT.comm, "get_world_rank", lambda: 0)
+    t = _stand_in(device, fast=False)
+    DT.Trainer.train_one_epoch(t)                           # trained, so the shadows differ from the weights
+    path = tmp_path / "params.pt"
+    PlasimTrainer._dump_params(t, str(path))
+    d = torch.load(path, map_location="cpu")
+    assert (d["epoch"], d["iters"]) == (t.epoch, t.iters)
+    live = dict(t.model.named_parameters())
+    assert list(d["model"]) == list(live) and list(d["ema"]) == list(t.ema._shadow)
+    assert all(d["model"][k].dtype == live[k].dtype and torch.equal(d["model"][k], live[k].detach().cpu())
+               for k in live)
+    assert all(torch.equal(d["ema"][k], t.ema._shadow[k].cpu()) for k in t.ema._shadow)
+    assert not all(torch.equal(d["model"][k], d["ema"][k]) for k in live)   # the two halves are not one copy
+
+
+def test_param_dump_only_rank_0_writes_and_default_is_off(tmp_path, monkeypatch):
+    from sfno_training.trainer import plasim_trainer as PT
+    monkeypatch.setattr(PT.comm, "get_world_rank", lambda: 1)
+    t = _stand_in("cpu", fast=False)
+    path = tmp_path / "params.pt"
+    PlasimTrainer._dump_params(t, str(path))
+    assert not path.exists()
+    assert not _Params().get("param_dump", None)

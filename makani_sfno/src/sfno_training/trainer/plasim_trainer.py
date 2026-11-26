@@ -517,7 +517,9 @@ class PlasimTrainer(Trainer):
     #   - the EMA update is batched the same way (``EMAModel.use_foreach``).
     # Off, makani's loop runs untouched. ``param_hash`` (config bool) prints a
     # sha256 of the weights and EMA shadows after every epoch, on both paths, so a
-    # job can show the two paths train bitwise identically.
+    # job can show the two paths train bitwise identically. ``param_dump`` (config
+    # path, default unset) also saves those tensors, so a job can measure HOW FAR two
+    # runs differ when the base itself is not bitwise reproducible.
     def train_one_epoch(self, profiler=None):
         if self.params.get("fast_train_step", False):
             out = self._train_one_epoch_fast(profiler)
@@ -525,7 +527,21 @@ class PlasimTrainer(Trainer):
             out = super().train_one_epoch(profiler)
         if self.params.get("param_hash", False):
             self._log_param_hash()
+        if self.params.get("param_dump", None):
+            self._dump_params(self.params.get("param_dump"))
         return out
+
+    def _dump_params(self, path) -> None:
+        """Rank 0 saves the weights and EMA shadows (exact copies on the CPU, the dtype unchanged) to ``path``, in the
+        same order ``_log_param_hash`` hashes them. Each epoch overwrites the file, so it holds the last epoch."""
+        if comm.get_world_rank() != 0:
+            return
+        ema = getattr(self, "ema", None)
+        out = {"epoch": self.epoch, "iters": self.iters,
+               "model": {n: p.detach().cpu().clone() for n, p in self.model.named_parameters()},
+               "ema": ({n: s.detach().cpu().clone() for n, s in ema._shadow.items()} if ema is not None else {})}
+        torch.save(out, path)
+        print(f"PARAM_DUMP epoch={self.epoch} iters={self.iters} path={path}", flush=True)
 
     def _log_param_hash(self) -> None:
         import hashlib
