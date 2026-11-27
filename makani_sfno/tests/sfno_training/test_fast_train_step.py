@@ -219,6 +219,7 @@ def test_step_dumps_hold_the_weights_after_exactly_k_steps(device, tmp_path, mon
     from sfno_training.trainer import plasim_trainer as PT
     monkeypatch.setattr(PT.comm, "get_world_rank", lambda: 0)
     t = _stand_in(device, fast=False)                       # 9 steps; its EMA hook is registered first, as in __init__
+    t._dump_params = PlasimTrainer._dump_params.__get__(t)  # the real trainer has it as a method
     path = str(tmp_path / "params.pt")
     PlasimTrainer._install_step_dumps(t, path, "0,1,3")
     DT.Trainer.train_one_epoch(t)
