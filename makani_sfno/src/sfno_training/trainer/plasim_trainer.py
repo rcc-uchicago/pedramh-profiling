@@ -520,16 +520,37 @@ class PlasimTrainer(Trainer):
     # job can show the two paths train bitwise identically. ``param_dump`` (config
     # path, default unset) also saves those tensors, so a job can measure HOW FAR two
     # runs differ when the base itself is not bitwise reproducible.
+    # ``param_dump_steps`` ("0,1,5,...") instead saves them after those optimizer
+    # steps, to ``<param_dump>.s<step>`` (step 0 = before the first step): after 100
+    # steps two runs' weights are uncorrelated (7891026), so the gate needs a step
+    # count where the runs still agree.
     def train_one_epoch(self, profiler=None):
+        dump, dump_steps = self.params.get("param_dump", None), self.params.get("param_dump_steps", None)
+        if dump and dump_steps and not getattr(self, "_step_dumps_installed", False):
+            self._install_step_dumps(dump, dump_steps)
         if self.params.get("fast_train_step", False):
             out = self._train_one_epoch_fast(profiler)
         else:
             out = super().train_one_epoch(profiler)
         if self.params.get("param_hash", False):
             self._log_param_hash()
-        if self.params.get("param_dump", None):
-            self._dump_params(self.params.get("param_dump"))
+        if dump and not dump_steps:
+            self._dump_params(dump)
         return out
+
+    def _install_step_dumps(self, path, steps) -> None:
+        """Dump after each listed optimizer step. The hook is registered after the EMA's (in __init__), so each dump
+        holds that step's EMA update too."""
+        wanted = {int(s) for s in str(steps).split(",") if s.strip()}
+        self._step_dumps_installed, self._dump_count = True, 0
+        if 0 in wanted:
+            self._dump_params("%s.s%04d" % (path, 0))
+
+        def _after_step(*_args, **_kwargs):
+            self._dump_count += 1
+            if self._dump_count in wanted:
+                self._dump_params("%s.s%04d" % (path, self._dump_count))
+        self.optimizer.register_step_post_hook(_after_step)
 
     def _dump_params(self, path) -> None:
         """Rank 0 saves the weights and EMA shadows (exact copies on the CPU, the dtype unchanged) to ``path``, in the

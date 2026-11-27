@@ -214,6 +214,24 @@ def test_param_dump_is_bitwise_the_live_weights_and_shadows(device, tmp_path, mo
     assert not all(torch.equal(d["model"][k], d["ema"][k]) for k in live)   # the two halves are not one copy
 
 
+@pytest.mark.parametrize("device", DEVICES)
+def test_step_dumps_hold_the_weights_after_exactly_k_steps(device, tmp_path, monkeypatch):
+    from sfno_training.trainer import plasim_trainer as PT
+    monkeypatch.setattr(PT.comm, "get_world_rank", lambda: 0)
+    t = _stand_in(device, fast=False)                       # 9 steps; its EMA hook is registered first, as in __init__
+    path = str(tmp_path / "params.pt")
+    PlasimTrainer._install_step_dumps(t, path, "0,1,3")
+    DT.Trainer.train_one_epoch(t)
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["params.pt.s0000", "params.pt.s0001", "params.pt.s0003"]
+    for k in (0, 1, 3):
+        ref = _stand_in(device, fast=False, steps=k)        # the same first k batches
+        if k:
+            DT.Trainer.train_one_epoch(ref)
+        d = torch.load("%s.s%04d" % (path, k), map_location="cpu")
+        assert all(torch.equal(d["model"][n], p.detach().cpu()) for n, p in ref.model.named_parameters())
+        assert all(torch.equal(d["ema"][n], s.cpu()) for n, s in ref.ema._shadow.items())
+
+
 def test_param_dump_only_rank_0_writes_and_default_is_off(tmp_path, monkeypatch):
     from sfno_training.trainer import plasim_trainer as PT
     monkeypatch.setattr(PT.comm, "get_world_rank", lambda: 1)

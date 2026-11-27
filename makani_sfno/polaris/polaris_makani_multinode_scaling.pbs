@@ -511,6 +511,9 @@ if _pck:
 _pdump = _os.environ.get("PARAM_DUMP")       # rank 0 saves weights+EMA here after every epoch (step A/B distances)
 if _pdump:
     keys += [("param_dump", '"%s"' % _pdump)]
+_pdsteps = _os.environ.get("PARAM_DUMP_STEPS")   # "0,1,5": dump to <PARAM_DUMP>.s<step> after those steps instead
+if _pdsteps:
+    keys += [("param_dump_steps", '"%s"' % _pdsteps)]
 
 # ---- port D: EMA (polaris_makani_ace2_ports_handoff.md §4) --------------------
 # -v EMA=1 [-v EMA_DECAY=<d>] writes a one-line `ema:` mapping (the fork's
