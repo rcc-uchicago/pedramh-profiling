@@ -193,6 +193,55 @@ def test_fast_step_is_opt_in():
 
 
 # ---------------------------------------------------------------------------
+# nvtx_detail: forward/loss/backward/optimizer ranges (perf_idle_2026-11-28 stage 1)
+# ---------------------------------------------------------------------------
+
+DETAIL = ("forward", "loss", "backward", "optimizer")
+
+
+def _record_nvtx(monkeypatch):
+    """Records every range_push name; the real push/pop still run."""
+    names = []
+    push = torch.cuda.nvtx.range_push
+
+    def rec(msg):
+        names.append(msg)
+        return push(msg)
+    monkeypatch.setattr(torch.cuda.nvtx, "range_push", rec)
+    return names
+
+
+@pytest.mark.parametrize("device", DEVICES)
+def test_nvtx_detail_epoch_is_bitwise_the_fast_epoch(device, monkeypatch):
+    names = _record_nvtx(monkeypatch)
+    plain, marked = _stand_in(device, fast=True), _stand_in(device, fast=True)
+    marked.params["nvtx_detail"] = True
+    for _ in range(2):
+        _, gb_p, logs_p = PlasimTrainer._train_one_epoch_fast(plain)
+        n_plain = len(names)
+        _, gb_m, logs_m = PlasimTrainer._train_one_epoch_fast(marked)
+        assert logs_p == logs_m and gb_p == gb_m
+        assert not any(n in DETAIL for n in names[:n_plain])                      # off: nothing new
+        added = [n for n in names[n_plain:] if n in DETAIL]
+        if torch.cuda.is_available():                                             # 9 steps; loss is two ranges
+            assert [added.count(n) for n in DETAIL] == [9, 18, 9, 9]
+        else:                                                                     # gated like "train step N"
+            assert added == []
+        names.clear()
+    assert _same(plain.model, marked.model)
+    assert _shadows_equal(plain.ema, marked.ema)
+    assert not _same(plain.model, _toy(device, seed=3))
+
+
+def test_nvtx_detail_is_opt_in(monkeypatch):
+    names = _record_nvtx(monkeypatch)
+    t = _stand_in("cuda" if torch.cuda.is_available() else "cpu", fast=True)
+    assert "nvtx_detail" not in t.params
+    PlasimTrainer._train_one_epoch_fast(t)
+    assert not any(n in DETAIL for n in names)
+
+
+# ---------------------------------------------------------------------------
 # param_dump: the weights the step A/B measures distances on
 # ---------------------------------------------------------------------------
 

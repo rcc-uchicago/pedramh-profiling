@@ -32,6 +32,7 @@ See docs/sfno_training_implementation_plan.md §6 for the full spec.
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import inspect
 import os
@@ -72,6 +73,19 @@ logger = logging.getLogger("sfno_training.trainer")
 _DRIVER_SAVE_TAKES_DATALOADER_STATE = (
     "dataloader_state" in inspect.signature(Driver.save_checkpoint).parameters
 )
+
+
+@contextlib.contextmanager
+def _nvtx_detail(name: str, on: bool):
+    """An NVTX range named ``name`` if ``on``, else nothing (``nvtx_detail``, PlasimTrainer._train_one_epoch_fast)."""
+    if not on:
+        yield
+        return
+    torch.cuda.nvtx.range_push(name)
+    try:
+        yield
+    finally:
+        torch.cuda.nvtx.range_pop()
 
 
 # ---------------------------------------------------------------------------
@@ -524,6 +538,10 @@ class PlasimTrainer(Trainer):
     # steps, to ``<param_dump>.s<step>`` (step 0 = before the first step): after 100
     # steps two runs' weights are uncorrelated (7891026), so the gate needs a step
     # count where the runs still agree.
+    # ``nvtx_detail`` (config bool, default off; fast path only) adds the NVTX ranges ``forward``, ``loss``,
+    # ``backward`` and ``optimizer`` inside each ``train step N`` (idle attribution, perf_idle_2026-11-28 stage 1).
+    # ``optimizer`` holds unscale, clipping, the step with its EMA hook, the scaler update and zero_grad. Host-side
+    # markers only: the arithmetic is unchanged, and off emits nothing new.
     def train_one_epoch(self, profiler=None):
         dump, dump_steps = self.params.get("param_dump", None), self.params.get("param_dump_steps", None)
         if dump and dump_steps and not getattr(self, "_step_dumps_installed", False):
@@ -620,6 +638,7 @@ class PlasimTrainer(Trainer):
         self.model_train.zero_grad(set_to_none=True)
         progress_bar = tqdm(self.train_dataloader, desc=f"Training progress epoch {self.epoch}", disable=not self.log_to_screen)
         print_every = int(self.params.print_timings_frequency or 0)
+        detail = torch.cuda.is_available() and bool(self.params.get("nvtx_detail", False))
         for data in progress_bar:
 
             train_steps += 1
@@ -643,15 +662,21 @@ class PlasimTrainer(Trainer):
 
             with amp.autocast(device_type="cuda", enabled=self.amp_enabled, dtype=self.amp_dtype):
                 if do_update:
-                    pred = self.model_train(inp)
-                    loss = self.loss_obj(pred, tar, inp=inp)
+                    with _nvtx_detail("forward", detail):
+                        pred = self.model_train(inp)
+                    with _nvtx_detail("loss", detail):
+                        loss = self.loss_obj(pred, tar, inp=inp)
                 else:
                     with self.model_train.no_sync():
-                        pred = self.model_train(inp)
-                        loss = self.loss_obj(pred, tar, inp=inp)
-                loss = loss * loss_scaling_fact
+                        with _nvtx_detail("forward", detail):
+                            pred = self.model_train(inp)
+                        with _nvtx_detail("loss", detail):
+                            loss = self.loss_obj(pred, tar, inp=inp)
+                with _nvtx_detail("loss", detail):
+                    loss = loss * loss_scaling_fact
 
-            self.gscaler.scale(loss).backward()
+            with _nvtx_detail("backward", detail):
+                self.gscaler.scale(loss).backward()
 
             accumulated_loss[0] += loss.detach().clone() * inp.shape[0]
             accumulated_loss[1] += inp.shape[0]
@@ -659,15 +684,16 @@ class PlasimTrainer(Trainer):
             print_step = (print_every > 0) and (self.iters % print_every == 0) and self.log_to_screen
             grad_norm = None
             if do_update:
-                if self.max_grad_norm > 0.0:
-                    self.gscaler.unscale_(self.optimizer)
-                    grad_norm = self._clip_grads_foreach(self.model_train, self.max_grad_norm)
-                    accumulated_grad_norm[0] += grad_norm.detach()
-                    accumulated_grad_norm[1] += 1.0
+                with _nvtx_detail("optimizer", detail):
+                    if self.max_grad_norm > 0.0:
+                        self.gscaler.unscale_(self.optimizer)
+                        grad_norm = self._clip_grads_foreach(self.model_train, self.max_grad_norm)
+                        accumulated_grad_norm[0] += grad_norm.detach()
+                        accumulated_grad_norm[1] += 1.0
 
-                self.gscaler.step(self.optimizer)
-                self.gscaler.update()
-                self.model_train.zero_grad(set_to_none=True)
+                    self.gscaler.step(self.optimizer)
+                    self.gscaler.update()
+                    self.model_train.zero_grad(set_to_none=True)
 
             if print_step:
                 pbar_postfix = {"loss": loss.item()}

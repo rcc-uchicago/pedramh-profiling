@@ -500,6 +500,7 @@ _bools = {
     "conserve_soil_moisture": "CONSERVE_SOIL_MOISTURE",   # DIAGNOSTIC fix, sfno_training/models/soil_moisture_fix.py
     "fast_train_step": "FAST_TRAIN_STEP",   # Tier-1 step, same arithmetic (PlasimTrainer._train_one_epoch_fast)
     "param_hash": "PARAM_HASH",             # print a weights+EMA sha256 after every epoch (equivalence checks)
+    "nvtx_detail": "NVTX_DETAIL",           # forward/loss/backward/optimizer NVTX ranges in the fast step (markers only)
 }
 for _key, _env in _bools.items():
     _val = _os.environ.get(_env)
