@@ -75,6 +75,23 @@ _DRIVER_SAVE_TAKES_DATALOADER_STATE = (
 )
 
 
+def _apply_seed(params) -> Optional[int]:
+    """Opt-in config key ``seed`` (int, default unset): seed torch (CPU + every CUDA device), numpy and random before
+    the model is built, so two runs start from the same weights. makani seeds nothing (its model init is unseeded),
+    which made the step A/B calibration's runs start apart (7900799: F = 1.403 at step 0). Unset touches no RNG."""
+    seed = params.get("seed", None) if params is not None else None
+    if seed is None:
+        return None
+    import random
+
+    seed = int(seed)
+    torch.manual_seed(seed)
+    np.random.seed(seed)
+    random.seed(seed)
+    logger.info("seed=%d: torch, numpy and random seeded before the model build", seed)
+    return seed
+
+
 @contextlib.contextmanager
 def _nvtx_detail(name: str, on: bool):
     """An NVTX range named ``name`` if ``on``, else nothing (``nvtx_detail``, PlasimTrainer._train_one_epoch_fast)."""
@@ -408,6 +425,9 @@ class PlasimTrainer(Trainer):
         #   AttributeError: 'PlasimTrainer' object has no attribute 'logger'.
         # Guarantee the attribute on ALL ranks; driver re-assigns it on rank 0.
         self.logger = logging.getLogger()
+
+        # Opt-in: the same initial weights run to run (``seed``; makani's init is unseeded). Before the model build.
+        _apply_seed(params)
 
         super().__init__(params, world_rank, device)
 

@@ -193,6 +193,44 @@ def test_fast_step_is_opt_in():
 
 
 # ---------------------------------------------------------------------------
+# seed: the same initial weights run to run (the step A/B calibration's A/A runs)
+# ---------------------------------------------------------------------------
+
+def _draws(device):
+    import random
+
+    import numpy as np
+    return Toy().to(device), float(np.random.rand()), random.random()
+
+
+@pytest.mark.parametrize("device", DEVICES)
+def test_seed_gives_the_same_init_and_draws(device):
+    from sfno_training.trainer.plasim_trainer import _apply_seed
+    assert _apply_seed(_Params(seed=5)) == 5
+    m1, n1, r1 = _draws(device)
+    assert _apply_seed(_Params(seed="5")) == 5                # the rendered yaml may hand it over as a string
+    m2, n2, r2 = _draws(device)
+    assert _same(m1, m2) and n1 == n2 and r1 == r2
+    if torch.cuda.is_available():
+        assert torch.cuda.initial_seed() == 5
+    _apply_seed(_Params(seed=6))
+    m3, _, _ = _draws(device)
+    assert not _same(m1, m3)                                  # the seed is what makes them equal
+
+
+def test_seed_unset_touches_no_rng():
+    import random
+
+    import numpy as np
+    from sfno_training.trainer.plasim_trainer import _apply_seed
+    t0, n0, r0 = torch.get_rng_state(), np.random.get_state(), random.getstate()
+    assert _apply_seed(_Params()) is None and _apply_seed(None) is None
+    n1 = np.random.get_state()
+    assert torch.equal(torch.get_rng_state(), t0) and random.getstate() == r0
+    assert n1[0] == n0[0] and np.array_equal(n1[1], n0[1]) and n1[2:] == n0[2:]
+
+
+# ---------------------------------------------------------------------------
 # nvtx_detail: forward/loss/backward/optimizer ranges (perf_idle_2026-11-28 stage 1)
 # ---------------------------------------------------------------------------
 
