@@ -460,6 +460,13 @@ class PlasimTrainer(Trainer):
         # Opt-in: the same initial weights run to run (``seed``; makani's init is unseeded). Before the model build.
         _apply_seed(params)
 
+        # Opt-in: torch_harmonics' irfft without its per-call host sync (models/sync_free.py); the dry-air fix's
+        # weight copy is cached by the preprocessor from the same key. Bitwise the stock forward.
+        if params is not None and params.get("no_host_sync_fwd", False):
+            from sfno_training.models import sync_free
+
+            logger.info("no_host_sync_fwd: irfft mask cached in %s", ", ".join(sync_free.install()))
+
         # cuda_graphs: build everything, DDP included, on a dedicated (non-default) stream. DDP holds the parameters'
         # AccumulateGrad nodes from construction, and each node keeps the stream it was made on; on the legacy default
         # stream they make a backward capture fail ("legacy stream depend on a capturing blocking stream", 7901127).

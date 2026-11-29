@@ -45,6 +45,8 @@ def _build_dry_air_fix(params):
         nlat=int(_pget(params, "img_crop_shape_x", None) or params.img_shape_x),
         # a channel-subset run (ports F, G) keeps the pack's full-width stats
         stats_index=None if out_channels is None else list(out_channels),
+        # opt-in: no host-blocking weight copy per call (sync_free.py)
+        cache_device_weights=bool(_pget(params, "no_host_sync_fwd", False)),
     )
 
 

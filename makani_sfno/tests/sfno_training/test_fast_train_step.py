@@ -375,3 +375,190 @@ def test_param_dump_only_rank_0_writes_and_default_is_off(tmp_path, monkeypatch)
     PlasimTrainer._dump_params(t, str(path))
     assert not path.exists()
     assert not _Params().get("param_dump", None)
+
+
+# ---------------------------------------------------------------------------
+# no_host_sync_fwd: torch_harmonics irfft + the dry-air fix without a per-call host sync (perf_fwdlaunch_2026-11-29)
+# ---------------------------------------------------------------------------
+
+def _irfft_cases(device):
+    g = torch.Generator().manual_seed(11)
+    for dtype in (torch.complex64, torch.complex128):
+        for shape, dim, n in (((2, 3, 4, 5), -1, 8), ((2, 3, 4, 5), -1, 9), ((2, 3, 4, 4), -1, 8),
+                              ((2, 3, 5, 4), -2, 8), ((2, 3, 4, 61), -1, 120)):
+            x = torch.randn(shape, generator=g, dtype=dtype).to(device)
+            yield x, dim, n
+
+
+@pytest.mark.parametrize("device", DEVICES)
+def test_irfft_cached_mask_is_bitwise_stock_irfft(device):
+    from torch_harmonics import fft as th_fft
+    from sfno_training.models import sync_free
+    stock = sync_free._ORIGINAL.get("torch_harmonics.fft", th_fft.irfft)
+    for x, dim, n in _irfft_cases(device):
+        for _ in range(2):                                    # a cache miss, then a hit
+            a, b = x.clone().requires_grad_(True), x.clone().requires_grad_(True)
+            ya = stock(a, n=n, dim=dim, norm="forward")
+            yb = sync_free.irfft_cached_mask(b, n=n, dim=dim, norm="forward")
+            assert torch.equal(ya, yb)
+            ga = torch.randn_like(ya)
+            ya.backward(ga)
+            yb.backward(ga)
+            assert torch.equal(a.grad, b.grad)
+
+
+def test_irfft_shim_is_opt_in_and_uninstalls():
+    from torch_harmonics import fft as th_fft
+    from torch_harmonics import sht as th_sht
+    from sfno_training.models import sync_free
+    orig_sht, orig_fft = th_sht.irfft, th_fft.irfft
+    assert orig_sht is not sync_free.irfft_cached_mask          # nothing patched by default
+    done = sync_free.install()
+    assert "torch_harmonics.sht" in done and th_sht.irfft is sync_free.irfft_cached_mask
+    sync_free.install()                                         # idempotent: still restores the original
+    sync_free.uninstall()
+    assert th_sht.irfft is orig_sht and th_fft.irfft is orig_fft
+
+
+@pytest.mark.parametrize("device", DEVICES)
+def test_sht_round_trip_with_shim_is_bitwise_stock(device):
+    import torch_harmonics as th
+    from sfno_training.models import sync_free
+    torch.manual_seed(2)
+    sht = th.RealSHT(12, 24, lmax=12, grid="equiangular").to(device)
+    isht = th.InverseRealSHT(12, 24, lmax=12, grid="equiangular").to(device)
+    x = torch.randn(2, 3, 12, 24, device=device)
+
+    def run():
+        a = x.clone().requires_grad_(True)
+        y = isht(sht(a))
+        y.pow(2).sum().backward()
+        return y.detach(), a.grad
+    y0, g0 = run()
+    sync_free.install()
+    try:
+        y1, g1 = run()
+        y2, g2 = run()
+    finally:
+        sync_free.uninstall()
+    assert torch.equal(y0, y1) and torch.equal(y1, y2) and torch.equal(g0, g1) and torch.equal(g1, g2)
+
+
+@pytest.mark.parametrize("device", CUDA_ONLY)
+def test_sht_round_trip_with_shim_does_not_sync(device):
+    import torch_harmonics as th
+    from sfno_training.models import sync_free
+    sht = th.RealSHT(12, 24, lmax=12, grid="equiangular").to(device)
+    isht = th.InverseRealSHT(12, 24, lmax=12, grid="equiangular").to(device)
+    x = torch.randn(2, 3, 12, 24, device=device, requires_grad=True)
+    sync_free.install()
+    try:
+        isht(sht(x)).sum().backward()                          # warm: the mask cache and cuFFT plans
+        torch.cuda.synchronize()
+        torch.cuda.set_sync_debug_mode("error")
+        try:
+            isht(sht(x)).sum().backward()
+        finally:
+            torch.cuda.set_sync_debug_mode("default")
+    finally:
+        sync_free.uninstall()
+
+
+@pytest.mark.parametrize("device", CUDA_ONLY)
+def test_irfft_shim_captures_into_a_cuda_graph(device):
+    from torch_harmonics import fft as th_fft
+    from sfno_training.models import sync_free
+    x = torch.randn(2, 3, 4, 61, dtype=torch.complex64, device=device)
+    sync_free.irfft_cached_mask(x, n=120, norm="forward")      # warm on the default stream
+    side = torch.cuda.Stream()
+    side.wait_stream(torch.cuda.current_stream())
+    with torch.cuda.stream(side):
+        sync_free.irfft_cached_mask(x, n=120, norm="forward")
+    torch.cuda.current_stream().wait_stream(side)
+    g = torch.cuda.CUDAGraph()
+    with torch.cuda.graph(g):
+        y = sync_free.irfft_cached_mask(x, n=120, norm="forward")
+    x.copy_(torch.randn_like(x))                                # new data, same buffer
+    g.replay()
+    torch.cuda.synchronize()
+    assert torch.equal(y, th_fft.irfft(x, n=120, norm="forward"))
+
+
+def _dry_air(cache):
+    from sfno_training.models.mass_fix import DryAirFix
+    return DryAirFix(channel_names=["PS", "TMQ", "T"], global_means=[1.0e5, 25.0, 280.0],
+                     global_stds=[900.0, 12.0, 20.0], nlat=6, cache_device_weights=cache)
+
+
+@pytest.mark.parametrize("device", DEVICES)
+def test_dry_air_weight_cache_is_bitwise_and_opt_in(device):
+    g = torch.Generator().manual_seed(5)
+    inp = torch.randn(2, 3, 6, 8, generator=g).to(device)
+    pred = torch.randn(2, 3, 6, 8, generator=g).to(device)
+    from sfno_training.models.mass_fix import DryAirFix
+    default = DryAirFix(channel_names=["PS", "TMQ"], global_means=[1.0e5, 25.0], global_stds=[900.0, 12.0], nlat=6)
+    assert default.cache_device_weights is False                # opt-in
+    plain, cached = _dry_air(False), _dry_air(True)
+    for _ in range(2):                                          # a cache miss, then a hit
+        assert torch.equal(plain(inp, pred), cached(inp, pred))
+    assert list(cached._w_dev) == [inp.device]
+    assert plain._w_dev == {}
+    if device == "cuda":
+        torch.cuda.synchronize()
+        torch.cuda.set_sync_debug_mode("error")
+        try:
+            cached(inp, pred)                                   # cached: no host-blocking copy
+        finally:
+            torch.cuda.set_sync_debug_mode("default")
+
+
+class _FFTToy(Toy):
+    """Toy whose forward goes through torch_harmonics' irfft, looked up at call time as sht.py does."""
+
+    def forward(self, x):
+        from torch_harmonics import sht as th_sht
+        h = torch.tanh(self.lin1(x))                            # (B, 8)
+        h = th_sht.irfft(torch.fft.rfft(h, dim=-1), n=8, dim=-1, norm="backward")
+        s = (self.spec.abs() ** 2).sum()
+        return self.lin2(h) * (1.0 + 1e-3 * s)
+
+
+@pytest.mark.parametrize("device", DEVICES)
+def test_fast_epoch_with_irfft_shim_is_bitwise(device):
+    from sfno_training.models import sync_free
+
+    def stand_in():
+        t = _stand_in(device, fast=True)
+        torch.manual_seed(3)
+        t.model = t.model_train = _FFTToy().to(device)
+        t.model_train.no_sync = _NoSync
+        t.optimizer = torch.optim.AdamW(t.model.parameters(), lr=1e-2, betas=(0.9, 0.95))
+        t.ema = EMAModel(t.model, decay=0.9995)
+        t.ema.use_foreach = True
+        t.optimizer.register_step_post_hook(lambda *_a, **_k: t.ema.update(t.model))
+        return t
+    plain, shimmed = stand_in(), stand_in()
+    for _ in range(2):
+        _, _, logs_p = PlasimTrainer._train_one_epoch_fast(plain)
+        sync_free.install()
+        try:
+            _, _, logs_s = PlasimTrainer._train_one_epoch_fast(shimmed)
+        finally:
+            sync_free.uninstall()
+        assert logs_p == logs_s
+    assert _same(plain.model, shimmed.model) and _shadows_equal(plain.ema, shimmed.ema)
+    assert not _same(plain.model, _toy(device, seed=3))
+
+
+@pytest.mark.parametrize("device", CUDA_ONLY)
+def test_zz_stock_irfft_refuses_capture(device):
+    """The bug the shim fixes, reproduced: the stock irfft cannot be captured (7901154). Last in the file, because a
+    failed capture is the one thing here that could disturb later CUDA tests."""
+    from torch_harmonics import fft as th_fft
+    x = torch.randn(2, 3, 4, 61, dtype=torch.complex64, device=device)
+    th_fft.irfft(x, n=120, norm="forward")
+    torch.cuda.synchronize()
+    g = torch.cuda.CUDAGraph()
+    with pytest.raises((RuntimeError, getattr(torch, "AcceleratorError", RuntimeError))):
+        with torch.cuda.graph(g):
+            th_fft.irfft(x, n=120, norm="forward")
