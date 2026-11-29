@@ -501,6 +501,7 @@ _bools = {
     "fast_train_step": "FAST_TRAIN_STEP",   # Tier-1 step, same arithmetic (PlasimTrainer._train_one_epoch_fast)
     "param_hash": "PARAM_HASH",             # print a weights+EMA sha256 after every epoch (equivalence checks)
     "nvtx_detail": "NVTX_DETAIL",           # forward/loss/backward/optimizer NVTX ranges in the fast step (markers only)
+    "cuda_graphs": "CUDA_GRAPHS",           # fast step: forward+backward replayed as a CUDA graph (_capture_train_graph)
 }
 for _key, _env in _bools.items():
     _val = _os.environ.get(_env)

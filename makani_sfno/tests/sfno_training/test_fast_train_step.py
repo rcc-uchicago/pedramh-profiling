@@ -193,6 +193,51 @@ def test_fast_step_is_opt_in():
 
 
 # ---------------------------------------------------------------------------
+# cuda_graphs: forward + backward replayed as a CUDA graph (perf_idle_2026-11-28, lever L-graph)
+# ---------------------------------------------------------------------------
+
+CUDA_ONLY = [d for d in DEVICES if d == "cuda"]
+
+
+@pytest.mark.parametrize("device", CUDA_ONLY)
+def test_cuda_graphs_epoch_is_bitwise_the_fast_epoch(device):
+    eager, graphed = _stand_in(device, fast=True), _stand_in(device, fast=True)
+    graphed.params["cuda_graphs"] = True
+    for _ in range(2):                                      # the graph is captured in epoch 1 and replayed in both
+        _, gb_e, logs_e = PlasimTrainer._train_one_epoch_fast(eager)
+        _, gb_g, logs_g = PlasimTrainer._train_one_epoch_fast(graphed)
+        assert logs_e == logs_g and gb_e == gb_g
+    assert graphed._cuda_graph_shape == (4, 6) and getattr(eager, "_cuda_graph_shape", None) is None
+    assert _same(eager.model, graphed.model)
+    assert _shadows_equal(eager.ema, graphed.ema)
+    assert not _same(eager.model, _toy(device, seed=3))
+    graphed.model.eval()                                    # eval mode runs the original forward
+    x = torch.randn(3, 6, device=device)                    # a batch size the graph never saw
+    with torch.no_grad():
+        assert torch.equal(graphed.model(x), eager.model(x))
+
+
+@pytest.mark.parametrize("device", CUDA_ONLY)
+def test_cuda_graphs_refuses_a_batch_of_another_shape(device):
+    t = _stand_in(device, fast=True, steps=5)
+    t.params["cuda_graphs"] = True
+    t.train_dataloader[4] = (torch.randn(3, 6), torch.randn(3, 6))   # a short last batch, after the capture
+    with pytest.raises(RuntimeError, match="CUDA_GRAPHS_SHAPE"):
+        PlasimTrainer._train_one_epoch_fast(t)
+
+
+def test_cuda_graphs_refuses_cpu_and_is_opt_in():
+    t = _stand_in("cpu", fast=True)
+    t.params["cuda_graphs"] = True
+    with pytest.raises(RuntimeError, match="cuda_graphs: needs CUDA"):
+        PlasimTrainer._train_one_epoch_fast(t)
+    d = _stand_in("cpu", fast=True)                         # default: no key, no capture
+    assert "cuda_graphs" not in d.params
+    PlasimTrainer._train_one_epoch_fast(d)
+    assert getattr(d, "_cuda_graph_shape", None) is None
+
+
+# ---------------------------------------------------------------------------
 # seed: the same initial weights run to run (the step A/B calibration's A/A runs)
 # ---------------------------------------------------------------------------
 

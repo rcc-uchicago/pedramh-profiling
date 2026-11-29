@@ -92,6 +92,37 @@ def _apply_seed(params) -> Optional[int]:
     return seed
 
 
+# cuda_graphs: eager steps before the capture (cuFFT plans, cuBLAS handles and DDP's bucket rebuild happen on them).
+_CUDA_GRAPH_EAGER_STEPS = 2
+
+
+def _capture_train_graph(model_train, inp: torch.Tensor) -> tuple:
+    """``cuda_graphs``: replace the forward of the module inside DDP with a CUDA-graphed forward + backward
+    (``torch.cuda.make_graphed_callables``). The loss, DDP's gradient allreduce (single bucket, after backward, as
+    eager), clipping, the optimizer and the EMA stay eager. Eval mode runs the original forward (makani checks the
+    training flag per call). Returns the captured input shape; the caller refuses any other.
+
+    The warm-up runs once on a side stream, then ``empty_cache`` returns its blocks, so the graph's private pool is
+    not allocated on top of them. The warm-up's forward rewrites the preprocessor's forcing cache in place
+    (``append_history``): the caller must re-cache the batch before the first replay."""
+    module = model_train.module if isinstance(model_train, torch.nn.parallel.DistributedDataParallel) else model_train
+    static_inp = inp.detach().clone()
+    params = [p for p in module.parameters() if p.requires_grad]
+    side = torch.cuda.Stream()
+    side.wait_stream(torch.cuda.current_stream())
+    with torch.cuda.stream(side):
+        out = module(static_inp)
+        torch.autograd.grad(out, params, grad_outputs=torch.ones_like(out))
+    torch.cuda.current_stream().wait_stream(side)
+    del out
+    torch.cuda.synchronize()
+    torch.cuda.empty_cache()
+    torch.cuda.make_graphed_callables(module, (static_inp,), num_warmup_iters=0)
+    torch.cuda.synchronize()
+    torch.cuda.empty_cache()
+    return tuple(static_inp.shape)
+
+
 @contextlib.contextmanager
 def _nvtx_detail(name: str, on: bool):
     """An NVTX range named ``name`` if ``on``, else nothing (``nvtx_detail``, PlasimTrainer._train_one_epoch_fast)."""
@@ -562,6 +593,9 @@ class PlasimTrainer(Trainer):
     # ``backward`` and ``optimizer`` inside each ``train step N`` (idle attribution, perf_idle_2026-11-28 stage 1).
     # ``optimizer`` holds unscale, clipping, the step with its EMA hook, the scaler update and zero_grad. Host-side
     # markers only: the arithmetic is unchanged, and off emits nothing new.
+    # ``cuda_graphs`` (config bool, default off; fast path only, fp32, no gradient accumulation) replays forward +
+    # backward as one CUDA graph from step _CUDA_GRAPH_EAGER_STEPS + 1 on (``_capture_train_graph``): the same
+    # kernels, launched without the Python between them (perf_idle_2026-11-28: 6.5% of the step idles in forward).
     def train_one_epoch(self, profiler=None):
         dump, dump_steps = self.params.get("param_dump", None), self.params.get("param_dump_steps", None)
         if dump and dump_steps and not getattr(self, "_step_dumps_installed", False):
@@ -659,6 +693,9 @@ class PlasimTrainer(Trainer):
         progress_bar = tqdm(self.train_dataloader, desc=f"Training progress epoch {self.epoch}", disable=not self.log_to_screen)
         print_every = int(self.params.print_timings_frequency or 0)
         detail = torch.cuda.is_available() and bool(self.params.get("nvtx_detail", False))
+        graphs = bool(self.params.get("cuda_graphs", False))
+        if graphs and (self.amp_enabled or self.gscaler.is_enabled() or self.params["gradient_accumulation_steps"] != 1):
+            raise RuntimeError("cuda_graphs: needs fp32 (no AMP, no GradScaler) and gradient_accumulation_steps 1")
         for data in progress_bar:
 
             train_steps += 1
@@ -667,11 +704,21 @@ class PlasimTrainer(Trainer):
             if torch.cuda.is_available():
                 torch.cuda.nvtx.range_push(f"train step {train_steps}")
 
-            gdata = map(lambda x: x.to(self.device, non_blocking=True), data)
+            gdata = [x.to(self.device, non_blocking=True) for x in data]
 
             inp, tar = self.preprocessor.cache_unpredicted_features(*gdata)
             inp = self.preprocessor.flatten_history(inp)
             tar = self.preprocessor.flatten_history(tar)
+
+            if graphs:
+                shape = getattr(self, "_cuda_graph_shape", None)
+                if shape is None and train_steps > _CUDA_GRAPH_EAGER_STEPS:
+                    if not inp.is_cuda:
+                        raise RuntimeError("cuda_graphs: needs CUDA tensors, got %s" % inp.device)
+                    self._cuda_graph_shape = shape = _capture_train_graph(self.model_train, inp)
+                    self.preprocessor.cache_unpredicted_features(*gdata)    # the warm-up rewrote the forcing cache
+                if shape is not None and tuple(inp.shape) != shape:
+                    raise RuntimeError("CUDA_GRAPHS_SHAPE batch %s != captured %s" % (tuple(inp.shape), shape))
 
             total_data_bytes += inp.nbytes + tar.nbytes
 
