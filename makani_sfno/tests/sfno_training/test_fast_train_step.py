@@ -208,6 +208,8 @@ def test_cuda_graphs_epoch_is_bitwise_the_fast_epoch(device):
         _, gb_g, logs_g = PlasimTrainer._train_one_epoch_fast(graphed)
         assert logs_e == logs_g and gb_e == gb_g
     assert graphed._cuda_graph_shape == (4, 6) and getattr(eager, "_cuda_graph_shape", None) is None
+    assert graphed._train_stream is not None and graphed._train_stream != torch.cuda.default_stream()
+    assert torch.cuda.current_stream() == torch.cuda.default_stream()     # the epoch hands the caller's stream back
     assert _same(eager.model, graphed.model)
     assert _shadows_equal(eager.ema, graphed.ema)
     assert not _same(eager.model, _toy(device, seed=3))

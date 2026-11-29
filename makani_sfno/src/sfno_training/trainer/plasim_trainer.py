@@ -460,7 +460,18 @@ class PlasimTrainer(Trainer):
         # Opt-in: the same initial weights run to run (``seed``; makani's init is unseeded). Before the model build.
         _apply_seed(params)
 
-        super().__init__(params, world_rank, device)
+        # cuda_graphs: build everything, DDP included, on a dedicated (non-default) stream. DDP holds the parameters'
+        # AccumulateGrad nodes from construction, and each node keeps the stream it was made on; on the legacy default
+        # stream they make a backward capture fail ("legacy stream depend on a capturing blocking stream", 7901127).
+        # The fast epoch runs on the same stream. Same kernels, another stream.
+        self._train_stream = None
+        if params is not None and params.get("cuda_graphs", False) and torch.cuda.is_available():
+            self._train_stream = torch.cuda.Stream()
+            self._train_stream.wait_stream(torch.cuda.current_stream())
+        with torch.cuda.stream(self._train_stream) if self._train_stream is not None else contextlib.nullcontext():
+            super().__init__(params, world_rank, device)
+        if self._train_stream is not None:
+            torch.cuda.current_stream().wait_stream(self._train_stream)
 
         # Stock's MetricsHandler built ZERO handles on this dataset; rebuild it
         # on the dataset's own channel names. Must run after super().__init__
@@ -596,6 +607,7 @@ class PlasimTrainer(Trainer):
     # ``cuda_graphs`` (config bool, default off; fast path only, fp32, no gradient accumulation) replays forward +
     # backward as one CUDA graph from step _CUDA_GRAPH_EAGER_STEPS + 1 on (``_capture_train_graph``): the same
     # kernels, launched without the Python between them (perf_idle_2026-11-28: 6.5% of the step idles in forward).
+    # With it on, __init__ and the fast epoch run on a dedicated stream (see __init__ for why).
     def train_one_epoch(self, profiler=None):
         dump, dump_steps = self.params.get("param_dump", None), self.params.get("param_dump_steps", None)
         if dump and dump_steps and not getattr(self, "_step_dumps_installed", False):
@@ -672,6 +684,20 @@ class PlasimTrainer(Trainer):
         return total_gnorm
 
     def _train_one_epoch_fast(self, profiler=None):
+        """The fast epoch (``_fast_epoch_body``); with ``cuda_graphs`` on CUDA, run on the trainer's dedicated stream
+        (made in ``__init__``, or here for a trainer built without it), synced with the caller's stream both ways."""
+        if not (self.params.get("cuda_graphs", False) and torch.cuda.is_available()):
+            return PlasimTrainer._fast_epoch_body(self, profiler)
+        stream = getattr(self, "_train_stream", None)
+        if stream is None:
+            stream = self._train_stream = torch.cuda.Stream()
+        stream.wait_stream(torch.cuda.current_stream())
+        with torch.cuda.stream(stream):
+            out = PlasimTrainer._fast_epoch_body(self, profiler)
+        torch.cuda.current_stream().wait_stream(stream)
+        return out
+
+    def _fast_epoch_body(self, profiler=None):
         """makani ``Trainer.train_one_epoch`` (deterministic_trainer.py:445-575), with the changes listed above. Every
         other line, including the NVTX range names (a cross-project contract), is the same."""
         from tqdm import tqdm
