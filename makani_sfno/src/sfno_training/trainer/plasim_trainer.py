@@ -92,6 +92,55 @@ def _apply_seed(params) -> Optional[int]:
     return seed
 
 
+def _resolve_z3_hypso_training(params) -> Optional[list]:
+    """Opt-in config key ``z3_hypso_levels`` in TRAINING: the preprocessor's Z3HypsoFix replaces Z3 at those levels
+    with the hydrostatic value from the predicted T at every step of the training rollout, through the same
+    ``history_denormalize(target=True)`` slot the trained-in dry-air fix uses (makani ``MultiStepWrapper._forward_train``).
+    The fix needs ``z3_hypso_lev_hpa``; ``climate_rollout.py`` sets it from the pack's level table at inference, and
+    this does the same from the training pack, before the model (and so the preprocessor) is built. Unset: no-op.
+    DIAGNOSTIC ARM ONLY (it changes what the model computes): retrain/e-z3diag, HANDOFF_2026-11-30 §5d."""
+    levels = params.get("z3_hypso_levels", None) if params is not None else None
+    if not levels:
+        return None
+    if params.get("z3_hypso_lev_hpa", None) is None:
+        from pathlib import Path
+
+        from sfno_training.models.z3_hypso_fix import pack_level_hpa
+
+        tdp = params.get("train_data_path")
+        pack = Path(tdp[0] if isinstance(tdp, (list, tuple)) else tdp).parent
+        params["z3_hypso_lev_hpa"] = pack_level_hpa(pack)
+    logger.info("z3_hypso_levels=%s in training: Z3 replaced by D1(T) at every training step (lev_hpa from the pack)",
+                list(levels))
+    return list(levels)
+
+
+def _apply_loss_zero_channels(loss_obj, params) -> Optional[list]:
+    """Opt-in config key ``loss_zero_channels`` (channel names): give those channels loss weight 0 and leave every
+    other channel's weight exactly as it was. Only for a single loss term with constant weights (1/N each, makani
+    ``_compute_channel_weighting_helper``), so the other channels keep 1/N and the loss scale does not change. Used to
+    make hook-replaced channels purely diagnostic. Unset: no-op, the buffer is untouched."""
+    names = params.get("loss_zero_channels", None) if params is not None else None
+    if not names:
+        return None
+    chn = list(params.channel_names)
+    cw = loss_obj.channel_weights
+    if cw.dim() != 2 or cw.shape[0] != 1 or cw.shape[1] != len(chn):
+        raise ValueError(f"LOSS_ZERO_CHANNELS: channel_weights {tuple(cw.shape)} is not one loss term over "
+                         f"{len(chn)} channels")
+    if not torch.equal(cw[0], torch.full_like(cw[0], cw[0, 0].item())):
+        raise ValueError("LOSS_ZERO_CHANNELS: needs constant channel weights; refusing to zero within another scheme")
+    missing = [n for n in names if n not in chn]
+    if missing:
+        raise ValueError(f"LOSS_ZERO_CHANNELS: {missing} not in channel_names")
+    idx = [chn.index(n) for n in names]
+    with torch.no_grad():
+        cw[0, idx] = 0.0
+    logger.info("loss_zero_channels=%s: loss weight 0; the other %d channels keep %.8g", list(names),
+                len(chn) - len(idx), float(cw[0, [i for i in range(len(chn)) if i not in idx][0]]))
+    return idx
+
+
 # cuda_graphs: eager steps before the capture (cuFFT plans, cuBLAS handles and DDP's bucket rebuild happen on them).
 _CUDA_GRAPH_EAGER_STEPS = 2
 
@@ -501,6 +550,10 @@ class PlasimTrainer(Trainer):
         # Opt-in: the same initial weights run to run (``seed``; makani's init is unseeded). Before the model build.
         _apply_seed(params)
 
+        # Opt-in: Z3HypsoFix inside the training rollout (z3_hypso_levels); its levels' pressures from the pack, before
+        # the model (and its preprocessor) is built.
+        z3_train_levels = _resolve_z3_hypso_training(params)
+
         # Opt-in: torch_harmonics' irfft without its per-call host sync (models/sync_free.py); the dry-air fix's
         # weight copy is cached by the preprocessor from the same key. Bitwise the stock forward.
         if params is not None and params.get("no_host_sync_fwd", False):
@@ -533,6 +586,20 @@ class PlasimTrainer(Trainer):
         # (which constructs the one being replaced) and before the first
         # validation.
         self._rebuild_metrics_for_dataset_channels()
+
+        # Opt-in: hook-replaced channels made purely diagnostic (loss weight 0, the rest unchanged), and proof that the
+        # training wrapper really carries the Z3 hook when z3_hypso_levels is set.
+        _apply_loss_zero_channels(self.loss_obj, self.params)
+        if z3_train_levels:
+            wrapper = self.model
+            while hasattr(wrapper, "module") or hasattr(wrapper, "_orig_mod"):
+                wrapper = getattr(wrapper, "module", None) or getattr(wrapper, "_orig_mod")
+            hook = getattr(getattr(wrapper, "preprocessor", None), "z3_hypso_fix", None)
+            if hook is None or list(hook.levels) != sorted(z3_train_levels):
+                raise RuntimeError(f"Z3_HYPSO_TRAIN: z3_hypso_levels={z3_train_levels} but the training wrapper's "
+                                   f"preprocessor carries {getattr(hook, 'levels', None)}")
+            logger.info("Z3_HYPSO_TRAIN_ACTIVE levels=%s lev_hpa=%s", list(hook.levels),
+                        ",".join("%g" % x for x in self.params.get("z3_hypso_lev_hpa")))
 
         # Pangu-parity per-iteration wandb diagnostics (metrics contract:
         # wandb_metrics_report.md / ai_rossby_finegrained_wandb_handoff.md).

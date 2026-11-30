@@ -48,6 +48,20 @@ def thickness_weights(lev_hpa) -> np.ndarray:
     return R_OVER_G * w[:, :NLEV]
 
 
+def pack_level_hpa(pack) -> list:
+    """The pack's 18 level pressures (hPa) from ``<pack>/metadata/data.json``: ``scripts/climate_rollout.py``'s
+    ``pack_level_hpa``, repeated here so training resolves the hook's levels the same way the rollouts do
+    (``test_z3_hypso_training.py`` checks the two agree)."""
+    import json
+    from pathlib import Path
+
+    meta = json.loads((Path(pack) / "metadata" / "data.json").read_text())
+    if "sigma" not in meta["attrs"].get("level_coordinate", ""):
+        raise ValueError(f"Z3_HYPSO: level_coordinate {meta['attrs'].get('level_coordinate')!r} is not sigma-like")
+    table = sorted(meta["attrs"]["level_table"], key=lambda e: int(e["index"]))
+    return [float(e["exact_dataset_suffix"]) for e in table]
+
+
 def check_levels(lev_hpa) -> np.ndarray:
     """The pack's 18 level pressures (hPa), checked as ``z3_hypso.level_table`` does."""
     lev = np.asarray(lev_hpa, np.float64).reshape(-1)

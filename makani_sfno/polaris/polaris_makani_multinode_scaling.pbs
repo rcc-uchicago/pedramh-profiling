@@ -85,6 +85,10 @@
 #                        their own -v MAKANI_SCALING_CSV=<file>.
 #   -v LOADER_STATE_SLICE=0 -v FAST_TRAIN_STEP=0 -v NO_HOST_SYNC_FWD=0
 #                        the stock train step; all three default ON (see below)
+#   -v Z3_HYPSO_LEVELS=15:16:17 -v LOSS_ZERO_CHANNELS=Z3_l15:Z3_l16:Z3_l17
+#                        train with Z3 at l15-17 diagnosed from T (the hook in the
+#                        training loop) and those channels unscored. Rollouts of
+#                        such a run must pass --z3-hypso-levels 15,16,17.
 # ============================================================================
 
 cd "${PBS_O_WORKDIR}" || exit 2
@@ -538,6 +542,15 @@ if _pdsteps:
 _seed = _os.environ.get("SEED")             # opt-in: seed torch/numpy/random before the model build (PlasimTrainer)
 if _seed:
     keys += [("seed", str(int(_seed)))]
+# Opt-in, colon-separated (qsub -v splits on commas). DIAGNOSTIC ARM ONLY -- both change what the model computes:
+#   Z3_HYPSO_LEVELS=15:16:17      Z3HypsoFix inside the training rollout (PlasimTrainer._resolve_z3_hypso_training)
+#   LOSS_ZERO_CHANNELS=Z3_l15:Z3_l16:Z3_l17   loss weight 0 on those channels, the rest unchanged (_apply_loss_zero_channels)
+_z3l = _os.environ.get("Z3_HYPSO_LEVELS")
+if _z3l:
+    keys += [("z3_hypso_levels", "[%s]" % ", ".join(str(int(x)) for x in _z3l.split(":")))]
+_lzc = _os.environ.get("LOSS_ZERO_CHANNELS")
+if _lzc:
+    keys += [("loss_zero_channels", "[%s]" % ", ".join('"%s"' % x for x in _lzc.split(":")))]
 _cgm = _os.environ.get("CUDA_GRAPHS_CAPTURE_MODE")   # opt-in: global|thread_local|relaxed (trainer/graph_capture.py)
 if _cgm:
     keys += [("cuda_graphs_capture_mode", '"%s"' % _cgm)]
