@@ -635,6 +635,64 @@ def test_cuda_graphs_without_the_shim_fails_in_the_sync_checked_warm_up(device):
     assert torch.cuda.get_sync_debug_mode() == 0                # restored
 
 
+def test_eager_contractions_are_opt_in_and_uninstall():
+    from makani.models.common import contractions as C
+    from sfno_training.models import graph_safe
+    compiled = C._contract_lwise
+    assert graph_safe._uncompiled(compiled) is not None          # makani's default: a torch.compile wrapper
+    done = graph_safe.install()
+    assert "_contract_lwise" in done and C._contract_lwise is graph_safe._uncompiled(compiled)
+    assert graph_safe._uncompiled(C._contract_lwise) is None     # now the plain function
+    graph_safe.install()                                         # idempotent
+    graph_safe.uninstall()
+    assert C._contract_lwise is compiled
+
+
+def _contraction_inputs(device):
+    g = torch.Generator().manual_seed(13)
+    x = torch.randn(2, 1, 4, 6, 7, generator=g, dtype=torch.complex64).to(device)   # b g i x y
+    w = torch.randn(1, 4, 5, 6, generator=g, dtype=torch.complex64).to(device)      # g i o x
+    return x, w
+
+
+@pytest.mark.parametrize("device", DEVICES)
+def test_eager_contraction_is_the_plain_einsum(device):
+    from makani.models.common import contractions as C
+    from sfno_training.models import graph_safe
+    x, w = _contraction_inputs(device)
+    graph_safe.install()
+    try:
+        out = C._contract_dense_pytorch(x, w, separable=False, operator_type="dhconv", complex=True)
+    finally:
+        graph_safe.uninstall()
+    assert torch.equal(out, torch.einsum("bgixy,giox->bgoxy", x.contiguous(), w).contiguous())
+
+
+@pytest.mark.parametrize("device", CUDA_ONLY)
+def test_eager_contraction_captures_into_a_cuda_graph(device):
+    from makani.models.common import contractions as C
+    from sfno_training.models import graph_safe
+    x, w = _contraction_inputs(device)
+    graph_safe.install()
+    try:
+        f = lambda: C._contract_dense_pytorch(x, w, separable=False, operator_type="dhconv", complex=True)
+        f()
+        side = torch.cuda.Stream()
+        side.wait_stream(torch.cuda.current_stream())
+        with torch.cuda.stream(side):
+            f()
+        torch.cuda.current_stream().wait_stream(side)
+        g = torch.cuda.CUDAGraph()
+        with torch.cuda.graph(g):
+            y = f()
+        x.copy_(torch.randn_like(x))
+        g.replay()
+        torch.cuda.synchronize()
+        assert torch.equal(y, f())
+    finally:
+        graph_safe.uninstall()
+
+
 @pytest.mark.parametrize("device", CUDA_ONLY)
 def test_zz_stock_irfft_refuses_capture(device):
     """The bug the shim fixes, reproduced: the stock irfft cannot be captured (7901154). Last in the file, because a

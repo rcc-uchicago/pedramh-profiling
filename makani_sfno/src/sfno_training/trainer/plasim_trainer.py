@@ -474,6 +474,13 @@ class PlasimTrainer(Trainer):
 
             logger.info("no_host_sync_fwd: irfft mask cached in %s", ", ".join(sync_free.install()))
 
+        # cuda_graphs: makani's torch.compile'd contractions break the capture (7901688); run them eagerly for the
+        # whole run, so the eager warm-up steps and the replays use the same kernels (models/graph_safe.py).
+        if params is not None and params.get("cuda_graphs", False):
+            from sfno_training.models import graph_safe
+
+            logger.info("cuda_graphs: makani contractions run eagerly: %s", ", ".join(graph_safe.install()))
+
         # cuda_graphs: build everything, DDP included, on a dedicated (non-default) stream. DDP holds the parameters'
         # AccumulateGrad nodes from construction, and each node keeps the stream it was made on; on the legacy default
         # stream they make a backward capture fail ("legacy stream depend on a capturing blocking stream", 7901127).
