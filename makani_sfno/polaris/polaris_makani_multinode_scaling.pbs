@@ -528,6 +528,9 @@ if _seed:
 _cgm = _os.environ.get("CUDA_GRAPHS_CAPTURE_MODE")   # opt-in: global|thread_local|relaxed (trainer/graph_capture.py)
 if _cgm:
     keys += [("cuda_graphs_capture_mode", '"%s"' % _cgm)]
+_cgs = _os.environ.get("CUDA_GRAPHS_CAPTURE_STREAM")   # opt-in: "train" = capture on the trainer's stream (graph_capture.py)
+if _cgs:
+    keys += [("cuda_graphs_capture_stream", '"%s"' % _cgs)]
 
 # ---- port D: EMA (polaris_makani_ace2_ports_handoff.md §4) --------------------
 # -v EMA=1 [-v EMA_DECAY=<d>] writes a one-line `ema:` mapping (the fork's

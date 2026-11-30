@@ -96,13 +96,16 @@ def _apply_seed(params) -> Optional[int]:
 _CUDA_GRAPH_EAGER_STEPS = 2
 
 
-def _capture_train_graph(model_train, inp: torch.Tensor, capture_mode=None) -> tuple:
+def _capture_train_graph(model_train, inp: torch.Tensor, capture_mode=None, capture_stream=None,
+                         rank: int = 0, snapshot_path=None) -> tuple:
     """``cuda_graphs``: replace the forward of the module inside DDP with a CUDA-graphed forward + backward
     (``torch.cuda.make_graphed_callables``). The loss, DDP's gradient allreduce (single bucket, after backward, as
     eager), clipping, the optimizer and the EMA stay eager. Eval mode runs the original forward (makani checks the
     training flag per call). Returns the captured input shape; the caller refuses any other. ``capture_mode``
-    (``cuda_graphs_capture_mode``, trainer/graph_capture.py) sets both captures' cudaStreamCaptureMode; ``None`` is
-    torch's own call.
+    (``cuda_graphs_capture_mode``, trainer/graph_capture.py) sets both captures' cudaStreamCaptureMode, and
+    ``capture_stream="train"`` (``cuda_graphs_capture_stream``) captures both on the caller's current stream; ``None``
+    is torch's own call. A failed capture prints the allocator's segment lines (and pickles its snapshot to
+    ``snapshot_path``) before re-raising.
 
     The warm-up runs once on a side stream, then ``empty_cache`` returns its blocks, so the graph's private pool is
     not allocated on top of them. The warm-up's forward rewrites the preprocessor's forcing cache in place
@@ -128,8 +131,12 @@ def _capture_train_graph(model_train, inp: torch.Tensor, capture_mode=None) -> t
     torch.cuda.empty_cache()
     from sfno_training.trainer import graph_capture
 
-    with graph_capture.capture_mode(capture_mode):
-        torch.cuda.make_graphed_callables(module, (static_inp,), num_warmup_iters=0)
+    with graph_capture.capture_mode(capture_mode, capture_stream):
+        try:
+            torch.cuda.make_graphed_callables(module, (static_inp,), num_warmup_iters=0)
+        except Exception:
+            graph_capture.report_failure(rank, snapshot_path)
+            raise
     torch.cuda.synchronize()
     torch.cuda.empty_cache()
     return tuple(static_inp.shape)
@@ -765,6 +772,10 @@ class PlasimTrainer(Trainer):
             from sfno_training.trainer import graph_capture
 
             capture_mode = graph_capture.check_mode(self.params.get("cuda_graphs_capture_mode", None) or None)
+            capture_stream = graph_capture.check_stream(self.params.get("cuda_graphs_capture_stream", None) or None)
+            rank = torch.distributed.get_rank() if torch.distributed.is_initialized() else 0
+            exp_dir = self.params.get("experiment_dir", None)
+            snapshot_path = os.path.join(str(exp_dir), "cuda_graph_fail_r%d.pickle" % rank) if exp_dir else None
         # gc_step_control: the cyclic GC at the step boundary instead of mid-forward (trainer/gc_control.py);
         # off, wrap() returns progress_bar itself.
         from sfno_training.trainer.gc_control import StepGC
@@ -777,6 +788,8 @@ class PlasimTrainer(Trainer):
 
             if torch.cuda.is_available():
                 torch.cuda.nvtx.range_push(f"train step {train_steps}")
+            if graphs and train_steps == _CUDA_GRAPH_EAGER_STEPS and torch.cuda.is_available():
+                torch.cuda.reset_peak_memory_stats()    # CUDA_GRAPH_MEM pre_capture max_alloc = the last eager step's peak
 
             gdata = [x.to(self.device, non_blocking=True) for x in data]
 
@@ -789,9 +802,11 @@ class PlasimTrainer(Trainer):
                 if shape is None and train_steps > _CUDA_GRAPH_EAGER_STEPS:
                     if not inp.is_cuda:
                         raise RuntimeError("cuda_graphs: needs CUDA tensors, got %s" % inp.device)
-                    self._cuda_graph_shape = shape = _capture_train_graph(self.model_train, inp, capture_mode)
-                    rank = torch.distributed.get_rank() if torch.distributed.is_initialized() else 0
+                    print(graph_capture.mem_line(rank, "pre_capture"), flush=True)   # max_alloc: since eager step 2
+                    self._cuda_graph_shape = shape = _capture_train_graph(
+                        self.model_train, inp, capture_mode, capture_stream, rank=rank, snapshot_path=snapshot_path)
                     print("CUDA_GRAPH_CAPTURED rank=%d" % rank, flush=True)    # every rank (the G2 readout counts them)
+                    print(graph_capture.mem_line(rank, "post_capture"), flush=True)
                     self.preprocessor.cache_unpredicted_features(*gdata)    # the warm-up rewrote the forcing cache
                 if shape is not None and tuple(inp.shape) != shape:
                     raise RuntimeError("CUDA_GRAPHS_SHAPE batch %s != captured %s" % (tuple(inp.shape), shape))
