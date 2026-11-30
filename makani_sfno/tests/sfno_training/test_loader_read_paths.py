@@ -138,7 +138,8 @@ def test_real_pack_bitwise():
         assert (root / p).exists(), "SFNO_REAL_PACK=%s lacks %s" % (REAL, p)
     meta = json.loads((root / "metadata" / "data.json").read_text())
     coords = meta["coords"]
-    names, n_state = coords["channel"], coords["channel_state"]
+    names, n_state = coords["channel"], len(coords["channel_state"])      # coords hold name lists, not counts
+    assert coords["channel_state"] == names[:n_state] and coords["channel_diagnostic"] == names[n_state:]
     dropped = {"SOILWATER_10CM", "TSOI_10CM"}       # the production nosoil config (G4D)
     keep = [i for i in range(n_state) if names[i] not in dropped] + list(range(n_state, len(names)))
     assert len(keep) == len(names) - 2 and keep[-1] == len(names) - 1
@@ -146,7 +147,7 @@ def test_real_pack_bitwise():
     def make(flag):
         return PlasimForcingDataset(
             location=str(root / "train"), dt=1, in_channels=keep[:-1], out_channels=keep,
-            n_forcing_channels=coords["channel_forcing"], n_history=0, n_future=N_FUTURE,
+            n_forcing_channels=len(coords["channel_forcing"]), n_history=0, n_future=N_FUTURE,
             diagnostic_dataset_path=meta.get("diagnostic_h5_path", "fields_diagnostic"),
             forcing_dataset_path=meta.get("forcing_h5_path", "forcing"),
             relative_timestamp=True, data_grid_type="equiangular", model_grid_type="equiangular",
