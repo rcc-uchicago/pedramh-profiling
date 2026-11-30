@@ -110,9 +110,16 @@ def _capture_train_graph(model_train, inp: torch.Tensor) -> tuple:
     params = [p for p in module.parameters() if p.requires_grad]
     side = torch.cuda.Stream()
     side.wait_stream(torch.cuda.current_stream())
-    with torch.cuda.stream(side):
-        out = module(static_inp)
-        torch.autograd.grad(out, params, grad_outputs=torch.ones_like(out))
+    # The warm-up runs exactly what will be captured, with host syncs made errors: a remaining capture blocker then
+    # fails here with a Python stack naming it, not as an opaque "operation failed during capture" (7901154).
+    sync_mode = torch.cuda.get_sync_debug_mode()
+    torch.cuda.set_sync_debug_mode("error")
+    try:
+        with torch.cuda.stream(side):
+            out = module(static_inp)
+            torch.autograd.grad(out, params, grad_outputs=torch.ones_like(out))
+    finally:
+        torch.cuda.set_sync_debug_mode(sync_mode)
     torch.cuda.current_stream().wait_stream(side)
     del out
     torch.cuda.synchronize()
@@ -729,6 +736,9 @@ class PlasimTrainer(Trainer):
         graphs = bool(self.params.get("cuda_graphs", False))
         if graphs and (self.amp_enabled or self.gscaler.is_enabled() or self.params["gradient_accumulation_steps"] != 1):
             raise RuntimeError("cuda_graphs: needs fp32 (no AMP, no GradScaler) and gradient_accumulation_steps 1")
+        if graphs and not self.params.get("no_host_sync_fwd", False):
+            raise RuntimeError("cuda_graphs: needs no_host_sync_fwd (torch_harmonics fft.py:86 and mass_fix.py:107 "
+                               "make host syncs that block the capture)")
         for data in progress_bar:
 
             train_steps += 1

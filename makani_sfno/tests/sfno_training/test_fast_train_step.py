@@ -202,7 +202,7 @@ CUDA_ONLY = [d for d in DEVICES if d == "cuda"]
 @pytest.mark.parametrize("device", CUDA_ONLY)
 def test_cuda_graphs_epoch_is_bitwise_the_fast_epoch(device):
     eager, graphed = _stand_in(device, fast=True), _stand_in(device, fast=True)
-    graphed.params["cuda_graphs"] = True
+    graphed.params.update(cuda_graphs=True, no_host_sync_fwd=True)
     for _ in range(2):                                      # the graph is captured in epoch 1 and replayed in both
         _, gb_e, logs_e = PlasimTrainer._train_one_epoch_fast(eager)
         _, gb_g, logs_g = PlasimTrainer._train_one_epoch_fast(graphed)
@@ -222,15 +222,23 @@ def test_cuda_graphs_epoch_is_bitwise_the_fast_epoch(device):
 @pytest.mark.parametrize("device", CUDA_ONLY)
 def test_cuda_graphs_refuses_a_batch_of_another_shape(device):
     t = _stand_in(device, fast=True, steps=5)
-    t.params["cuda_graphs"] = True
+    t.params.update(cuda_graphs=True, no_host_sync_fwd=True)
     t.train_dataloader[4] = (torch.randn(3, 6), torch.randn(3, 6))   # a short last batch, after the capture
     with pytest.raises(RuntimeError, match="CUDA_GRAPHS_SHAPE"):
         PlasimTrainer._train_one_epoch_fast(t)
 
 
+def test_cuda_graphs_needs_no_host_sync_fwd():
+    t = _stand_in("cuda" if torch.cuda.is_available() else "cpu", fast=True)
+    t.params["cuda_graphs"] = True                          # without no_host_sync_fwd
+    with pytest.raises(RuntimeError, match="needs no_host_sync_fwd"):
+        PlasimTrainer._train_one_epoch_fast(t)
+    assert t.iters == 0                                     # refused before the first step
+
+
 def test_cuda_graphs_refuses_cpu_and_is_opt_in():
     t = _stand_in("cpu", fast=True)
-    t.params["cuda_graphs"] = True
+    t.params.update(cuda_graphs=True, no_host_sync_fwd=True)
     with pytest.raises(RuntimeError, match="cuda_graphs: needs CUDA"):
         PlasimTrainer._train_one_epoch_fast(t)
     d = _stand_in("cpu", fast=True)                         # default: no key, no capture
@@ -548,6 +556,83 @@ def test_fast_epoch_with_irfft_shim_is_bitwise(device):
         assert logs_p == logs_s
     assert _same(plain.model, shimmed.model) and _shadows_equal(plain.ema, shimmed.ema)
     assert not _same(plain.model, _toy(device, seed=3))
+
+
+class _SHTRollout(nn.Module):
+    """SFNO-like stand-in: a 3-step rollout of instance norm -> real SHT -> complex spectral weights -> inverse SHT
+    (torch_harmonics, so its irfft), with the dry-air fix after each step, as the real multistep forward has."""
+
+    def __init__(self, cache_dry_air):
+        import torch_harmonics as th
+        super().__init__()
+        self.norm = nn.InstanceNorm2d(3, affine=True)
+        self.lin_in = nn.Conv2d(3, 3, 1)
+        self.lin_out = nn.Conv2d(3, 3, 1)
+        self.sht = th.RealSHT(12, 24, lmax=12, grid="equiangular")
+        self.isht = th.InverseRealSHT(12, 24, lmax=12, grid="equiangular")
+        self.w = nn.Parameter(torch.randn(3, 12, 1, dtype=torch.complex64) * 0.1)
+        self.fix = _dry_air(cache_dry_air)
+        self.fix.w = self.fix.w.new_ones(12) / 12.0             # nlat 12 (the helper builds 6)
+
+    def forward(self, x):
+        outs = []
+        for _ in range(3):
+            h = self.norm(self.lin_in(x))
+            y = self.isht(self.sht(h) * self.w)
+            nxt = x + self.lin_out(y)
+            nxt = self.fix(x, nxt)
+            outs.append(nxt)
+            x = nxt
+        return torch.cat(outs, dim=1)
+
+
+def _sht_stand_in(device, steps=6):
+    t = _stand_in(device, fast=True, steps=steps)
+    torch.manual_seed(4)
+    t.model = t.model_train = _SHTRollout(cache_dry_air=True).to(device)
+    t.model_train.no_sync = _NoSync
+    t.optimizer = torch.optim.AdamW(t.model.parameters(), lr=1e-3, betas=(0.9, 0.95))
+    t.ema = EMAModel(t.model, decay=0.9995)
+    t.ema.use_foreach = True
+    t.optimizer.register_step_post_hook(lambda *_a, **_k: t.ema.update(t.model))
+    g = torch.Generator().manual_seed(9)
+    t.train_dataloader = [(torch.randn(2, 3, 12, 24, generator=g), torch.randn(2, 9, 12, 24, generator=g))
+                          for _ in range(steps)]
+    return t
+
+
+@pytest.mark.parametrize("device", CUDA_ONLY)
+def test_cuda_graphs_on_sht_rollout_is_bitwise_eager(device):
+    """The lever on an SFNO-like forward: torch_harmonics SHT/ISHT + instance norm + the dry-air fix, captured after
+    the shim; graphed epochs are bitwise the eager fast epochs (the shim on in both)."""
+    from sfno_training.models import sync_free
+    sync_free.install()
+    try:
+        eager, graphed = _sht_stand_in(device), _sht_stand_in(device)
+        graphed.params.update(cuda_graphs=True, no_host_sync_fwd=True)
+        for _ in range(2):
+            _, _, logs_e = PlasimTrainer._train_one_epoch_fast(eager)
+            _, _, logs_g = PlasimTrainer._train_one_epoch_fast(graphed)
+            assert logs_e == logs_g
+    finally:
+        sync_free.uninstall()
+    assert graphed._cuda_graph_shape == (2, 3, 12, 24)
+    assert _same(eager.model, graphed.model) and _shadows_equal(eager.ema, graphed.ema)
+    torch.manual_seed(4)
+    assert not _same(eager.model, _SHTRollout(cache_dry_air=True).to(device))   # it trained
+
+
+@pytest.mark.parametrize("device", CUDA_ONLY)
+def test_cuda_graphs_without_the_shim_fails_in_the_sync_checked_warm_up(device):
+    """The flags set but the shim not installed and the dry-air weights uncached: the warm-up's sync check names the
+    blocker before any capture starts."""
+    t = _sht_stand_in(device)
+    t.model.fix.cache_device_weights = False
+    t.params.update(cuda_graphs=True, no_host_sync_fwd=True)
+    with pytest.raises(RuntimeError, match="synchroniz"):
+        PlasimTrainer._train_one_epoch_fast(t)
+    assert getattr(t, "_cuda_graph_shape", None) is None
+    assert torch.cuda.get_sync_debug_mode() == 0                # restored
 
 
 @pytest.mark.parametrize("device", CUDA_ONLY)
