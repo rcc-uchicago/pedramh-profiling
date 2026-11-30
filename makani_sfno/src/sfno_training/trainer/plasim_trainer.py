@@ -746,7 +746,12 @@ class PlasimTrainer(Trainer):
         if graphs and not self.params.get("no_host_sync_fwd", False):
             raise RuntimeError("cuda_graphs: needs no_host_sync_fwd (torch_harmonics fft.py:86 and mass_fix.py:107 "
                                "make host syncs that block the capture)")
-        for data in progress_bar:
+        # gc_step_control: the cyclic GC at the step boundary instead of mid-forward (trainer/gc_control.py);
+        # off, wrap() returns progress_bar itself.
+        from sfno_training.trainer.gc_control import StepGC
+
+        sgc = StepGC(bool(self.params.get("gc_step_control", False)))
+        for data in sgc.wrap(progress_bar):
 
             train_steps += 1
             self.iters += 1
@@ -823,6 +828,8 @@ class PlasimTrainer(Trainer):
                     f"Average effective io rate after step {self.iters}: {total_data_bytes * float(comm.get_world_size()) / (float(running_train_time) * 10**(-9) * 1024. * 1024. * 1024.):.2f} GB/s"
                 )
                 print(f"Current loss {pbar_postfix['loss']}")
+                if sgc.enabled:
+                    print(sgc.summary())
                 print("\n")
                 progress_bar.set_postfix(**pbar_postfix)
 

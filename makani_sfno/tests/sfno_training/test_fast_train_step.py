@@ -693,6 +693,77 @@ def test_eager_contraction_captures_into_a_cuda_graph(device):
         graph_safe.uninstall()
 
 
+# ---------------------------------------------------------------------------
+# gc_step_control: the cyclic GC at the step boundary (perf_fwdlaunch_2026-11-29, round 2)
+# ---------------------------------------------------------------------------
+
+def test_step_gc_off_is_the_iterable_itself_and_calls_no_gc(monkeypatch):
+    import gc
+    from sfno_training.trainer.gc_control import StepGC
+    calls = []
+    real = gc.collect
+    monkeypatch.setattr(gc, "collect", lambda *a: calls.append(a) or real(*a))
+    items = [1, 2, 3]
+    before = (gc.isenabled(), gc.get_threshold(), gc.get_freeze_count())
+    assert StepGC(False).wrap(items) is items
+    assert list(StepGC(False).wrap(items)) == items
+    assert calls == [] and (gc.isenabled(), gc.get_threshold(), gc.get_freeze_count()) == before
+
+
+def test_step_gc_on_disables_freezes_and_restores():
+    import gc
+    from sfno_training.trainer.gc_control import StepGC
+    before = gc.isenabled()
+    seen = []
+    sgc = StepGC(True)
+    for i in sgc.wrap(range(4)):
+        seen.append((i, gc.isenabled(), gc.get_freeze_count() > 0))
+    assert [s[0] for s in seen] == [0, 1, 2, 3]
+    assert not any(s[1] for s in seen)                          # automatic GC off for the whole epoch
+    assert seen[0][2] is False and all(s[2] for s in seen[1:])  # heap frozen after step 1
+    assert gc.isenabled() == before and gc.get_freeze_count() == 0
+    assert sgc.steps == 4 and sgc.auto == 0 and "GC_STEP_CONTROL after step 4" in sgc.summary()
+
+
+def test_step_gc_restores_on_an_exception():
+    import gc
+    from sfno_training.trainer.gc_control import StepGC
+    before = gc.isenabled()
+    with pytest.raises(ValueError):
+        for i in StepGC(True).wrap(range(5)):
+            if i == 2:
+                raise ValueError("boom")
+    assert gc.isenabled() == before and gc.get_freeze_count() == 0
+
+
+def test_step_gc_frees_a_per_step_cycle():
+    import weakref
+    from sfno_training.trainer.gc_control import StepGC
+
+    class Node:
+        pass
+    refs = []
+    for i in StepGC(True).wrap(range(4)):
+        if refs:
+            assert refs[-1]() is None                           # the previous step's cycle was collected
+        a, b = Node(), Node()
+        a.other, b.other, a.t = b, a, torch.zeros(8)            # a reference cycle holding a tensor
+        refs.append(weakref.ref(a))
+        del a, b
+
+
+@pytest.mark.parametrize("device", DEVICES)
+def test_fast_epoch_with_step_gc_is_bitwise(device):
+    plain, ctl = _stand_in(device, fast=True), _stand_in(device, fast=True)
+    ctl.params["gc_step_control"] = True
+    for _ in range(2):
+        _, gb_p, logs_p = PlasimTrainer._train_one_epoch_fast(plain)
+        _, gb_c, logs_c = PlasimTrainer._train_one_epoch_fast(ctl)
+        assert logs_p == logs_c and gb_p == gb_c
+    assert _same(plain.model, ctl.model) and _shadows_equal(plain.ema, ctl.ema)
+    assert not _same(plain.model, _toy(device, seed=3))
+
+
 @pytest.mark.parametrize("device", CUDA_ONLY)
 def test_zz_stock_irfft_refuses_capture(device):
     """The bug the shim fixes, reproduced: the stock irfft cannot be captured (7901154). Last in the file, because a
