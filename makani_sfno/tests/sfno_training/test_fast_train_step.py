@@ -697,43 +697,57 @@ def test_eager_contraction_captures_into_a_cuda_graph(device):
 # gc_step_control: the cyclic GC at the step boundary (perf_fwdlaunch_2026-11-29, round 2)
 # ---------------------------------------------------------------------------
 
+def _record_gc(monkeypatch, *names):
+    """Record our calls to gc.<name> (the real function still runs). Asserting calls, not global counts: something
+    else in a torch + pytest process freezes objects too (7901820 saw 375 frozen before and after a StepGC epoch)."""
+    import gc
+    calls = []
+    for name in names:
+        real = getattr(gc, name)
+        monkeypatch.setattr(gc, name, lambda *a, _n=name, _r=real: calls.append(_n) or _r(*a))
+    return calls
+
+
 def test_step_gc_off_is_the_iterable_itself_and_calls_no_gc(monkeypatch):
     import gc
     from sfno_training.trainer.gc_control import StepGC
-    calls = []
-    real = gc.collect
-    monkeypatch.setattr(gc, "collect", lambda *a: calls.append(a) or real(*a))
+    calls = _record_gc(monkeypatch, "collect", "freeze", "unfreeze", "disable", "enable")
     items = [1, 2, 3]
-    before = (gc.isenabled(), gc.get_threshold(), gc.get_freeze_count())
+    before = (gc.isenabled(), gc.get_threshold())
     assert StepGC(False).wrap(items) is items
     assert list(StepGC(False).wrap(items)) == items
-    assert calls == [] and (gc.isenabled(), gc.get_threshold(), gc.get_freeze_count()) == before
+    assert calls == [] and (gc.isenabled(), gc.get_threshold()) == before
 
 
-def test_step_gc_on_disables_freezes_and_restores():
+def test_step_gc_on_disables_freezes_and_restores(monkeypatch):
     import gc
     from sfno_training.trainer.gc_control import StepGC
+    calls = _record_gc(monkeypatch, "freeze", "unfreeze")
     before = gc.isenabled()
     seen = []
     sgc = StepGC(True)
     for i in sgc.wrap(range(4)):
-        seen.append((i, gc.isenabled(), gc.get_freeze_count() > 0))
+        seen.append((i, gc.isenabled(), list(calls)))
     assert [s[0] for s in seen] == [0, 1, 2, 3]
     assert not any(s[1] for s in seen)                          # automatic GC off for the whole epoch
-    assert seen[0][2] is False and all(s[2] for s in seen[1:])  # heap frozen after step 1
-    assert gc.isenabled() == before and gc.get_freeze_count() == 0
-    assert sgc.steps == 4 and sgc.auto == 0 and "GC_STEP_CONTROL after step 4" in sgc.summary()
+    assert seen[0][2] == [] and all(s[2] == ["freeze"] for s in seen[1:])   # frozen once, after step 1
+    assert calls == ["freeze", "unfreeze"] and gc.isenabled() == before
+    assert sgc.steps == 4 and "GC_STEP_CONTROL after step 4" in sgc.summary()
 
 
-def test_step_gc_restores_on_an_exception():
+def test_step_gc_restores_on_an_exception(monkeypatch):
     import gc
     from sfno_training.trainer.gc_control import StepGC
+    calls = _record_gc(monkeypatch, "freeze", "unfreeze")
     before = gc.isenabled()
-    with pytest.raises(ValueError):
+
+    def epoch():
         for i in StepGC(True).wrap(range(5)):
             if i == 2:
                 raise ValueError("boom")
-    assert gc.isenabled() == before and gc.get_freeze_count() == 0
+    with pytest.raises(ValueError):
+        epoch()
+    assert calls == ["freeze", "unfreeze"] and gc.isenabled() == before
 
 
 def test_step_gc_frees_a_per_step_cycle():
