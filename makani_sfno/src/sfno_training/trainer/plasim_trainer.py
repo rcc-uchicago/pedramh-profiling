@@ -97,7 +97,7 @@ _CUDA_GRAPH_EAGER_STEPS = 2
 
 
 def _capture_train_graph(model_train, inp: torch.Tensor, capture_mode=None, capture_stream=None,
-                         rank: int = 0, snapshot_path=None) -> tuple:
+                         rank: int = 0, snapshot_path=None, scope=None, tar=None, loss_obj=None) -> tuple:
     """``cuda_graphs``: replace the forward of the module inside DDP with a CUDA-graphed forward + backward
     (``torch.cuda.make_graphed_callables``). The loss, DDP's gradient allreduce (single bucket, after backward, as
     eager), clipping, the optimizer and the EMA stay eager. Eval mode runs the original forward (makani checks the
@@ -105,14 +105,26 @@ def _capture_train_graph(model_train, inp: torch.Tensor, capture_mode=None, capt
     (``cuda_graphs_capture_mode``, trainer/graph_capture.py) sets both captures' cudaStreamCaptureMode, and
     ``capture_stream="train"`` (``cuda_graphs_capture_stream``) captures both on the caller's current stream; ``None``
     is torch's own call. A failed capture prints the allocator's segment lines (and pickles its snapshot to
-    ``snapshot_path``) before re-raising.
+    ``snapshot_path``) before re-raising. ``scope="module_loss"`` (``cuda_graphs_scope``) graphs the forward AND
+    ``loss_obj(pred, tar, inp=inp)`` as one ``(inp, tar) -> loss`` callable (graph_capture.GraphedStep), and makes the
+    module's training call ``module(inp, tar)`` run it; ``None``/"module" graph the module alone, as before.
 
     The warm-up runs once on a side stream, then ``empty_cache`` returns its blocks, so the graph's private pool is
     not allocated on top of them. The warm-up's forward rewrites the preprocessor's forcing cache in place
     (``append_history``): the caller must re-cache the batch before the first replay."""
+    from sfno_training.trainer import graph_capture
+
     module = model_train.module if isinstance(model_train, torch.nn.parallel.DistributedDataParallel) else model_train
     static_inp = inp.detach().clone()
     params = [p for p in module.parameters() if p.requires_grad]
+    if graph_capture.check_scope(scope) == "module_loss":
+        if tar is None or loss_obj is None:
+            raise ValueError("cuda_graphs_scope module_loss needs tar and loss_obj")
+        forward_fn = module.forward
+        target = graph_capture.GraphedStep(module, forward_fn, loss_obj)
+        sample = (static_inp, tar.detach().clone())
+    else:
+        target, sample = module, (static_inp,)
     side = torch.cuda.Stream()
     side.wait_stream(torch.cuda.current_stream())
     # The warm-up runs exactly what will be captured, with host syncs made errors: a remaining capture blocker then
@@ -121,7 +133,7 @@ def _capture_train_graph(model_train, inp: torch.Tensor, capture_mode=None, capt
     torch.cuda.set_sync_debug_mode("error")
     try:
         with torch.cuda.stream(side):
-            out = module(static_inp)
+            out = target(*sample)
             torch.autograd.grad(out, params, grad_outputs=torch.ones_like(out))
     finally:
         torch.cuda.set_sync_debug_mode(sync_mode)
@@ -129,14 +141,14 @@ def _capture_train_graph(model_train, inp: torch.Tensor, capture_mode=None, capt
     del out
     torch.cuda.synchronize()
     torch.cuda.empty_cache()
-    from sfno_training.trainer import graph_capture
-
     with graph_capture.capture_mode(capture_mode, capture_stream):
         try:
-            torch.cuda.make_graphed_callables(module, (static_inp,), num_warmup_iters=0)
+            torch.cuda.make_graphed_callables(target, sample, num_warmup_iters=0)
         except Exception:
             graph_capture.report_failure(rank, snapshot_path)
             raise
+    if target is not module:
+        graph_capture.install_step_dispatch(module, target, forward_fn)
     torch.cuda.synchronize()
     torch.cuda.empty_cache()
     return tuple(static_inp.shape)
@@ -773,6 +785,7 @@ class PlasimTrainer(Trainer):
 
             capture_mode = graph_capture.check_mode(self.params.get("cuda_graphs_capture_mode", None) or None)
             capture_stream = graph_capture.check_stream(self.params.get("cuda_graphs_capture_stream", None) or None)
+            scope = graph_capture.check_scope(self.params.get("cuda_graphs_scope", None) or None)
             rank = torch.distributed.get_rank() if torch.distributed.is_initialized() else 0
             exp_dir = self.params.get("experiment_dir", None)
             snapshot_path = os.path.join(str(exp_dir), "cuda_graph_fail_r%d.pickle" % rank) if exp_dir else None
@@ -804,7 +817,9 @@ class PlasimTrainer(Trainer):
                         raise RuntimeError("cuda_graphs: needs CUDA tensors, got %s" % inp.device)
                     print(graph_capture.mem_line(rank, "pre_capture"), flush=True)   # max_alloc: since eager step 2
                     self._cuda_graph_shape = shape = _capture_train_graph(
-                        self.model_train, inp, capture_mode, capture_stream, rank=rank, snapshot_path=snapshot_path)
+                        self.model_train, inp, capture_mode, capture_stream, rank=rank, snapshot_path=snapshot_path,
+                        scope=scope, tar=tar, loss_obj=self.loss_obj)
+                    self._cuda_graph_scope = scope
                     print("CUDA_GRAPH_CAPTURED rank=%d" % rank, flush=True)    # every rank (the G2 readout counts them)
                     print(graph_capture.mem_line(rank, "post_capture"), flush=True)
                     self.preprocessor.cache_unpredicted_features(*gdata)    # the warm-up rewrote the forcing cache
@@ -819,7 +834,10 @@ class PlasimTrainer(Trainer):
                 loss_scaling_fact = 1.0 / np.float32(self.params["gradient_accumulation_steps"])
 
             with amp.autocast(device_type="cuda", enabled=self.amp_enabled, dtype=self.amp_dtype):
-                if do_update:
+                if do_update and graphs and getattr(self, "_cuda_graph_scope", None) == "module_loss":
+                    with _nvtx_detail("forward", detail):     # cuda_graphs_scope module_loss: forward + loss, one graph
+                        loss = self.model_train(inp, tar)
+                elif do_update:
                     with _nvtx_detail("forward", detail):
                         pred = self.model_train(inp)
                     with _nvtx_detail("loss", detail):

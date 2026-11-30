@@ -23,6 +23,14 @@ import torch
 
 MODES = ("global", "thread_local", "relaxed")
 STREAMS = ("train",)
+SCOPES = ("module", "module_loss")
+
+
+def check_scope(scope):
+    """``scope`` (``cuda_graphs_scope``) if it is ``None`` or one of :data:`SCOPES`; otherwise ValueError."""
+    if scope is not None and scope not in SCOPES:
+        raise ValueError("cuda_graphs_scope must be one of %s, got %r" % (", ".join(SCOPES), scope))
+    return scope
 
 
 def check_mode(mode):
@@ -62,6 +70,34 @@ def capture_mode(mode, stream=None):
         yield
     finally:
         torch.cuda.graph = base
+
+
+class GraphedStep(torch.nn.Module):
+    """``cuda_graphs_scope="module_loss"``: the module's forward and the loss as one callable, ``(inp, tar) -> loss``,
+    for ``make_graphed_callables``. ``module`` is registered (its parameters are the graph's parameters);
+    ``forward_fn`` (the module's original forward) and ``loss_obj`` are plain attributes."""
+
+    def __init__(self, module, forward_fn, loss_obj):
+        super().__init__()
+        self.module = module
+        object.__setattr__(self, "_forward_fn", forward_fn)
+        object.__setattr__(self, "_loss_obj", loss_obj)
+
+    def forward(self, inp, tar):
+        return self._loss_obj(self._forward_fn(inp), tar, inp=inp)
+
+
+def install_step_dispatch(module, step, forward_fn) -> None:
+    """``module(inp, tar)`` in training mode runs ``step`` (the graphed forward + loss); any other call, eval mode
+    included, runs ``forward_fn``, the module's original forward. Called through DDP, so DDP's forward bookkeeping
+    (reducer preparation, buffer sync) still runs every step."""
+
+    def dispatch(*args, **kwargs):
+        if module.training and len(args) == 2 and not kwargs:
+            return step(*args)
+        return forward_fn(*args, **kwargs)
+
+    module.forward = dispatch
 
 
 def mem_line(rank: int, phase: str) -> str:
