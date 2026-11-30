@@ -335,6 +335,12 @@ def _plasim_get_dataloader(params, files_pattern, device, mode: str = "train"):
     dataloader.get_output_normalization = dataset.get_output_normalization
     dataloader.get_input_normalization = dataset.get_input_normalization
 
+    # Opt-in: time the training loop's wait on the train loader (data/loader_timing.py); off returns it unchanged.
+    if mode == "train":
+        from sfno_training.data import loader_timing
+
+        dataloader = loader_timing.maybe_wrap(params, dataloader, dataset)
+
     return dataloader, dataset, sampler
 
 

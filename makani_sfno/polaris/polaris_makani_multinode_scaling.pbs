@@ -504,6 +504,8 @@ _bools = {
     "cuda_graphs": "CUDA_GRAPHS",           # fast step: forward+backward replayed as a CUDA graph (_capture_train_graph)
     "no_host_sync_fwd": "NO_HOST_SYNC_FWD", # irfft mask + dry-air weights cached: no per-call host sync (sync_free.py)
     "gc_step_control": "GC_STEP_CONTROL",   # fast step: cyclic GC at the step boundary, heap frozen (gc_control.py)
+    "loader_timing": "LOADER_TIMING",       # print the train loader's wait/cycle per 10 batches (loader_timing.py)
+    "loader_profile": "LOADER_PROFILE",     # + per-sample worker read/total times to <run dir>/loader_profile/
 }
 for _key, _env in _bools.items():
     _val = _os.environ.get(_env)
