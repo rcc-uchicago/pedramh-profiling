@@ -83,6 +83,8 @@
 #   -v AMP_MODE=none     train without autocast (default bf16). The scaling CSV
 #                        has no precision column, so send fp32 timing runs to
 #                        their own -v MAKANI_SCALING_CSV=<file>.
+#   -v LOADER_STATE_SLICE=0 -v FAST_TRAIN_STEP=0 -v NO_HOST_SYNC_FWD=0
+#                        the stock train step; all three default ON (see below)
 # ============================================================================
 
 cd "${PBS_O_WORKDIR}" || exit 2
@@ -225,6 +227,17 @@ if [ $(( GLOBAL_BATCH % DATA_RANKS )) -ne 0 ]; then
     echo "ERROR BATCH_NOT_DIVISIBLE: global batch ${GLOBAL_BATCH} vs ${DATA_RANKS} data ranks."
     exit 2
 fi
+
+# ---- adopted train-step speedups: ON unless the submission sets them ---------
+# Adopted 2026-11-30 (runs/makani_eval/perf_loader_graphs_2026-11-30/LOOP.md):
+# 4 nodes ~700 -> ~447 ms/step (S 1.66), weights + EMA within 2x the A/A noise.
+# Pass -v <KNOB>=0 to get the stock path back, e.g. to re-run an arm submitted
+# before this default existed (those arms left LOADER_STATE_SLICE and
+# NO_HOST_SYNC_FWD unset, which meant OFF).
+export LOADER_STATE_SLICE="${LOADER_STATE_SLICE:-1}"
+export FAST_TRAIN_STEP="${FAST_TRAIN_STEP:-1}"
+export NO_HOST_SYNC_FWD="${NO_HOST_SYNC_FWD:-1}"
+echo "TRAIN_STEP_DEFAULTS LOADER_STATE_SLICE=${LOADER_STATE_SLICE} FAST_TRAIN_STEP=${FAST_TRAIN_STEP} NO_HOST_SYNC_FWD=${NO_HOST_SYNC_FWD}"
 
 EXP_DIR="${MEMBER_ROOT}/runs/makani_mn_scaling"
 # -v RUN_NUM=<name> pins the experiment dir across submissions. REQUIRED for a
