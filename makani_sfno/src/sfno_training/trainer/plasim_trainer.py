@@ -297,6 +297,8 @@ def _plasim_get_dataloader(params, files_pattern, device, mode: str = "train"):
         enable_s3=params.get("enable_s3", False),
         io_grid=params.get("io_grid", [1, 1, 1]),
         io_rank=params.get("io_rank", [0, 0, 0]),
+        # Opt-in, train loader only: whole-frame state reads, channel pick in numpy (same values).
+        state_slice_read=(mode == "train") and bool(params.get("loader_state_slice", False)),
     )
 
     if mode in ("train", "eval"):

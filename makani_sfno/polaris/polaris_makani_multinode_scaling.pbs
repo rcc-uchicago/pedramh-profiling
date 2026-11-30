@@ -506,6 +506,7 @@ _bools = {
     "gc_step_control": "GC_STEP_CONTROL",   # fast step: cyclic GC at the step boundary, heap frozen (gc_control.py)
     "loader_timing": "LOADER_TIMING",       # print the train loader's wait/cycle per 10 batches (loader_timing.py)
     "loader_profile": "LOADER_PROFILE",     # + per-sample worker read/total times to <run dir>/loader_profile/
+    "loader_state_slice": "LOADER_STATE_SLICE",   # train loader: whole-frame state reads, channel pick in numpy
 }
 for _key, _env in _bools.items():
     _val = _os.environ.get(_env)

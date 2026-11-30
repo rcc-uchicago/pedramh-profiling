@@ -63,6 +63,10 @@ class PlasimForcingDataset(MultifilesDataset):
     forcing_bias, forcing_scale : np.ndarray, optional
         Per-channel mean / std with shape ``(1, n_forcing_channels, 1, 1)``.
         Identity normalization (mean 0, std 1) when omitted.
+    state_slice_read : bool, default False
+        Opt-in (config ``loader_state_slice``): read each ``/fields_state``
+        frame with plain slices (every channel) and pick the channels in
+        numpy, instead of a fancy channel index in h5py. Same float32 values.
     **kwargs : dict
         Forwarded to :class:`MultifilesDataset`. ``dataset_path`` defaults
         to ``"fields_state"`` (stock default is ``"fields"``).
@@ -76,8 +80,10 @@ class PlasimForcingDataset(MultifilesDataset):
         n_forcing_channels: int = 6,
         forcing_bias: np.ndarray | None = None,
         forcing_scale: np.ndarray | None = None,
+        state_slice_read: bool = False,
         **kwargs,
     ):
+        self.state_slice_read = bool(state_slice_read)
         kwargs.setdefault("dataset_path", "fields_state")
         if MAKANI_HAS_BACKENDS:
             # makani main dropped these from MultifilesDataset (its kwargs swallow them);
@@ -339,18 +345,27 @@ class PlasimForcingDataset(MultifilesDataset):
         ch_sorted = np.sort(ch)
         ch_unsort = np.argsort(np.argsort(ch))
         ch_is_sorted = bool(np.all(ch_sorted == ch))
+        # state_slice_read: one regular hyperslab per frame, channels picked in numpy (no pick when all are kept).
+        pick = None
+        if self.state_slice_read and not np.array_equal(ch_sorted, np.arange(self.total_channels)):
+            pick = ch_sorted
 
         items: list[np.ndarray] = []
         for off in range(offset_start, offset_end):
             file_idx, local_idx = self._get_indices(global_idx + self.dt * off)
             if self.files[file_idx] is None:
                 self._open_file(file_idx)
-            arr = self.files[file_idx][
-                local_idx : local_idx + 1,
-                ch_sorted,
-                sx:ex,
-                sy:ey,
-            ]
+            if self.state_slice_read:
+                arr = self.files[file_idx][local_idx : local_idx + 1, :, sx:ex, sy:ey]
+                if pick is not None:
+                    arr = arr[:, pick]
+            else:
+                arr = self.files[file_idx][
+                    local_idx : local_idx + 1,
+                    ch_sorted,
+                    sx:ex,
+                    sy:ey,
+                ]
             if not ch_is_sorted:
                 arr = arr[:, ch_unsort, :, :]
             items.append(arr)
