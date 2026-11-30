@@ -96,11 +96,13 @@ def _apply_seed(params) -> Optional[int]:
 _CUDA_GRAPH_EAGER_STEPS = 2
 
 
-def _capture_train_graph(model_train, inp: torch.Tensor) -> tuple:
+def _capture_train_graph(model_train, inp: torch.Tensor, capture_mode=None) -> tuple:
     """``cuda_graphs``: replace the forward of the module inside DDP with a CUDA-graphed forward + backward
     (``torch.cuda.make_graphed_callables``). The loss, DDP's gradient allreduce (single bucket, after backward, as
     eager), clipping, the optimizer and the EMA stay eager. Eval mode runs the original forward (makani checks the
-    training flag per call). Returns the captured input shape; the caller refuses any other.
+    training flag per call). Returns the captured input shape; the caller refuses any other. ``capture_mode``
+    (``cuda_graphs_capture_mode``, trainer/graph_capture.py) sets both captures' cudaStreamCaptureMode; ``None`` is
+    torch's own call.
 
     The warm-up runs once on a side stream, then ``empty_cache`` returns its blocks, so the graph's private pool is
     not allocated on top of them. The warm-up's forward rewrites the preprocessor's forcing cache in place
@@ -124,7 +126,10 @@ def _capture_train_graph(model_train, inp: torch.Tensor) -> tuple:
     del out
     torch.cuda.synchronize()
     torch.cuda.empty_cache()
-    torch.cuda.make_graphed_callables(module, (static_inp,), num_warmup_iters=0)
+    from sfno_training.trainer import graph_capture
+
+    with graph_capture.capture_mode(capture_mode):
+        torch.cuda.make_graphed_callables(module, (static_inp,), num_warmup_iters=0)
     torch.cuda.synchronize()
     torch.cuda.empty_cache()
     return tuple(static_inp.shape)
@@ -314,13 +319,15 @@ def _plasim_get_dataloader(params, files_pattern, device, mode: str = "train"):
         )
         # Phase-1 P2 DataLoader knobs (default-on; both kwargs require
         # num_workers > 0, so guard the workerless path).
+        # Opt-in, train loader only: config pin_memory False turns pinning off (unset: as before).
+        pin = params.get("pin_memory", None) if mode == "train" else None
         loader_kwargs = dict(
             batch_size=int(params.batch_size),
             num_workers=params.num_data_workers,
             shuffle=((sampler is None) and (mode == "train")),
             sampler=sampler,
             drop_last=True,
-            pin_memory=torch.cuda.is_available(),
+            pin_memory=torch.cuda.is_available() if pin is None else (bool(pin) and torch.cuda.is_available()),
         )
         if params.num_data_workers > 0:
             loader_kwargs["persistent_workers"] = bool(
@@ -754,6 +761,10 @@ class PlasimTrainer(Trainer):
         if graphs and not self.params.get("no_host_sync_fwd", False):
             raise RuntimeError("cuda_graphs: needs no_host_sync_fwd (torch_harmonics fft.py:86 and mass_fix.py:107 "
                                "make host syncs that block the capture)")
+        if graphs:
+            from sfno_training.trainer import graph_capture
+
+            capture_mode = graph_capture.check_mode(self.params.get("cuda_graphs_capture_mode", None) or None)
         # gc_step_control: the cyclic GC at the step boundary instead of mid-forward (trainer/gc_control.py);
         # off, wrap() returns progress_bar itself.
         from sfno_training.trainer.gc_control import StepGC
@@ -778,7 +789,9 @@ class PlasimTrainer(Trainer):
                 if shape is None and train_steps > _CUDA_GRAPH_EAGER_STEPS:
                     if not inp.is_cuda:
                         raise RuntimeError("cuda_graphs: needs CUDA tensors, got %s" % inp.device)
-                    self._cuda_graph_shape = shape = _capture_train_graph(self.model_train, inp)
+                    self._cuda_graph_shape = shape = _capture_train_graph(self.model_train, inp, capture_mode)
+                    rank = torch.distributed.get_rank() if torch.distributed.is_initialized() else 0
+                    print("CUDA_GRAPH_CAPTURED rank=%d" % rank, flush=True)    # every rank (the G2 readout counts them)
                     self.preprocessor.cache_unpredicted_features(*gdata)    # the warm-up rewrote the forcing cache
                 if shape is not None and tuple(inp.shape) != shape:
                     raise RuntimeError("CUDA_GRAPHS_SHAPE batch %s != captured %s" % (tuple(inp.shape), shape))
