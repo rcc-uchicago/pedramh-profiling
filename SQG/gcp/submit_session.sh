@@ -1,5 +1,6 @@
 #!/bin/bash
 # submit_session.sh <vm type> <walltime HH:MM:SS> <vm name> <checkpoint> <work dir> [extra skyway_batch options]
+# NOT for an H100: no guard against Skyway's lost-VM bug (notes section 7); use submit_zone.sh.
 # Starts ONE paid VM with `skyway_batch --wait`, uploads the bundle and checkpoint to its own disk, runs
 # h100_session.sh, and stops the VM when it ends. Midway login node, repo root; keep it running until it returns.
 #   bash SQG/gcp/submit_session.sh a3hg8 00:45:00 mehta5-sqg-h100 <ckpt_t0100.00.npz> <new dir>

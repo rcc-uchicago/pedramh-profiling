@@ -110,12 +110,13 @@ Result dirs are gitignored (`results/`), so commit them with `git add -f`, as th
 A second route to an H100 while midway3-0423 is busy. It does **not** replace the Midway run: Google's A3 High is
 **H100 SXM5 80 GB**, not NVL. Scripts and predictions: `SQG/gcp/` (`PREDICTIONS_gcp_sxm5.md`, written before any run).
 
-- **Budget:** $100 for this user; $0.45 spent. The only H100 types in Skyway's list have 8 GPUs (`a3hg8`, $88.49/h).
+- **Budget:** $100 for this user; $0.54 recorded as spent. The only H100 types in Skyway's list have 8 GPUs (`a3hg8`, $88.49/h).
   It has no Spot option. Google's own GPU quotas are separate from the budget and **block the H100** (next item).
-- **H100 blocked by quota (2026-12-01 13:27-13:31, `a3hg8`, on demand):** `Quota 'GPUS_PER_GPU_FAMILY' exceeded.
-  Limit: 0.0` in us-central1, us-east4 and us-west1. us-east5 and us-west4 answered only `alreadyExists` (the name
-  was still held by the failed request in another zone), so their quota is **unknown**. No VM was created and
-  nothing was charged. Retrying cannot fix a zero quota: whoever manages the project must ask Google for 8
+- **H100 blocked by quota (2026-12-01, `a3hg8`, on demand):** `Quota 'GPUS_PER_GPU_FAMILY' exceeded. Limit: 0.0` in
+  **all five** US regions that list A3 High: us-central1, us-east4 and us-west1 at 13:27-13:31; us-east5 and us-west4
+  at 14:06-14:11 (the first try had answered only `alreadyExists` there: the name was still held by the failed
+  request in another zone). Logs: `$SQG_ROOT/sqg_profile/gcp_h100_*20261201/`. The second log also ends "out of
+  capacity": some zone reported no stock, and Skyway does not say which. No VM was created and nothing was charged. Retrying cannot fix a zero quota: whoever manages the project must ask Google for 8
   NVIDIA_H100 GPUs in a region that offers a3-highgpu-8g, and for `GPUs (all regions)` >= 8.
 - **Image:** `build_sqg_sif_midway.sh` on Midway's `build` partition (internet; 1 job per user; 6 h), Apptainer 1.4.1
   in a root-mapped namespace (no subuid entry). Job 64311405: 3 min 48 s, 3.5 GB,
@@ -140,4 +141,11 @@ A second route to an H100 while midway3-0423 is busy. It does **not** replace th
   into one quoted command, so the real steps are in an uploaded script. `--wait` stops the VM when the job ends,
   so the results are printed into the log as base64. Dry run on `n1s16` ($0.03): upload, early stop, results and
   automatic stop all worked.
-- **Unverified:** the a3 VM's disk size, H100 capacity, and the H100 quota in us-east5 and us-west4.
+- **Lost VM (Skyway 2.2.0):** Skyway waits 180 s for a create, then moves on, but the VM can still start, billing,
+  with nothing reserved. Dry run `mehta5-sqg-dryz` (us-central1-a): found after ~8 min, recorded as 4 min. On an a3
+  it would cost $1.47/min. `submit_zone.sh` ends the request, watches ~5 min for a late VM, stops it and confirms
+  (tested only with fake skyway_* commands; a later VM, or killing the script, is not covered except by the VM's
+  own walltime timer). Its normal path passed a dry run (`mehta5-sqg-dryz2`, $0.04). **Do not use
+  `submit_session.sh` for an H100:** it has no such guard. Use a new VM name for every request.
+- Skyway locks the account's usage file for a whole zone scan (up to ~20 min), so other users' launches wait.
+- **Unverified:** the a3 VM's disk size and H100 capacity.

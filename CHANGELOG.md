@@ -121,11 +121,11 @@ Format for entries: `YYYY-MM-DD — <what happened> — <result/measurement> —
     27 min on a Quadro RTX 6000 (not a result).
   - A3 High is H100 **SXM5**, not NVL: its own predictions (`PREDICTIONS_gcp_sxm5.md`), never scored with the NVL ones.
   - The image passed the GPU check on a Google A100 VM (driver 610.43.02), and the launcher's dry run on `n1s16` was
-    clean. Skyway cannot create `e2` VMs. $0.45 of $100 spent.
-  - **Blocked:** Google's H100 quota is 0 in us-central1, us-east4 and us-west1 (`GPUS_PER_GPU_FAMILY`); it is unknown
-    in us-east5 and us-west4. Budget and retries cannot fix this. No H100 VM started and nothing was charged.
-  - **Next:** RCC requests quota for 8 NVIDIA_H100 GPUs; then run `submit_session.sh a3hg8 00:45:00 ...` (at most
-    $66.37). The Midway NVL jobs do not depend on this.
+    clean. Skyway cannot create `e2` VMs. $0.54 of $100 spent.
+  - **Blocked:** Google's H100 quota is 0 (`GPUS_PER_GPU_FAMILY`) in all five US regions that list A3 High. Budget,
+    other zones and retries cannot fix this. No H100 VM started and nothing was charged.
+  - **Next:** RCC requests quota for 8 NVIDIA_H100 GPUs; then run `submit_zone.sh a3hg8 00:45:00 ...` in that
+    region (at most $66.37; never `submit_session.sh`, which has no guard against Skyway's 180 s lost-VM bug). The Midway NVL jobs do not depend on this.
 
 - **2026-12-01 (in progress)** — **SQG Midway3: Job 1 failed on a missing package; Jobs 1–2 resubmitted as 64309350
   and 64309352, with no dependency.** Both wait for midway3-0423. Notes: `SQG/midway3/midway3_sqg_notes.md`.
