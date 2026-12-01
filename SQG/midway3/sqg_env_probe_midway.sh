@@ -39,12 +39,18 @@ export SQG_TRAINING_ROOT="${SQG_TRAINING_ROOT:-${SQG_ROOT}/AllTrainData}"   # th
 WARP_PATH="${WARP_PATH:-${SQG_ROOT}/pylibs/warp-1.17.0}"
 NVMATH_PATH="${NVMATH_PATH:-${SQG_ROOT}/pylibs/nvmath-1.0.0}"
 JOB="${SLURM_JOB_ID}"
+# Temp files and Warp's kernel cache go to the job's node-local dir (made by the Slurm prolog): a precaution. Job
+# 63274057 took 277 s to compile one kernel with the cache on /project; the cause is unconfirmed (midway3_sqg_notes.md).
+LOCAL_TMP="${SQG_LOCAL_TMP:-/scratch/local/jobs/${JOB}}"
+if [ -d "$LOCAL_TMP" ] && [ -w "$LOCAL_TMP" ]; then export TMPDIR="$LOCAL_TMP"
+else echo "WARN SQG_NO_LOCAL_TMP $LOCAL_TMP (using $TMPDIR)"; fi
+export WARP_CACHE_PATH="${TMPDIR}/warp_cache_${JOB}"
+echo "tmpdir=$TMPDIR warp_cache=$WARP_CACHE_PATH"
 # ------------------------------------------------------------------------------------------------------------------
 export SQG_INIT="${SQG_INIT:-random}"
 OUT="${SQG_ROOT}/sqg_profile/probe_${JOB}"
 RES="${REPO}/SQG/analysis/results/midway3_probe_${JOB}"
 mkdir -p "$OUT" "$RES" "$TMPDIR" "$SQG_TRAINING_ROOT"
-export WARP_CACHE_PATH="${SQG_ROOT}/tmp/warp_cache_${JOB}"
 (cd SQG/fixed_ring && sha256sum -c --quiet SHA256SUMS) || { echo "ERROR SQG_SOLVER_SHA_MISMATCH"; exit 4; }
 echo "=== sqg_env_probe_midway on $(hostname) job $JOB: $(date '+%F %T') ==="
 echo "host=$(hostname) job=$JOB py=$PY root=$SQG_ROOT training_root=$SQG_TRAINING_ROOT init=$SQG_INIT"

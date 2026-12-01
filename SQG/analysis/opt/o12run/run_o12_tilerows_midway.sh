@@ -61,6 +61,13 @@ export SQG_TRAINING_ROOT="${SQG_TRAINING_ROOT:-${SQG_ROOT}/AllTrainData}"   # th
 WARP_PATH="${WARP_PATH:-${SQG_ROOT}/pylibs/warp-1.17.0}"
 NVMATH_PATH="${NVMATH_PATH:-${SQG_ROOT}/pylibs/nvmath-1.0.0}"
 JOB="${SLURM_JOB_ID}"
+# Temp files and Warp's kernel cache go to the job's node-local dir (made by the Slurm prolog): a precaution. Job
+# 63274057 took 277 s to compile one kernel with the cache on /project; the cause is unconfirmed (midway3_sqg_notes.md).
+LOCAL_TMP="${SQG_LOCAL_TMP:-/scratch/local/jobs/${JOB}}"
+if [ -d "$LOCAL_TMP" ] && [ -w "$LOCAL_TMP" ]; then export TMPDIR="$LOCAL_TMP"
+else echo "WARN SQG_NO_LOCAL_TMP $LOCAL_TMP (using $TMPDIR)"; fi
+export WARP_CACHE_PATH="${TMPDIR}/warp_cache_${JOB}"
+echo "tmpdir=$TMPDIR warp_cache=$WARP_CACHE_PATH"
 # ------------------------------------------------------------------------------------------------------------------
 # o1.2 remaps CUDA_VISIBLE_DEVICES to its LOCAL_RANK's GPU only when it lists several devices (o1.2 L34-35)
 IFS=, read -r -a CVD <<< "${CUDA_VISIBLE_DEVICES:-}"
@@ -115,7 +122,7 @@ done
 # ---- 3. o1.2, one arm per solver ------------------------------------------------------------------------------------
 export O12_VAL_STORE="$VAL" O12_MEMBERS=1,2,3,4 \
        O12_BATCH=16 O12_START_PAIRS=600 O12_N_EPOCH=4 O12_STEPS_PER_EPOCH=30 O12_N_VAL=64 O12_BUF=16384 \
-       O12_TR_GATE=1 O12_WARP_CACHE="$RUN/warp_cache"
+       O12_TR_GATE=1 O12_WARP_CACHE="$WARP_CACHE_PATH"
 [ -n "${O12_REF_DIR:-}" ] && export O12_REF_DIR                    # unset: O12_BITWISE ... NO_REFERENCE (expected)
 ARMS_SPEC="${O12TR_ARMS:-if32_25 tilerows_if25 tilerows_inrow_if25}"
 read -r -a ARMS <<< "${ARMS_SPEC//+/ }"

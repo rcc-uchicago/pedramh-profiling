@@ -6,9 +6,10 @@
 #   1. Option A: Weidong's wdenv, read only. Its `pip freeze` is compared with SQG/polaris/requirements-wdenv.txt
 #      (the pins Polaris' sqg-env copies); any difference in a key package -> ERROR (then use Option B,
 #      SQG/midway3/setup_sqg_env_midway.sh, not written until needed).
-#   2. Warp 1.17.0 and nvmath-python 1.0.0 (+ numba-cuda 0.30.4) into pip --target dirs under $SQG_ROOT/pylibs,
-#      --no-deps for all three: wdenv already has numpy, and the harnesses import numpy before they put these dirs
-#      on sys.path, so a second numpy in the target dir would be dead weight at best.
+#   2. Warp 1.17.0, and nvmath-python 1.0.0 with the packages Polaris installed beside it, into pip --target dirs
+#      under $SQG_ROOT/pylibs. --no-deps, so wdenv's numpy stays the only numpy; nvmath's own dependencies (cuda-core,
+#      cuda-bindings, cuda-pathfinder, backports.strenum) are therefore listed by hand in NV_PINS. Without them
+#      `from nvmath.bindings import cufft` fails with "No module named 'cuda'" (job 63274057).
 #   3. The training root: $SQG_ROOT/AllTrainData/trainingdata_m0X<LABEL_TAIL>/checkpoint/ with the 16 o1.2
 #      checkpoints (t = 100, 200, 300, 400 of members 1-4) symlinked from Weidong's tree (never written).
 # Prints SQG_MIDWAY_SETUP_OK on success.
@@ -60,9 +61,21 @@ EOF
 PIP=("$PY" -m pip --disable-pip-version-check install --progress-bar off --no-deps --no-compile)
 W="$SQG_ROOT/pylibs/warp-1.17.0"
 NV="$SQG_ROOT/pylibs/nvmath-1.0.0"
+NV_PINS=(nvmath-python==1.0.0 numba-cuda==0.30.4 numba==0.68.1 llvmlite==0.50.0 cuda-bindings==12.9.10
+         cuda-core==1.2.2 cuda-pathfinder==1.8.3 backports.strenum==1.3.1)   # Polaris: hybrid/run_hybrid_polaris.pbs
 [ -d "$W/warp" ] || "${PIP[@]}" --target "$W" warp-lang==1.17.0
-[ -d "$NV/nvmath" ] || "${PIP[@]}" --target "$NV" nvmath-python==1.0.0 numba-cuda==0.30.4
-ls -d "$W"/warp_lang-*.dist-info "$NV"/nvmath_python-*.dist-info "$NV"/numba_cuda-*.dist-info
+# One pip call into a fresh dir: `cuda` is one namespace split over the cuda-* wheels, and a second --target install
+# does not merge into a directory that already exists. A dir without cuda/core is the incomplete 2026-11-16 install.
+if [ ! -d "$NV/nvmath" ] || [ ! -d "$NV/cuda/core" ] || [ ! -d "$NV/cuda/pathfinder" ]; then
+    rm -rf "$NV.new"
+    "${PIP[@]}" --only-binary=:all: --target "$NV.new" "${NV_PINS[@]}"
+    rm -rf "$NV"
+    mv "$NV.new" "$NV"
+fi
+ls -d "$W"/warp_lang-*.dist-info "$NV"/{nvmath_python,numba_cuda,cuda_bindings,cuda_core,cuda_pathfinder}-*.dist-info
+for d in nvmath cuda/core cuda/bindings cuda/pathfinder backports/strenum; do
+    [ -d "$NV/$d" ] || { echo "ERROR SQG_NVMATH_INCOMPLETE $NV/$d"; exit 5; }
+done
 
 # ---- 3. training root: 16 symlinked checkpoints ---------------------------------------------------------------------
 n=0
