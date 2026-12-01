@@ -141,6 +141,11 @@ A second route to an H100 while midway3-0423 is busy. It does **not** replace th
   into one quoted command, so the real steps are in an uploaded script. `--wait` stops the VM when the job ends,
   so the results are printed into the log as base64. Dry run on `n1s16` ($0.03): upload, early stop, results and
   automatic stop all worked.
+- **Quota raised (2026-12-01, user: "16 GPUs", then more regions):** from 16:05, requests gave no quota error in
+  us-central1, and from 16:22 none in us-east4, us-east5 or us-west1. us-west4 still answered `Limit: 0.0` at 16:33.
+  All five requests (16:05-16:33) ended "out of capacity", with no VM and no charge. Skyway does not name the full
+  zones, so "quota is fine, zones are full" is inferred, not confirmed, until a VM starts. Logs:
+  `$SQG_ROOT/sqg_profile/gcp_h100_try_12011605/`. `retry_zone.sh` then retries: at most one session, 25 min pauses.
 - **Lost VM (Skyway 2.2.0):** Skyway waits 180 s for a create, then moves on, but the VM can still start, billing,
   with nothing reserved. Dry run `mehta5-sqg-dryz` (us-central1-a): found after ~8 min, recorded as 4 min. On an a3
   it would cost $1.47/min. `submit_zone.sh` ends the request, watches ~5 min for a late VM, stops it and confirms
