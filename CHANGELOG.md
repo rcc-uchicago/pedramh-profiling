@@ -114,6 +114,25 @@ Format for entries: `YYYY-MM-DD — <what happened> — <result/measurement> —
 
 ## Decisions / changes log
 
+- **2026-12-01 (in progress)** — **SQG on Google Cloud (RCC Skyway): the image is built and staged and the solver
+  run rehearsed cleanly; there is no H100 number yet.** New `SQG/gcp/`; details: `SQG/midway3/midway3_sqg_notes.md` §7.
+  - Apptainer image built on Midway's `build` partition (64311405) and saved, checksum verified, in the `rcc-gcp` bucket.
+  - Rehearsal 64311486 crashed (`seed2_opt` missing: the bundle followed only direct imports); 64312513 was clean in
+    27 min on a Quadro RTX 6000 (not a result).
+  - A3 High is H100 **SXM5**, not NVL: its own predictions (`PREDICTIONS_gcp_sxm5.md`), never scored with the NVL ones.
+  - Blocked: `g2c12`, `g2c8` and `a1` were full in every US zone, so Google's GPU driver is untested with the image.
+    Skyway cannot create `e2` VMs. $0.19 of $100 spent.
+  - **Next:** run `check_sqg_sif.sh` on a low-cost GPU VM, then one `a3hg8` session of up to 45 min ($66.37).
+
+- **2026-12-01 (in progress)** — **SQG Midway3: Job 1 failed on a missing package; Jobs 1–2 resubmitted as 64309350
+  and 64309352, with no dependency.** Both wait for midway3-0423. Notes: `SQG/midway3/midway3_sqg_notes.md`.
+  - 63274057 failed with `No module named 'cuda'`: `--no-deps` had skipped nvmath's dependencies. 63274058 (afterok)
+    could never start and was cancelled. `setup_sqg_midway.sh` now installs the Polaris pins; V100 diagnostic 64308381
+    imported nvmath with cuFFT 11002. Don't chain Job 2 on Job 1 again: it has its own env check.
+  - Unexplained: one Warp kernel took 277 s in 63274057. On the V100 it took 14.1 s (node-local cache, first), then
+    3.1 s (`/project`, second), so slow storage is not confirmed. The caches are node-local now as a precaution.
+  - **Next:** check the tokens and Warp compile times of both jobs. Jobs 3A–3C still need the val store.
+
 - **2026-11-16 (in progress)** — **SQG on Midway3's H100 NVL, timed as on Polaris (`SQG/midway3/MIDWAY3_INROW_PROMPT.md`).
   Built on branch `sqg-midway3-inrow`. Job 1 (env) = 63274057, Job 2 (solver step + gates) = 63274058
   (afterok). Both pending: the only `pedramh-gpu` node is held by job 63233495 (no time limit).** Notes:

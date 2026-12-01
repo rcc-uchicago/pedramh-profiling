@@ -10,6 +10,13 @@ Style as `SQG/polaris/polaris_sqg_notes.md`: every fact below is marked **confir
 
 ---
 
+## Update (2026-12-01): Job 1 failed, Jobs 1-2 resubmitted
+
+- Job 1 (63274057) failed only its nvmath check; Job 2 (63274058, afterok) could then never start and was cancelled.
+  Resubmitted with **no dependency**: Job 1 = **64309350**, Job 2 = **64309352** (Job 2 has its own `env` stage).
+- Both wait for midway3-0423: job 64261957 (rajatm, 4 GPUs) may run until 2026-12-07 11:05, and 64265339 (7 days)
+  follows it (afterany). Still no H100 solver timing. Details: sections 5 and 6. The summary below is from 2026-11-16.
+
 ## Summary (2026-11-16)
 
 Everything is built, and Jobs 1–2 are queued. No H100 number exists yet.
@@ -78,7 +85,46 @@ Result dirs are gitignored (`results/`), so commit them with `git add -f`, as th
 
 - **2026-11-16** — Job 1 = **63274057** (`sqg-env-probe`, 15 min), Job 2 = **63274058** (`sqg-inrow`, afterok:63274057).
   Both pending behind job 63233495.
+- **2026-11-26** - 63274057 ran (12 min 53 s): `SQG_ENV_OK`, `SQG_IMPORT_OK`, 4 x H100 NVL in torch and jax, driver
+  535.216.03, 400 W limit, mathdx = 1, tile_fft rel. L2 error 1.9e-7. Then `ERROR MIDWAY_ENV_NVMATH`, `failures=1`.
+- **2026-12-01** - 63274058 cancelled (`DependencyNeverSatisfied`). Diagnostic 64308381 (`gpu` partition, **V100**,
+  midway3-0279, not an H100 result): nvmath 1.0.0 imports, cuFFT 11002 (as Polaris). It failed only the H100-name
+  checks, as expected. Resubmitted: 64309350 (Job 1) and 64309352 (Job 2), independent.
 
 ## 6. What failed and why
 
-- Nothing has run yet.
+- **Google Cloud (RCC Skyway, account `rcc-gcp`), 2026-12-01:** see section 7.
+
+- **63274057, `No module named 'cuda'`:** `--no-deps` skipped nvmath's own dependencies. `setup_sqg_midway.sh` now
+  installs the Polaris set (cuda-bindings 12.9.10, cuda-core 1.2.2, cuda-pathfinder 1.8.3, backports.strenum 1.3.1,
+  numba 0.68.1, llvmlite 0.50.0) in one `--target` call. **Confirmed** by 64308381.
+- **63274057, 277 s for one Warp kernel** (3.4 s on Polaris): **cause unconfirmed**. Cache files on `/project` were
+  30-60 s apart, which suggested slow storage, but 64308381 compiled it in 14.1 s (node-local cache, run first) and
+  then 3.1 s (`/project` cache, run second, file caches possibly warm). So `/project` is not always slow, and the run
+  order means this does not compare the two locations. `TMPDIR` and the Warp caches are now node-local
+  (`/scratch/local/jobs/<id>`, 888 GB free on midway3-0279; **unverified** on midway3-0423) as a precaution.
+  Check the compile times in 64309350 and 64309352: if it recurs, Job 2 may not fit in its 1 h limit.
+
+## 7. Google Cloud through RCC Skyway (2026-12-01)
+
+A second route to an H100 while midway3-0423 is busy. It does **not** replace the Midway run: Google's A3 High is
+**H100 SXM5 80 GB**, not NVL. Scripts and predictions: `SQG/gcp/` (`PREDICTIONS_gcp_sxm5.md`, written before any run).
+
+- **Budget:** $100 for this user; $0.19 spent. The only H100 types in Skyway's list have 8 GPUs (`a3hg8`, $88.49/h).
+  It has no Spot option. Google also has its own GPU quotas, separate from the budget: **unverified** for this project.
+- **Image:** `build_sqg_sif_midway.sh` on Midway's `build` partition (internet; 1 job per user; 6 h), Apptainer 1.4.1
+  in a root-mapped namespace (no subuid entry). Job 64311405: 3 min 48 s, 3.5 GB,
+  `$SQG_ROOT/images/sqg_env_64311405.sif`. It holds packages only.
+- **Rehearsals** on one Quadro RTX 6000 (`gpu` partition; no timing is a result): 64311486 crashed the in-row probe,
+  `No module named 'seed2_opt'`, because the bundle followed only direct imports. 64312513, with all 24 files, was
+  clean: `SQG_SIF_L4_OK`, `IR_PROBE_DONE failures=0`, `GCP_IR_DONE failures=0`, 27 min in all. Seed 1 was shortened
+  (10 calls, not 60) and its long stage was skipped, to fit its 14 min budget.
+- **VMs:** `g2c12`, `g2c8` and `a1` had no capacity in any US zone. `e2s8` cannot be created by Skyway 2.2.0, which sets
+  `onHostMaintenance=TERMINATE` (refused for non-preemptible e2). `n1s16` (no GPU) worked: Debian 12, Apptainer 1.5.3,
+  33 GB free, `/tmp/gcs` mounted (gcsfuse) and writable. Upload from Midway: 164 s.
+- **Saved:** `/tmp/gcs/mehta5/images/sqg_env_64311405.sif`, checksum verified (49 s for a full read). Solver code and
+  checkpoints never go in `/tmp/gcs` (shared); the approved ones go on the VM's own disk. So far none were uploaded.
+- **Skyway traps:** `skyway_alloc` never asks for confirmation and returns 0 even when no VM was created. With a VM
+  listed, `skyway_list` hides the Status and Host columns unless `COLUMNS` is large (`wait_vm_ready.sh` sets it).
+  A background `skyway_batch` job is recorded at its full walltime until an admin corrects it: use `--wait`.
+- **Unverified:** Google's NVIDIA driver with this image (`--nv`), the a3 VM's disk size, and H100 capacity.
