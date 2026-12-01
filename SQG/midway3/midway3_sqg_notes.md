@@ -110,8 +110,13 @@ Result dirs are gitignored (`results/`), so commit them with `git add -f`, as th
 A second route to an H100 while midway3-0423 is busy. It does **not** replace the Midway run: Google's A3 High is
 **H100 SXM5 80 GB**, not NVL. Scripts and predictions: `SQG/gcp/` (`PREDICTIONS_gcp_sxm5.md`, written before any run).
 
-- **Budget:** $100 for this user; $0.19 spent. The only H100 types in Skyway's list have 8 GPUs (`a3hg8`, $88.49/h).
-  It has no Spot option. Google also has its own GPU quotas, separate from the budget: **unverified** for this project.
+- **Budget:** $100 for this user; $0.45 spent. The only H100 types in Skyway's list have 8 GPUs (`a3hg8`, $88.49/h).
+  It has no Spot option. Google's own GPU quotas are separate from the budget and **block the H100** (next item).
+- **H100 blocked by quota (2026-12-01 13:27-13:31, `a3hg8`, on demand):** `Quota 'GPUS_PER_GPU_FAMILY' exceeded.
+  Limit: 0.0` in us-central1, us-east4 and us-west1. us-east5 and us-west4 answered only `alreadyExists` (the name
+  was still held by the failed request in another zone), so their quota is **unknown**. No VM was created and
+  nothing was charged. Retrying cannot fix a zero quota: whoever manages the project must ask Google for 8
+  NVIDIA_H100 GPUs in a region that offers a3-highgpu-8g, and for `GPUs (all regions)` >= 8.
 - **Image:** `build_sqg_sif_midway.sh` on Midway's `build` partition (internet; 1 job per user; 6 h), Apptainer 1.4.1
   in a root-mapped namespace (no subuid entry). Job 64311405: 3 min 48 s, 3.5 GB,
   `$SQG_ROOT/images/sqg_env_64311405.sif`. It holds packages only.
@@ -123,8 +128,16 @@ A second route to an H100 while midway3-0423 is busy. It does **not** replace th
   `onHostMaintenance=TERMINATE` (refused for non-preemptible e2). `n1s16` (no GPU) worked: Debian 12, Apptainer 1.5.3,
   33 GB free, `/tmp/gcs` mounted (gcsfuse) and writable. Upload from Midway: 164 s.
 - **Saved:** `/tmp/gcs/mehta5/images/sqg_env_64311405.sif`, checksum verified (49 s for a full read). Solver code and
-  checkpoints never go in `/tmp/gcs` (shared); the approved ones go on the VM's own disk. So far none were uploaded.
+  checkpoints never go in `/tmp/gcs` (shared); the approved ones go on the VM's own disk. Only the dry-run VM's
+  disk holds them.
 - **Skyway traps:** `skyway_alloc` never asks for confirmation and returns 0 even when no VM was created. With a VM
   listed, `skyway_list` hides the Status and Host columns unless `COLUMNS` is large (`wait_vm_ready.sh` sets it).
   A background `skyway_batch` job is recorded at its full walltime until an admin corrects it: use `--wait`.
-- **Unverified:** Google's NVIDIA driver with this image (`--nv`), the a3 VM's disk size, and H100 capacity.
+- **GPU check passed** on a second try for `a1` (A100-SXM4-40GB, driver 610.43.02, Debian 12): `SQG_SIF_L4_OK`,
+  mathdx 1, cuFFT 11002, kernel compile 5.2 s; the image copied from `/tmp/gcs` in 48 s. $0.23 for 3.7 min. Logs:
+  `$SQG_ROOT/sqg_profile/gcp_a100check_64311405/`.
+- **Launcher:** `submit_session.sh` -> `h100_session.sh` -> `unpack_results.sh`. Skyway joins the job file's lines
+  into one quoted command, so the real steps are in an uploaded script. `--wait` stops the VM when the job ends,
+  so the results are printed into the log as base64. Dry run on `n1s16` ($0.03): upload, early stop, results and
+  automatic stop all worked.
+- **Unverified:** the a3 VM's disk size, H100 capacity, and the H100 quota in us-east5 and us-west4.
