@@ -16,7 +16,7 @@ FILES=(SQG/fixed_ring/{A-SQG_data.py,sqg.py,SHA256SUMS}
        $O/seed2/seed2_opt.py $O/nsight/lean32_probes.py       # imported by lean32_precise.py (job 64311486)
        $O/warp/warp_kernels.py
        SQG/midway3/midway_env_extra.py
-       SQG/gcp/{run_inrow_gcp.sh,check_sqg_sif.sh})
+       SQG/gcp/{run_inrow_gcp.sh,check_sqg_sif.sh,h100_session.sh,vm_preflight.sh})
 (cd SQG/fixed_ring && sha256sum -c --quiet SHA256SUMS)
 for f in "${FILES[@]}"; do
     [ -s "$f" ] || { echo "ERROR SQG_BUNDLE_MISSING $f"; exit 3; }
