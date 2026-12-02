@@ -162,4 +162,12 @@ A second route to an H100 while midway3-0423 is busy. It does **not** replace th
   RCC's (not readable by users). Going around Skyway would also skip its budget record and walltime timer. Needs
   RCC: either add flex-start to Skyway, or create the flex-start request (or a calendar-mode reservation) in the
   `rcc-gcp` project for us. Flex-start may draw on a different (preemptible) GPU quota from the one raised above.
+- **Spot workaround (user-approved 2026-12-02):** Skyway reads every config from `$SKYWAYROOT/etc/`, and a node type
+  is requested preemptible only if its `cloud.yaml` entry says `preemptible: true` (RCC's only such entry, `c30p`, is
+  commented out and misspelt `preemptive`). Private root `$SQG_ROOT/skyway_spot/`: `etc/cloud.yaml` = RCC's with
+  `preemptible: true` added to `a3hg8` only; `etc/accounts` -> RCC's folder (no key copied; same budget and usage
+  file). Use: `SQG_SKYWAYROOT=$SQG_ROOT/skyway_spot bash SQG/gcp/retry_zone.sh ...` (or `submit_zone.sh`), which sets
+  `SKYWAYROOT` after `module load skyway`. Checked with fake skyway_* commands only. Skyway still records the
+  on-demand $88.49/h price, and Google may stop a Spot VM at any time (no result, still billed). Re-copy
+  `cloud.yaml` if RCC updates theirs.
 - **Unverified:** the a3 VM's disk size and H100 capacity.

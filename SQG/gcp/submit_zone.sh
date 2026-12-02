@@ -17,6 +17,13 @@ mkdir -p "$W" && W="$(realpath "$W")" || exit 2
 bash SQG/gcp/make_bundle.sh "$W/sqg_bundle" || exit 2
 type module >/dev/null 2>&1 || . /etc/profile >/dev/null 2>&1
 module load skyway >/dev/null 2>&1
+# Spot workaround (user-approved 2026-12-02): a private config root whose cloud.yaml marks a3hg8 preemptible, with
+# etc/accounts linked to RCC's (same key, budget and usage file). The module resets SKYWAYROOT, so set it after.
+if [ -n "${SQG_SKYWAYROOT:-}" ]; then
+    [ -s "$SQG_SKYWAYROOT/etc/cloud.yaml" ] && [ -d "$SQG_SKYWAYROOT/etc/accounts" ] \
+        || { echo "ERROR SQG_ZONE_SKYWAYROOT $SQG_SKYWAYROOT"; exit 2; }
+    export SKYWAYROOT="$SQG_SKYWAYROOT"; echo "SKYWAYROOT=$SKYWAYROOT (private config)"
+fi
 [ -n "${SQG_STUB_PATH:-}" ] && PATH="$SQG_STUB_PATH:$PATH"   # tests only: fake skyway_* commands
 SSH=(-i "$HOME/.ssh/skyway_gcp" -o BatchMode=yes -o ConnectTimeout=20 -o StrictHostKeyChecking=no
      -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ServerAliveInterval=30)
