@@ -15,6 +15,9 @@ W="${5:?work dir}"; ZONE="${6:?first zone}"
 [ -e "$W" ] && { echo "ERROR SQG_ZONE_DIR_EXISTS $W"; exit 2; }
 mkdir -p "$W" && W="$(realpath "$W")" || exit 2
 bash SQG/gcp/make_bundle.sh "$W/sqg_bundle" || exit 2
+[ -s "$W/sqg_bundle/SQG/gcp/${SQG_SESSION:-h100_session.sh}" ] \
+    || { echo "ERROR SQG_ZONE_SESSION_NOT_IN_BUNDLE ${SQG_SESSION:-} (SQG_BUNDLE_O12=1?)"; exit 2; }
+for x in ${SQG_UPLOAD_EXTRA:-}; do [ -e "$x" ] || { echo "ERROR SQG_ZONE_UPLOAD_EXTRA_MISSING $x"; exit 2; }; done
 type module >/dev/null 2>&1 || . /etc/profile >/dev/null 2>&1
 module load skyway >/dev/null 2>&1
 # Spot workaround (user-approved 2026-12-02): a private config root whose cloud.yaml marks a3hg8 preemptible, with
@@ -120,8 +123,13 @@ fi
 IP="$(grep -oE '([0-9]{1,3}\.){3}[0-9]{1,3}' <<< "$R" | head -1)"
 [ -n "$IP" ] || { echo "ERROR SQG_ZONE_NO_IP $R"; exit 3; }
 echo "--- upload to $IP: $(date '+%T')"
-timeout 600 scp -rq "${SSH[@]}" "$W/sqg_bundle" "$CKPT" "$USER@$IP:~/" < /dev/null || { echo "ERROR SQG_ZONE_UPLOAD"; exit 6; }
-echo "--- session: $(date '+%T')"
-ssh "${SSH[@]}" "$USER@$IP" 'bash ~/sqg_bundle/SQG/gcp/h100_session.sh' < /dev/null > "$W/session.out" 2>&1
+# SQG_UPLOAD_EXTRA: more files/dirs for the VM's home (e.g. the o1.2 val store); SQG_SESSION: the session script
+# (default h100_session.sh; h100_o12_session.sh for o1.2, with SQG_BUNDLE_O12=1 for make_bundle.sh).
+read -r -a EXTRA <<< "${SQG_UPLOAD_EXTRA:-}"
+timeout 600 scp -rq "${SSH[@]}" "$W/sqg_bundle" "$CKPT" "${EXTRA[@]}" "$USER@$IP:~/" < /dev/null \
+    || { echo "ERROR SQG_ZONE_UPLOAD"; exit 6; }
+SESSION="${SQG_SESSION:-h100_session.sh}"
+echo "--- session ($SESSION): $(date '+%T')"
+ssh "${SSH[@]}" "$USER@$IP" "bash ~/sqg_bundle/SQG/gcp/$SESSION" < /dev/null > "$W/session.out" 2>&1
 echo "session rc=$? (read $W/session.out; unpack_results.sh unpacks the results)"
 exit 0

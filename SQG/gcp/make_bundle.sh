@@ -17,6 +17,14 @@ FILES=(SQG/fixed_ring/{A-SQG_data.py,sqg.py,SHA256SUMS}
        $O/warp/warp_kernels.py
        SQG/midway3/midway_env_extra.py
        SQG/gcp/{run_inrow_gcp.sh,check_sqg_sif.sh,h100_session.sh,vm_preflight.sh})
+# SQG_BUNDLE_O12=1: also o1.2 itself and its harness (run_o12_gcp.sh). o12_polaris.py / tilerows_advance.py import
+# through sys.path inserts and per-solver branches, so every .py under SQG/analysis is sent (~1.4 MB), not a list.
+if [ "${SQG_BUNDLE_O12:-0}" = 1 ]; then
+    mapfile -t EXTRA < <(find SQG/analysis -path SQG/analysis/results -prune -o -type f -name '*.py' -print | sort)
+    FILES+=(SQG/o1.2-TrainUViT_m16_tendency.py SQG/model_UViT.py "${EXTRA[@]}"
+            SQG/gcp/{run_o12_gcp.sh,h100_o12_session.sh,project_o12_gcp.py,PREDICTIONS_gcp_o12.md})
+    mapfile -t FILES < <(printf '%s\n' "${FILES[@]}" | awk '!seen[$0]++')
+fi
 (cd SQG/fixed_ring && sha256sum -c --quiet SHA256SUMS)
 for f in "${FILES[@]}"; do
     [ -s "$f" ] || { echo "ERROR SQG_BUNDLE_MISSING $f"; exit 3; }
