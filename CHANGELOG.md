@@ -124,6 +124,9 @@ Format for entries: `YYYY-MM-DD — <what happened> — <result/measurement> —
     clean. Skyway cannot create `e2` VMs. $0.54 of $100 spent.
   - **Was blocked:** Google's H100 quota was 0 (`GPUS_PER_GPU_FAMILY`) in all five US regions that list A3 High. It was
     raised at about 16:00-16:25; by 16:33 only us-west4 still answered 0. Since then, requests end "out of capacity". No H100 VM started and nothing was charged.
+  - 2026-12-02: retry run `gcp_h100_retry_1201b` tries 1-6 all "out of capacity". **DWS flex-start / calendar
+    reservations cannot be requested through Skyway 2.2.0** (its create call has no such fields; we have no
+    `gcloud` or project key). It needs RCC to add it or to place the request for us (notes §7).
   - **Next:** `retry_zone.sh` keeps asking for a free a3hg8 (at most one session, $66.37). By hand, use
     `submit_zone.sh a3hg8 00:45:00 ...`, never `submit_session.sh` (no guard against Skyway's 180 s lost-VM bug). The
     Midway NVL jobs do not depend on this.

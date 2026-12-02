@@ -153,4 +153,13 @@ A second route to an H100 while midway3-0423 is busy. It does **not** replace th
   own walltime timer). Its normal path passed a dry run (`mehta5-sqg-dryz2`, $0.04). **Do not use
   `submit_session.sh` for an H100:** it has no such guard. Use a new VM name for every request.
 - Skyway locks the account's usage file for a whole zone scan (up to ~20 min), so other users' launches wait.
+- **Still full (2026-12-02):** `retry_zone.sh` run `gcp_h100_retry_1201b` (8 tries, 90 min apart): tries 1-6
+  (00:10-08:18) all ended "out of capacity" (the last zone named is always us-west4, `Limit: 0.0`). No VM, no charge.
+- **Dynamic Workload Scheduler (queue instead of retry) is not possible through Skyway 2.2.0** (checked 2026-12-02).
+  Its only GCE create call (`skyway/cloud/gcp.py`, libcloud `create_node`) passes `ex_preemptible` and nothing else
+  for scheduling: no `provisioningModel=FLEX_START`, `maxRunDuration`, `requestValidForDuration` or reservation
+  affinity, and no CLI option for them. There is no `gcloud` on Midway, and the account's service-account key is
+  RCC's (not readable by users). Going around Skyway would also skip its budget record and walltime timer. Needs
+  RCC: either add flex-start to Skyway, or create the flex-start request (or a calendar-mode reservation) in the
+  `rcc-gcp` project for us. Flex-start may draw on a different (preemptible) GPU quota from the one raised above.
 - **Unverified:** the a3 VM's disk size and H100 capacity.
