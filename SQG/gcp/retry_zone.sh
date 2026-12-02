@@ -16,7 +16,7 @@ for i in $(seq 1 "$TRIES"); do
     z="${ZONES[$(( (i - 1) % ${#ZONES[@]} ))]}"
     n="mehta5-sqg-h100-r$i-$(date +%m%d%H%M)"
     echo "=== try $i/$TRIES $z ($n): $(date '+%F %T')"
-    bash SQG/gcp/submit_zone.sh a3hg8 00:45:00 "$n" "$CK" "$D/try$i" "$z"
+    bash SQG/gcp/submit_zone.sh "${SQG_VM_TYPE:-a3hg8}" 00:45:00 "$n" "$CK" "$D/try$i" "$z"
     rc=$?
     echo "=== try $i rc=$rc"
     [ "$rc" = 4 ] || break

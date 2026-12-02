@@ -170,4 +170,11 @@ A second route to an H100 while midway3-0423 is busy. It does **not** replace th
   `SKYWAYROOT` after `module load skyway`. Checked with fake skyway_* commands only. Skyway still records the
   on-demand $88.49/h price, and Google may stop a Spot VM at any time (no result, still billed). Re-copy
   `cloud.yaml` if RCC updates theirs.
+- **One GPU is enough (user, 2026-12-02):** the solver runs only GPU 0 (`CUDA_VISIBLE_DEVICES=0`). The private
+  `cloud.yaml` adds `a3hg1` = `a3-highgpu-1g` (26 vCPU, 234 GB, 1x H100 80GB), Spot, recorded at $11.06/h (1/8 of
+  a3hg8 on demand, so the shared budget is over- not under-counted; ~$8.30 per 45 min session). Google offers A3 High
+  below 8 GPUs only as Spot or flex-start. `retry_zone.sh` takes the type from `SQG_VM_TYPE` (default a3hg8).
+  The on-demand loop `gcp_h100_retry_1201b` was stopped at try 7 (09:57, user's call; TERM to `submit_zone.sh`,
+  no VM listed after). Spot loop: `SQG_SKYWAYROOT=$SQG_ROOT/skyway_spot SQG_VM_TYPE=a3hg1 retry_zone.sh ... 12 25`,
+  log `$SQG_ROOT/sqg_profile/gcp_h100spot1g_1202.log`, started 10:03.
 - **Unverified:** the a3 VM's disk size and H100 capacity.
