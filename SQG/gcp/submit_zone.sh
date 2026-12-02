@@ -54,15 +54,33 @@ cleanup() {
         done
     fi
     if [ "$NONE" = 0 ]; then                              # a VM exists, or we cannot tell: stop it, then confirm
+        stopped=0
         for try in 1 2 3; do
             timeout 180 skyway_stop -A rcc-gcp "$NAME" 2>&1 | tail -2
             L="$(list)"
             if grep -q "Instance ID" <<< "$L" && ! row "$L" | grep -qwE "running|staging|provisioning|pending"; then
-                echo "SQG_ZONE_VM_STOPPED (or never created): $(row "$L")"; break
+                echo "SQG_ZONE_VM_STOPPED (or never created): $(row "$L")"; stopped=1; break
             fi
-            [ "$try" = 3 ] && { echo "ERROR SQG_ZONE_STOP_UNCONFIRMED $NAME: STOP IT BY HAND"; rc=5; }
-            sleep 10
+            [ "$try" = 3 ] || sleep 10
         done
+        # Skyway 2.2.0 cannot stop an A3 (Local SSD: Google wants `discard-local-ssd`, which libcloud never sends;
+        # seen 2026-12-02 on a3-highgpu-1g). Fall back to a guest shutdown, as the walltime timer would, and wait for
+        # the VM to leave "pending" (libcloud's name for STOPPING). Took ~40 s by hand.
+        if [ "$stopped" = 0 ]; then
+            GIP="${IP:-$(row "$L" | grep -oE '([0-9]{1,3}\.){3}[0-9]{1,3}' | head -1)}"
+            if [ -n "$GIP" ]; then
+                echo "SQG_ZONE_GUEST_SHUTDOWN $GIP"
+                timeout 60 ssh "${SSH[@]}" "$USER@$GIP" 'sudo shutdown -P now' < /dev/null
+                for _ in $(seq "${SQG_STOP_POLLS:-18}"); do
+                    sleep "${SQG_STOP_SLEEP:-10}"
+                    L="$(list)"
+                    if grep -q "Instance ID" <<< "$L" && ! row "$L" | grep -qwE "running|staging|provisioning|pending"; then
+                        echo "SQG_ZONE_VM_STOPPED (guest shutdown): $(row "$L")"; stopped=1; break
+                    fi
+                done
+            fi
+            [ "$stopped" = 1 ] || { echo "ERROR SQG_ZONE_STOP_UNCONFIRMED $NAME: STOP IT BY HAND"; rc=5; }
+        fi
         [ -n "$IP" ] && pkill -u "$USER" -f "^ssh .*-f -N -L .*@$IP\$"          # skyway_interactive's leftover tunnel
     fi
     skyway_usage -A rcc-gcp -u "$USER" 2>&1 | sed -n 1,3p

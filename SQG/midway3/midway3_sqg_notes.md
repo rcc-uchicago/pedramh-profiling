@@ -177,4 +177,30 @@ A second route to an H100 while midway3-0423 is busy. It does **not** replace th
   The on-demand loop `gcp_h100_retry_1201b` was stopped at try 7 (09:57, user's call; TERM to `submit_zone.sh`,
   no VM listed after). Spot loop: `SQG_SKYWAYROOT=$SQG_ROOT/skyway_spot SQG_VM_TYPE=a3hg1 retry_zone.sh ... 12 25`,
   log `$SQG_ROOT/sqg_profile/gcp_h100spot1g_1202.log`, started 10:03.
+- **First H100 SXM5 result (2026-12-02, Spot `a3-highgpu-1g`, us-central1-a, try 1):** created 10:05, session
+  10:06-10:15, `session rc=0`. Results: `$SQG_ROOT/sqg_profile/gcp_h100spot1g_1202/try1/results/`
+  (`SQG_RESULTS_UNPACKED files=17`). GPU `NVIDIA H100 80GB HBM3`, driver 610.43.02, 700 W, 1980 MHz SM max.
+  All gates pass: `SQG_MIDWAY_ENV_OK` (mathdx 1, cuFFT 11002, tile FFT 1.9e-7), `IR_PROBE_DONE failures=0`, valid +
+  G32/GIF/TR_G32/TR_GIF true, seed 1 lean/lean_u1/lean_split gates OK, `ref` drift 0.17%, seed-1 `lean_u1` 2.8276
+  vs probe 2.8320 (0.16%), 60 calls (not shortened). `INROW_MATH_TEST_OK`, `TILEROWS_MATH_TEST_OK`.
+  Scored by hand against `SQG/gcp/PREDICTIONS_gcp_sxm5.md` (probe keys as `score_midway3_timing.py` `MS_KEY`):
+
+  | solver | A100 | predicted [interval] | H100 SXM5 measured | in interval | speedup vs A100 |
+  |---|---|---|---|---|---|
+  | `ref` (seed 1) | 9.290 | 3.87 [2.73, 6.19] | 5.045 | yes | 1.84x |
+  | `lean_u1` | 6.406 | 2.67 [1.88, 4.27] | 2.832 | yes | 2.26x |
+  | `lean32ek_fast` | 2.696 | 1.50 [1.12, 2.07] | 1.462 | yes | 1.84x |
+  | `if32_25` (`if32`) | 2.746 | 1.53 [1.14, 2.11] | 1.459 | yes | 1.88x |
+  | `tilerows_if25` (`tilerows32_if_eager`) | 1.592 | 0.88 [0.66, 1.22] | 0.806 | yes | 1.98x |
+  | `tilerows_inrow_if25` (`inrow32_if_eager`) | 1.470 | 0.82 [0.61, 1.13] | 0.728 | yes | 2.02x |
+
+  6/6 inside their intervals. The f32 arms land at 1.84-2.02x (predicted 1.8x). Directional "f64 arms speed up more"
+  is **not confirmed**: `lean_u1` yes (2.26x), `ref` no (1.84x). The in-row probe's own score: 13 confirmed, 2
+  refuted (P11 `tile_rows_ir` 0.212 ms, P12 `cufft_cols_th` 0.062 ms). Never mix these into the NVL table.
+- **Skyway cannot stop an A3 VM:** `skyway_stop` fails with `VM has a Local SSD attached but an undefined value for
+  discard-local-ssd` (libcloud never sends it), so try 1 ended `SQG_ZONE_STOP_UNCONFIRMED` with the VM running.
+  Stopped by hand at 10:16 with `ssh ... 'sudo shutdown -P now'`; "pending" (= STOPPING) then "stopped" by 10:17.
+  `submit_zone.sh` now does this itself when `skyway_stop` fails (`SQG_ZONE_GUEST_SHUTDOWN`; checked with fake
+  commands: works / not needed / both fail -> rc 5). The stopped VM still exists (its disk may bill a little);
+  Skyway recorded $8.84 total spent (at our $11.06/h; the real Spot charge is lower).
 - **Unverified:** the a3 VM's disk size and H100 capacity.

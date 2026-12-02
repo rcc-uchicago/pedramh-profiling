@@ -124,6 +124,11 @@ Format for entries: `YYYY-MM-DD — <what happened> — <result/measurement> —
     clean. Skyway cannot create `e2` VMs. $0.54 of $100 spent.
   - **Was blocked:** Google's H100 quota was 0 (`GPUS_PER_GPU_FAMILY`) in all five US regions that list A3 High. It was
     raised at about 16:00-16:25; by 16:33 only us-west4 still answered 0. Since then, requests end "out of capacity". No H100 VM started and nothing was charged.
+  - **2026-12-02: first H100 SXM5 numbers, via Spot `a3-highgpu-1g`.** Skyway has no Spot option, so a private
+    `SKYWAYROOT` (`$SQG_ROOT/skyway_spot`, user-approved) marks a3hg1/a3hg8 preemptible (`SQG_SKYWAYROOT`,
+    `SQG_VM_TYPE`). Got a VM on try 1 (us-central1-a); all gates pass; 6/6 solver step times inside their
+    pre-registered SXM5 intervals, 1.84-2.26x vs A100 (`tilerows_inrow_if25` 0.728 ms). Table: notes §7. Skyway
+    cannot stop A3 VMs (Local SSD); `submit_zone.sh` now falls back to a guest shutdown.
   - 2026-12-02: retry run `gcp_h100_retry_1201b` tries 1-6 all "out of capacity". **DWS flex-start / calendar
     reservations cannot be requested through Skyway 2.2.0** (its create call has no such fields; we have no
     `gcloud` or project key). It needs RCC to add it or to place the request for us (notes §7).
