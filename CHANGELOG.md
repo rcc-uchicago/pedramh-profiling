@@ -129,6 +129,12 @@ Format for entries: `YYYY-MM-DD — <what happened> — <result/measurement> —
     `SQG_VM_TYPE`). Got a VM on try 1 (us-central1-a); all gates pass; 6/6 solver step times inside their
     pre-registered SXM5 intervals, 1.84-2.26x vs A100 (`tilerows_inrow_if25` 0.728 ms). Table: notes §7. Skyway
     cannot stop A3 VMs (Local SSD); `submit_zone.sh` now falls back to a guest shutdown.
+  - **2026-12-02 (in progress): o1.2 training time on Spot `a3-highgpu-8g`/`-4g`** (user: 4 or 8 GPUs, not 1; skip
+    the Midway rehearsal). Prereg `SQG/gcp/PREDICTIONS_gcp_o12.md` (+ addendum): ~42 h on 8 H100, ~84 h on 4.
+    Loop `$SQG_ROOT/sqg_profile/gcp_o12spot_1202.log`, 12 tries alternating 8g/4g from 10:39: tries 1-11 all "out
+    of capacity" (no VM, no charge). Try 12 (4g) ~16:21, then the loop ends. **Next:** if `try12/session.out`
+    exists, `unpack_results.sh` it and score against the prereg; otherwise relaunch the same command (notes §7).
+    Untested on a real multi-GPU VM (rehearsal skipped). Balance $96.90.
   - 2026-12-02: retry run `gcp_h100_retry_1201b` tries 1-6 all "out of capacity". **DWS flex-start / calendar
     reservations cannot be requested through Skyway 2.2.0** (its create call has no such fields; we have no
     `gcloud` or project key). It needs RCC to add it or to place the request for us (notes §7).
