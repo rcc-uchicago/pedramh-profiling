@@ -203,4 +203,13 @@ A second route to an H100 while midway3-0423 is busy. It does **not** replace th
   `submit_zone.sh` now does this itself when `skyway_stop` fails (`SQG_ZONE_GUEST_SHUTDOWN`; checked with fake
   commands: works / not needed / both fail -> rc 5). The stopped VM still exists (its disk may bill a little);
   Skyway recorded $8.84 total spent (at our $11.06/h; the real Spot charge is lower).
+- **Accounting (read in Skyway 2.2.0, 2026-12-02):** a create writes a usage row at price x the full walltime (our
+  private price), stored, never re-priced. A stop outside `skyway_stop` (guest shutdown, Google preemption) leaves
+  that projection in place until a later `skyway_cancel`/restart reconciles it from `lastStopTimestamp`. So Spot runs
+  are over-counted, not missed. Gaps: RCC's own cloud.yaml has no `a3-highgpu-1g`/`-4g`, and a type not in the
+  table is priced **-1.0 $/h** (`get_unit_price_instance`): the "Running Cost -0.75" in RCC-config listings, and a VM
+  with no usage row (Skyway's lost-create bug) would *lower* the recorded usage. RCC should add those types. Stopped
+  VMs' disks (hyperdisk-balanced bills provisioned performance too) are not in the ledger at all.
+- **Deleted** the stopped 1-GPU VM (user's call): `SKYWAYROOT=$SQG_ROOT/skyway_spot skyway_cancel -A rcc-gcp
+  mehta5-sqg-h100-r1-12021003` -> "cost $8.2950 -> $2.5549" (13.9 min actual). Balance $96.90 of $100.
 - **Unverified:** the a3 VM's disk size and H100 capacity.
