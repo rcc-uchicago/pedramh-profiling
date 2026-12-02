@@ -2,7 +2,7 @@
 
 Written 2026-12-02, **before** any o1.2 run on an H100. The user asked how long o1.2 would take to train on H100s with
 `tilerows_inrow_if25`. Runner: `run_o12_gcp.sh` (one GPU of a Spot `a3-highgpu-1g`; option C's knobs, 4 epochs × 30
-steps), projection: `project_o12_gcp.py` (o12_extrapolate.py's formula, unchanged). Not Midway's NVL: never mix these
+steps; **4 or 8 GPUs since the addendum below**), projection: `project_o12_gcp.py` (o12_extrapolate.py's formula, unchanged). Not Midway's NVL: never mix these
 into `PREDICTIONS_midway3_timing.md`.
 
 ## Inputs (all measured)
@@ -38,6 +38,15 @@ into `PREDICTIONS_midway3_timing.md`.
 
 Comparison point (reported, not scored): the same formula with the A100 pieces gives 676.7 h on 1 GPU, 169.4 h on
 4, 84.9 h on 8.
+
+## Addendum (2026-12-02, still before any run): 4 or 8 GPUs, not 1
+
+The user asked for the run on an `a3-highgpu-8g` or `a3-highgpu-4g` (Spot), not one GPU. `run_o12_gcp.sh` now runs
+one process per GPU under torchrun (DDP, as on Polaris), with the one checkpoint hard-linked as member 1..N's.
+- The row at the VM's own GPU count (G3 for 8, G5 for 4) is then **measured**, all-reduce included; the others
+  (G4 among them) reuse its s_step.
+- G2 widens for DDP over NVLink: s_step in **[0.37, 0.53] s** (point 0.45). G3, G5, G4 keep their intervals.
+- Every rank starts from the same state (one checkpoint): no effect on timing.
 
 ## Gates (a failed gate makes the run invalid; it is not a missed prediction)
 

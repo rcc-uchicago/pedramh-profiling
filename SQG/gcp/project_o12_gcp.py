@@ -1,10 +1,10 @@
-"""project_o12_gcp.py -- full o1.2 training wall-clock on Google Cloud H100 SXM5s, from short ONE-GPU o1.2 runs
-(run_o12_gcp.sh). It reuses o12_extrapolate.py's parse / pieces / project unchanged (formula: its docstring and
-PREDICTIONS_o12.md); only the configurations differ, as H100 VMs come with 1, 2, 4 or 8 GPUs per node.
+"""project_o12_gcp.py -- full o1.2 training wall-clock on Google Cloud H100 SXM5s, from short multi-GPU o1.2 runs
+(run_o12_gcp.sh on an a3-highgpu-4g or -8g). It reuses o12_extrapolate.py's parse / pieces / project unchanged
+(formula: its docstring and PREDICTIONS_o12.md); only the configurations differ (H100 VMs: 1, 2, 4 or 8 GPUs/node).
 
 Caveats, printed with the result:
-  - s_step comes from a 1-GPU run, which has no DDP. The multi-GPU rows therefore leave out the gradient all-reduce
-    (on Polaris it is inside the measured 4-GPU s_step). Within one NVLink node it should be small next to s_step.
+  - Only the row at the run's own GPU count is MEASURED (DDP included, as on Polaris); the other rows reuse its
+    s_step, so their all-reduce cost differs a little.
   - The 2-node row adds o12_extrapolate's 0.005 s/step, measured over Polaris' CXI network, not Google's.
   - A projection, from a 4-epoch x 30-step run, of a 250-epoch run with no restarts (Spot VMs do get stopped).
 
@@ -35,8 +35,9 @@ def main():
             r = EX.parse(fh.read())
         p = EX.pieces(r)
         b = int(p["batch"]) if p.get("batch") is not None else EX.O12_BATCH_DEFAULT
-        if p.get("world_size") not in (1, None):
-            print(f"ERROR PROJECT_O12_GCP_NOT_1_GPU {name}: world_size={p.get('world_size')}")
+        ws = p.get("world_size")
+        if not ws:
+            print(f"ERROR PROJECT_O12_GCP_NO_WORLD_SIZE {name}")
             ok = False
         print(f"O12_GCP_PIECES {name}: batch={b} s_step={p['s_step']} s_frame={p['s_frame']} t_init={p['t_init']} "
               f"t_load={p['t_load']} t_val={p['t_val']} t_save_last={p['t_save_last']} peak={r.get('peak')} GiB "
@@ -49,15 +50,17 @@ def main():
                 print(f"O12_GCP_PROJECTION {name} [{label}, batch {b}]: MISSING_PIECES")
                 ok = False
                 continue
-            print(f"O12_GCP_PROJECTION {name} [{label}, batch {b}]: {pr['steps']} steps, {pr['hours']:.1f} h "
+            pr["measured_config"] = (n == ws and nodes == 1)
+            tag = "MEASURED" if pr["measured_config"] else f"from the {ws}-GPU s_step"
+            print(f"O12_GCP_PROJECTION {name} [{label}, batch {b}; {tag}]: {pr['steps']} steps, {pr['hours']:.1f} h "
                   f"= {pr['hours'] / 24:.1f} days ({pr['gpu_hours']:.0f} GPU-h); "
                   + " ".join(f"{k}={v / 3600:.2f}h" for k, v in pr["terms_s"].items()))
         res["arms"][name] = arm
     os.makedirs(a.out, exist_ok=True)
     with open(os.path.join(a.out, "o12_gcp_projection.json"), "w") as fh:
         json.dump(res, fh, indent=1)
-    print("caveats: 1-GPU s_step (no all-reduce in the multi-GPU rows); 2-node row uses Polaris' CXI DDP cost; "
-          "no restarts modelled")
+    print("caveats: only the MEASURED row ran at its own GPU count; the others reuse that s_step (all-reduce cost "
+          "differs a little); 2-node row uses Polaris' CXI DDP cost; no restarts modelled")
     print(f"PROJECT_O12_GCP_{'OK' if ok else 'INCOMPLETE'} arms={len(res['arms'])}")
 
 

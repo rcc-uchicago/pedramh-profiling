@@ -1,9 +1,10 @@
 #!/bin/bash
-# run_o12_gcp.sh -- o1.2 ITSELF (short: 4 epochs x 30 steps) on ONE GPU of a Google Cloud VM, inside the image of
-# build_sqg_sif_midway.sh, then the full-training projection for 1 / 4 / 8 / 16 H100s (project_o12_gcp.py).
-# The stages and knobs of ../analysis/opt/o12run/run_o12_tilerows_midway.sh (Jobs 3B/3C), with three differences:
-#   - one GPU, plain python (o1.2: "plain python = 1 GPU"; no DDP, so no gradient all-reduce is in s_step);
-#   - O12_MEMBERS=1 and one staged checkpoint (o1.2 wraps around; fine for timing, not for science);
+# run_o12_gcp.sh -- o1.2 ITSELF (short: 4 epochs x 30 steps) on ALL the GPUs of a Google Cloud VM (4 or 8: torchrun,
+# DDP, as in production), inside the image of build_sqg_sif_midway.sh, then the full-training projection
+# (project_o12_gcp.py). The stages and knobs of ../analysis/opt/o12run/run_o12_tilerows_midway.sh (Jobs 3B/3C), but:
+#   - one process per GPU on this VM (SQG_O12_NGPU overrides the count; the Midway rehearsal uses 2);
+#   - one checkpoint, hard-linked as member 1..N's (one segment per rank; o1.2 wraps around; fine for timing, not
+#     for science: every rank integrates the same start state);
 #   - arms run in order only while the time left covers their limit: tilerows_inrow_if25 (the one asked for),
 #     tilerows_inrow_if25_b32 (o1.2's own BATCH_SIZE 32; may not fit 80 GB), tilerows_if25 (same-job baseline).
 #   bash SQG/gcp/run_o12_gcp.sh <sqg_env.sif> <ckpt_t0100.00.npz> <val store dir> <out dir> <minutes>  (bundle root)
@@ -21,20 +22,32 @@ SRC="$PWD"
 sha256sum -c --quiet MANIFEST.sha256 || { fail GCP_BUNDLE_SHA; exit 3; }
 (cd SQG/fixed_ring && sha256sum -c --quiet SHA256SUMS) || { fail GCP_SOLVER_SHA; exit 3; }
 LABEL_TAIL="_frozen_ring_NU_B_v2_nu0.0002_B1_mu1_kf3.5_dkf0.5_seed1_N4096_dt5e-06_Tstart0_Tspin20_Tprod1100_save0.0025_pair0.02"
-CK="train/trainingdata_m01${LABEL_TAIL}/checkpoint"
-mkdir -p "$OUT/tmp/warp_cache" "$OUT/$CK" "$OUT/o12" || exit 2
-cp "$CKPT" "$OUT/$CK/ckpt_t0100.00.npz" || { fail GCP_CKPT_COPY; exit 2; }
+NG="${SQG_O12_NGPU:-$(nvidia-smi -L | grep -c '^GPU ')}"
+[ "$NG" -ge 2 ] || { fail "GCP_O12_NGPU $NG (needs 2+: 4 or 8 on Google, 2 for the rehearsal)"; exit 2; }
+mkdir -p "$OUT/tmp/warp_cache" "$OUT/o12" || exit 2
+MEMBERS=""
+for m in $(seq 1 "$NG"); do
+    CK="train/trainingdata_m$(printf %02d "$m")${LABEL_TAIL}/checkpoint"
+    mkdir -p "$OUT/$CK" || exit 2
+    if [ "$m" = 1 ]; then cp "$CKPT" "$OUT/$CK/ckpt_t0100.00.npz" || { fail GCP_CKPT_COPY; exit 2; }
+    else ln "$OUT/train/trainingdata_m01${LABEL_TAIL}/checkpoint/ckpt_t0100.00.npz" "$OUT/$CK/" || { fail GCP_CKPT_LINK; exit 2; }; fi
+    MEMBERS+="${MEMBERS:+;}$m"
+done
+CVD="$(seq -s, 0 $(( NG - 1 )))"
+echo "gpus=$NG CUDA_VISIBLE_DEVICES=$CVD members=${MEMBERS//;/,}"
 sha256sum "$VAL/theta.npy" "$VAL/attrs.json" | tee "$OUT/val_store.sha256"
 sha256sum SQG/o1.2-TrainUViT_m16_tendency.py SQG/analysis/opt/o12run/*.py > "$OUT/o12_source.sha256"
 
-export CUDA_VISIBLE_DEVICES=0
+export CUDA_VISIBLE_DEVICES="$CVD"
+# apptainer's --env splits on commas, so the device list goes in through APPTAINERENV_ (kept by --cleanenv).
+export APPTAINERENV_CUDA_VISIBLE_DEVICES="$CVD"
 nvidia-smi --query-gpu=index,name,driver_version,memory.total,clocks.max.sm,clocks.max.mem,power.limit --format=csv \
     | tee "$OUT/gpu.csv"
 GPU="$(nvidia-smi --query-gpu=name --format=csv,noheader -i 0)"
 case "$GPU" in *H100*) LABEL="H100 on Google Cloud, not Midway's NVL" ;; *) LABEL="REHEARSAL, not a result" ;; esac
 echo "$LABEL: $GPU" | tee "$OUT/LABEL"
 
-ENVS="CUDA_VISIBLE_DEVICES=0,TMPDIR=/out/tmp,WARP_CACHE_PATH=/out/tmp/warp_cache,PYTHONUNBUFFERED=1"
+ENVS="TMPDIR=/out/tmp,WARP_CACHE_PATH=/out/tmp/warp_cache,PYTHONUNBUFFERED=1"
 ENVS+=",SQG_ASQG_PY=/src/SQG/fixed_ring/A-SQG_data.py,SQG_TRAINING_ROOT=/out/train,WANDB_MODE=offline"
 ENVS+=",PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True,HDF5_USE_FILE_LOCKING=FALSE,PYTHONDONTWRITEBYTECODE=1"
 ENVS+=",XLA_PYTHON_CLIENT_PREALLOCATE=false,OMP_NUM_THREADS=8"
@@ -47,7 +60,7 @@ left() { echo $(( END - $(date +%s) )); }
 stage() { echo "=== $1: $(date '+%T'), $(left) s left"; }
 
 stage env
-"${RUN[@]}" python SQG/midway3/midway_env_extra.py --out /out "${LIBS[@]}" --expect-gpus 1 2>&1 \
+"${RUN[@]}" python SQG/midway3/midway_env_extra.py --out /out "${LIBS[@]}" --expect-gpus "$NG" 2>&1 \
     | tee "$OUT/midway_env_extra.log"
 grep -q '"mathdx": 1' "$OUT/midway_env_extra.log" && grep -q '"cufft_version": 11002' "$OUT/midway_env_extra.log" \
     || { fail GCP_ENV; exit 4; }
@@ -65,8 +78,9 @@ grep -q O12_TR_TEST_OK "$OUT/test_tilerows_advance.log" || { fail O12_TR_TEST; e
     > "$OUT/model_import.log" 2>&1
 grep -q O12_MODEL_IMPORT_OK "$OUT/model_import.log" || { fail O12_MODEL_IMPORT; cat "$OUT/model_import.log"; exit 5; }
 
-# Option C's knobs (run_o12_tilerows_midway.sh), one member.
-KNOBS="O12_VAL_STORE=/val,O12_MEMBERS=1,O12_BATCH=16,O12_START_PAIRS=600,O12_N_EPOCH=4,O12_STEPS_PER_EPOCH=30"
+# Option C's knobs (run_o12_tilerows_midway.sh); members 1..N (a comma list: through APPTAINERENV_, as above).
+export APPTAINERENV_O12_MEMBERS="${MEMBERS//;/,}"
+KNOBS="O12_VAL_STORE=/val,O12_BATCH=16,O12_START_PAIRS=600,O12_N_EPOCH=4,O12_STEPS_PER_EPOCH=30"
 KNOBS+=",O12_N_VAL=64,O12_BUF=16384,O12_TR_GATE=1,O12_WARP_CACHE=/out/tmp/warp_cache"
 KNOBS+=",O12_WARP_PATH=/opt/pylibs/warp-1.17.0,O12_NVMATH_PATH=/opt/pylibs/nvmath-1.0.0"
 LOGS=()
@@ -78,7 +92,8 @@ for a in ${SQG_O12_ARMS:-tilerows_inrow_if25 tilerows_inrow_if25_b32 tilerows_if
     stage "arm $a (solver $s${extra:+, ${extra#,}}; limit $LIMIT s)"
     mkdir -p "$OUT/o12/$a"
     timeout --signal=TERM --kill-after=30 "$LIMIT" "${APP[@]}" --env "$KNOBS$extra,O12_SOLVER=$s,O12_OUT=/out/o12/$a" \
-        "$SIF" python $H/o12_polaris.py > "$OUT/o12/$a.log" 2> "$OUT/o12/$a.err"
+        "$SIF" python -m torch.distributed.run --standalone --nproc_per_node="$NG" --max_restarts=0 $H/o12_polaris.py \
+        > "$OUT/o12/$a.log" 2> "$OUT/o12/$a.err"
     rc=$?
     [ "$rc" = 0 ] || fail "O12_ARM_RC arm=$a rc=$rc (124 = timeout)"
     if grep -q "O12_RUN_DONE solver=$s" "$OUT/o12/$a.log"; then LOGS+=(--log "$a=/out/o12/$a.log")

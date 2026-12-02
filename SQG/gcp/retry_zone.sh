@@ -16,7 +16,11 @@ for i in $(seq 1 "$TRIES"); do
     z="${ZONES[$(( (i - 1) % ${#ZONES[@]} ))]}"
     n="mehta5-sqg-h100-r$i-$(date +%m%d%H%M)"
     echo "=== try $i/$TRIES $z ($n): $(date '+%F %T')"
-    bash SQG/gcp/submit_zone.sh "${SQG_VM_TYPE:-a3hg8}" 00:45:00 "$n" "$CK" "$D/try$i" "$z"
+    # SQG_VM_TYPE may list several types ("a3hg8 a3hg4"): try i asks for the ((i-1) mod count)-th.
+    read -r -a TYPES <<< "${SQG_VM_TYPE:-a3hg8}"
+    t="${TYPES[$(( (i - 1) % ${#TYPES[@]} ))]}"
+    echo "    type $t"
+    bash SQG/gcp/submit_zone.sh "$t" 00:45:00 "$n" "$CK" "$D/try$i" "$z"
     rc=$?
     echo "=== try $i rc=$rc"
     [ "$rc" = 4 ] || break
