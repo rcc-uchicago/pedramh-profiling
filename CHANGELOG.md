@@ -137,9 +137,10 @@ Format for entries: `YYYY-MM-DD — <what happened> — <result/measurement> —
     hard-linked as members 1..4 (o1.2 checks each member's hash). No timing. Guest-shutdown stop worked on the real
     VM; Skyway recorded $33.18 (balance $63.72); the stopped VM `mehta5-sqg-h100-r12-12021621` still exists (disk).
     Fixed (d42f559b): members 1-4's own t=100 checkpoints uploaded as `m0N.npz`.
-  - **Relaunched 20:30, `a3-highgpu-4g` only** (user): `$SQG_ROOT/sqg_profile/gcp_o12spot4g_1202.log`, 48 tries ×
-    25 min (to ~16:30 on 12-03), stops at the first session. **Next:** when it ends with a session, unpack
-    `try<N>/session.out` and score against the prereg (G1, G2, G5; 4-GPU row is the measured one).
+  - **Relaunched 20:30, `a3-highgpu-4g` only** (user); got a VM on try 1. **Measured: o1.2 with
+    `tilerows_inrow_if25` takes 0.470 s/step on 4 H100 SXM5 (batch 16) = 89.9 h for the full run** (A100: 169.4 h,
+    1.89× faster); projected 45.1 h on 8 H100, 23 h on 16; batch 32: 65.1 h on 4. Prereg 8/8 confirmed. Table +
+    scoring: notes §7; files `SQG/analysis/results/gcp_o12spot4g_20261202/`. Try-12 VM deleted ($33.18 -> $5.05).
   - 2026-12-02: retry run `gcp_h100_retry_1201b` tries 1-6 all "out of capacity". **DWS flex-start / calendar
     reservations cannot be requested through Skyway 2.2.0** (its create call has no such fields; we have no
     `gcloud` or project key). It needs RCC to add it or to place the request for us (notes §7).

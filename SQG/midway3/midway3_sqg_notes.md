@@ -210,6 +210,28 @@ A second route to an H100 while midway3-0423 is busy. It does **not** replace th
   table is priced **-1.0 $/h** (`get_unit_price_instance`): the "Running Cost -0.75" in RCC-config listings, and a VM
   with no usage row (Skyway's lost-create bug) would *lower* the recorded usage. RCC should add those types. Stopped
   VMs' disks (hyperdisk-balanced bills provisioned performance too) are not in the ledger at all.
+- **o1.2 training time on 4 H100 SXM5 (2026-12-02, Spot `a3-highgpu-4g`, us-east4-a, loop `gcp_o12spot4g_1202`
+  try 1; session 20:37-20:46):** `GCP_O12_DONE failures=0`, `PROJECT_O12_GCP_OK arms=3`. Results (small files) in
+  `SQG/analysis/results/gcp_o12spot4g_20261202/`. Gates: 4× `NVIDIA H100 80GB HBM3`, `SQG_MIDWAY_ENV_OK`,
+  `O12_TEST_OK`, `O12_TR_TEST_OK`, val store sha256 = Midway's, every arm `O12_RUN_DONE` with finite losses and
+  `O12_TR_GATE_VERDICT pass=True`. (Try 12 of the earlier loop had failed o1.2's per-member config-hash check:
+  one checkpoint linked as 4 members; fixed in d42f559b.)
+
+  | arm (4 H100, DDP) | s_step | peak | full o1.2 run, 4 H100 (measured) | 8 H100 | 1 H100 |
+  |---|---|---|---|---|---|
+  | `tilerows_inrow_if25`, batch 16 | **0.470 s** | 21.5 GiB | **89.9 h (3.7 d)** | 45.1 h | 358 h |
+  | `tilerows_inrow_if25`, batch 32 (o1.2's own) | 0.680 s | 41.7 GiB | 65.1 h | 32.7 h | 259 h |
+  | `tilerows_if25`, batch 16 (baseline) | 0.490 s | 21.6 GiB | 93.8 h | 47.1 h | 374 h |
+
+  8- and 1-H100 columns reuse the 4-GPU s_step (all-reduce differs a little). Batch 32 halves the steps but changes
+  the global batch (optimization, not just speed). vs A100 (Polaris 7853365, same arm, 4 GPUs): s_step 0.8885 ->
+  0.470 s (1.89x), 169.4 -> 89.9 h. Of the H100 step, the solver is 300 × 0.728 ms = 0.218 s; the rest 0.252 s
+  (A100 0.447 s: 1.77x).
+  **Scored against `SQG/gcp/PREDICTIONS_gcp_o12.md` (+ addendum): 8/8 confirmed.** G1 completes + gate pass; G2
+  s_step 0.470 in [0.37, 0.53]; G3 8-H100 45.1 h in [35, 49] (projected); G4 1-H100 358 h in [280, 395] (projected);
+  G5 4-H100 89.9 h in [70, 98] (measured); G6 batch 32 fits (41.7 GiB) and completes; G7 s_step(b32) 0.680 in
+  [0.52, 0.82] and 8-H100 b32 32.7 h < b16 45.1 h; G8 ratio 0.470 / 0.490 = 0.959 in [0.93, 0.97].
+  Skyway recorded $33.18 for the 45-min slot (VM stopped by guest shutdown at ~20:46).
 - **Deleted** the stopped 1-GPU VM (user's call): `SKYWAYROOT=$SQG_ROOT/skyway_spot skyway_cancel -A rcc-gcp
   mehta5-sqg-h100-r1-12021003` -> "cost $8.2950 -> $2.5549" (13.9 min actual). Balance $96.90 of $100.
 - **Unverified:** the a3 VM's disk size and H100 capacity.
