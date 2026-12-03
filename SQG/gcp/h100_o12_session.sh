@@ -1,8 +1,9 @@
 #!/bin/bash
 # h100_o12_session.sh -- as h100_session.sh, but the paid VM runs o1.2 itself (run_o12_gcp.sh) instead of the solver
-# problem, and always prints its results as base64 between SQG_RESULTS_BEGIN / _END, because `--wait` stops the VM as
-# soon as this ends: anything left only on the VM would need a restart at the full hourly price.
-# timing. Needs ~/val_store/{theta.npy,attrs.json} (SQG_UPLOAD_EXTRA in submit_zone.sh) besides the checkpoint.
+# timing. Needs ~/val_store/{theta.npy,attrs.json} and ~/m01.npz .. ~/m04.npz (the members' own t=100 checkpoints)
+# (SQG_UPLOAD_EXTRA in submit_zone.sh) besides the checkpoint. It stops at the first problem, and always prints its
+# results as base64 between SQG_RESULTS_BEGIN / _END, because the VM is stopped as soon as this ends: anything left
+# only on the VM would need a restart at the full hourly price.
 #   bash ~/sqg_bundle/SQG/gcp/h100_o12_session.sh        (unpack on Midway: unpack_results.sh <log> <dir>)
 # The run is sized from the VM's own shutdown timer, so it ends at least 4 minutes before the walltime.
 set -o pipefail
@@ -40,5 +41,6 @@ echo "minutes for the run: $MIN"
 for f in theta.npy attrs.json; do [ -s "$HOME/val_store/$f" ] || { echo "ERROR SQG_SESSION_VAL_STORE $f"; exit 1; }; done
 step "o1.2 run"
 cd "$SRC" || exit 1
+export SQG_O12_CKPTS="$HOME"                       # m01.npz .. m04.npz, uploaded as files (scp follows them)
 bash SQG/gcp/run_o12_gcp.sh "$HOME/$IMG.sif" "$CKPT" "$HOME/val_store" "$OUT" "$MIN"
 step done

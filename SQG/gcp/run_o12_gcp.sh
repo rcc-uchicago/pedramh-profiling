@@ -1,10 +1,10 @@
 #!/bin/bash
-# run_o12_gcp.sh -- o1.2 ITSELF (short: 4 epochs x 30 steps) on ALL the GPUs of a Google Cloud VM (4 or 8: torchrun,
+# run_o12_gcp.sh -- o1.2 ITSELF (short: 4 epochs x 30 steps) on ALL the GPUs of a Google Cloud VM (4: torchrun,
 # DDP, as in production), inside the image of build_sqg_sif_midway.sh, then the full-training projection
 # (project_o12_gcp.py). The stages and knobs of ../analysis/opt/o12run/run_o12_tilerows_midway.sh (Jobs 3B/3C), but:
 #   - one process per GPU on this VM (SQG_O12_NGPU overrides the count; the Midway rehearsal uses 2);
-#   - one checkpoint, hard-linked as member 1..N's (one segment per rank; o1.2 wraps around; fine for timing, not
-#     for science: every rank integrates the same start state);
+#   - member m's own t=100 checkpoint per rank (SQG_O12_CKPTS; o1.2 checks each config hash), one segment each
+#     (o1.2 wraps around: fine for timing, not for science);
 #   - arms run in order only while the time left covers their limit: tilerows_inrow_if25 (the one asked for),
 #     tilerows_inrow_if25_b32 (o1.2's own BATCH_SIZE 32; may not fit 80 GB), tilerows_if25 (same-job baseline).
 #   bash SQG/gcp/run_o12_gcp.sh <sqg_env.sif> <ckpt_t0100.00.npz> <val store dir> <out dir> <minutes>  (bundle root)
@@ -25,12 +25,19 @@ LABEL_TAIL="_frozen_ring_NU_B_v2_nu0.0002_B1_mu1_kf3.5_dkf0.5_seed1_N4096_dt5e-0
 NG="${SQG_O12_NGPU:-$(nvidia-smi -L | grep -c '^GPU ')}"
 [ "$NG" -ge 2 ] || { fail "GCP_O12_NGPU $NG (needs 2+: 4 or 8 on Google, 2 for the rehearsal)"; exit 2; }
 mkdir -p "$OUT/tmp/warp_cache" "$OUT/o12" || exit 2
+# Member m's OWN checkpoint for every rank: o1.2 asserts each checkpoint's config_hash is its member's (one copy
+# linked as several members failed that check on try 12, 2026-12-02). SQG_O12_CKPTS holds m01.npz .. m0N.npz
+# (h100_o12_session.sh: ~, uploaded as files through SQG_UPLOAD_EXTRA); members 1..4 exist, so N <= 4.
+CKS="${SQG_O12_CKPTS:-$(dirname "$CKPT")/o12_ckpts}"
 MEMBERS=""
 for m in $(seq 1 "$NG"); do
-    CK="train/trainingdata_m$(printf %02d "$m")${LABEL_TAIL}/checkpoint"
+    mm="$(printf %02d "$m")"
+    CK="train/trainingdata_m${mm}${LABEL_TAIL}/checkpoint"
     mkdir -p "$OUT/$CK" || exit 2
-    if [ "$m" = 1 ]; then cp "$CKPT" "$OUT/$CK/ckpt_t0100.00.npz" || { fail GCP_CKPT_COPY; exit 2; }
-    else ln "$OUT/train/trainingdata_m01${LABEL_TAIL}/checkpoint/ckpt_t0100.00.npz" "$OUT/$CK/" || { fail GCP_CKPT_LINK; exit 2; }; fi
+    src="$CKS/m${mm}.npz"; [ "$m" = 1 ] && [ ! -s "$src" ] && src="$CKPT"
+    [ "$(stat -L -c %s "$src" 2>/dev/null)" = 402853585 ] || { fail "GCP_O12_CKPT_MISSING member $m ($src)"; exit 2; }
+    ln "$src" "$OUT/$CK/ckpt_t0100.00.npz" 2>/dev/null || cp -L "$src" "$OUT/$CK/ckpt_t0100.00.npz" \
+        || { fail GCP_CKPT_COPY; exit 2; }
     MEMBERS+="${MEMBERS:+;}$m"
 done
 CVD="$(seq -s, 0 $(( NG - 1 )))"
