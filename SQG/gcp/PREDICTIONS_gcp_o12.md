@@ -48,6 +48,18 @@ one process per GPU under torchrun (DDP, as on Polaris), with the one checkpoint
 - G2 widens for DDP over NVLink: s_step in **[0.37, 0.53] s** (point 0.45). G3, G5, G4 keep their intervals.
 - Every rank starts from the same state (one checkpoint): no effect on timing.
 
+## Addendum 2 (2026-12-02 ~21:00, after the 4-GPU run, before any 8-GPU run): `a3-highgpu-8g`
+
+The 4-GPU run measured s_step 0.470 s (batch 16), 89.9 h; it confirmed G1-G8. Next, the same on an
+`a3-highgpu-8g` (8 GPUs, NVLink), with 8 real checkpoints (members 1-4 at t=100 and t=200).
+
+| # | prediction | P |
+|---|---|---|
+| H1 | completes on 8 GPUs, every in-situ gate passes, finite losses | 0.8 |
+| H2 | s_step(`tilerows_inrow_if25`, batch 16, 8 GPUs) in [0.46, 0.50] s: the 4-GPU 0.470 plus a slightly larger all-reduce | 0.7 |
+| H3 | the measured 8-H100 full run is in [44, 49] h (4-GPU-based projection: 45.1 h) | 0.7 |
+| H4 | s_step(batch 32, 8 GPUs) in [0.67, 0.72] s (4 GPUs: 0.680) | 0.65 |
+
 ## Gates (a failed gate makes the run invalid; it is not a missed prediction)
 
 - GPU is an H100 80GB HBM3; `SQG_MIDWAY_ENV_OK` (mathdx 1, cuFFT 11002); `O12_TEST_OK`, `O12_TR_TEST_OK`,

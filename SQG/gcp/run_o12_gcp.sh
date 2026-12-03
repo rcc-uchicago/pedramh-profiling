@@ -1,5 +1,5 @@
 #!/bin/bash
-# run_o12_gcp.sh -- o1.2 ITSELF (short: 4 epochs x 30 steps) on ALL the GPUs of a Google Cloud VM (4: torchrun,
+# run_o12_gcp.sh -- o1.2 ITSELF (short: 4 epochs x 30 steps) on ALL the GPUs of a Google Cloud VM (4 or 8: torchrun,
 # DDP, as in production), inside the image of build_sqg_sif_midway.sh, then the full-training projection
 # (project_o12_gcp.py). The stages and knobs of ../analysis/opt/o12run/run_o12_tilerows_midway.sh (Jobs 3B/3C), but:
 #   - one process per GPU on this VM (SQG_O12_NGPU overrides the count; the Midway rehearsal uses 2);
@@ -25,23 +25,33 @@ LABEL_TAIL="_frozen_ring_NU_B_v2_nu0.0002_B1_mu1_kf3.5_dkf0.5_seed1_N4096_dt5e-0
 NG="${SQG_O12_NGPU:-$(nvidia-smi -L | grep -c '^GPU ')}"
 [ "$NG" -ge 2 ] || { fail "GCP_O12_NGPU $NG (needs 2+: 4 or 8 on Google, 2 for the rehearsal)"; exit 2; }
 mkdir -p "$OUT/tmp/warp_cache" "$OUT/o12" || exit 2
-# Member m's OWN checkpoint for every rank: o1.2 asserts each checkpoint's config_hash is its member's (one copy
-# linked as several members failed that check on try 12, 2026-12-02). SQG_O12_CKPTS holds m01.npz .. m0N.npz
-# (h100_o12_session.sh: ~, uploaded as files through SQG_UPLOAD_EXTRA); members 1..4 exist, so N <= 4.
+# Real checkpoints only, each in its own member's folder: o1.2 asserts each checkpoint's config_hash is its member's
+# (one copy linked as several members failed that check on try 12, 2026-12-02). SQG_O12_CKPTS holds m0N.npz (t=100)
+# and optionally m0N_tTTTT.npz (another time of member N), uploaded as files through SQG_UPLOAD_EXTRA
+# (h100_o12_session.sh: ~). Members 1..min(N GPUs, 4) exist; o1.2 deals the checkpoints out to the ranks, one segment
+# each, so 8 GPUs need 8 checkpoints (members 1-4 at t=100 and t=200).
 CKS="${SQG_O12_CKPTS:-$(dirname "$CKPT")/o12_ckpts}"
+NM=$(( NG < 4 ? NG : 4 ))
 MEMBERS=""
-for m in $(seq 1 "$NG"); do
+NCK=0
+for m in $(seq 1 "$NM"); do
     mm="$(printf %02d "$m")"
     CK="train/trainingdata_m${mm}${LABEL_TAIL}/checkpoint"
     mkdir -p "$OUT/$CK" || exit 2
     src="$CKS/m${mm}.npz"; [ "$m" = 1 ] && [ ! -s "$src" ] && src="$CKPT"
-    [ "$(stat -L -c %s "$src" 2>/dev/null)" = 402853585 ] || { fail "GCP_O12_CKPT_MISSING member $m ($src)"; exit 2; }
-    ln "$src" "$OUT/$CK/ckpt_t0100.00.npz" 2>/dev/null || cp -L "$src" "$OUT/$CK/ckpt_t0100.00.npz" \
-        || { fail GCP_CKPT_COPY; exit 2; }
+    for f in "$src" "$CKS"/m${mm}_t[0-9][0-9][0-9][0-9].npz; do
+        [ -e "$f" ] || continue
+        case "$f" in *_t[0-9][0-9][0-9][0-9].npz) t="${f##*_t}"; t="${t%.npz}" ;; *) t=0100 ;; esac
+        [ "$(stat -L -c %s "$f" 2>/dev/null)" = 402853585 ] || { fail "GCP_O12_CKPT_BAD member $m ($f)"; exit 2; }
+        ln "$f" "$OUT/$CK/ckpt_t${t}.00.npz" 2>/dev/null || cp -L "$f" "$OUT/$CK/ckpt_t${t}.00.npz" \
+            || { fail GCP_CKPT_COPY; exit 2; }
+        NCK=$(( NCK + 1 ))
+    done
     MEMBERS+="${MEMBERS:+;}$m"
 done
+[ "$NCK" -ge "$NG" ] || { fail "GCP_O12_CKPT_TOO_FEW $NCK checkpoints for $NG GPUs"; exit 2; }
 CVD="$(seq -s, 0 $(( NG - 1 )))"
-echo "gpus=$NG CUDA_VISIBLE_DEVICES=$CVD members=${MEMBERS//;/,}"
+echo "gpus=$NG CUDA_VISIBLE_DEVICES=$CVD members=${MEMBERS//;/,} checkpoints=$NCK"
 sha256sum "$VAL/theta.npy" "$VAL/attrs.json" | tee "$OUT/val_store.sha256"
 sha256sum SQG/o1.2-TrainUViT_m16_tendency.py SQG/analysis/opt/o12run/*.py > "$OUT/o12_source.sha256"
 
