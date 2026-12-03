@@ -232,6 +232,22 @@ A second route to an H100 while midway3-0423 is busy. It does **not** replace th
   G5 4-H100 89.9 h in [70, 98] (measured); G6 batch 32 fits (41.7 GiB) and completes; G7 s_step(b32) 0.680 in
   [0.52, 0.82] and 8-H100 b32 32.7 h < b16 45.1 h; G8 ratio 0.470 / 0.490 = 0.959 in [0.93, 0.97].
   Skyway recorded $33.18 for the 45-min slot (VM stopped by guest shutdown at ~20:46).
+- **8 H100 SXM5, measured (2026-12-03, Spot `a3-highgpu-8g`, loop `gcp_o12spot8g_1202` try 12 of 48 after 11
+  "out of capacity"; session 04:19-04:29):** 8 real checkpoints (members 1-4 at t=100 and t=200).
+  `GCP_O12_DONE failures=0`, `PROJECT_O12_GCP_OK arms=3`; gates as for 4 GPUs (8× H100 80GB HBM3, env/tests OK,
+  val store sha256 = Midway's, every arm `O12_RUN_DONE` + `O12_TR_GATE_VERDICT pass=True`). Files:
+  `SQG/analysis/results/gcp_o12spot8g_20261203/`.
+
+  | arm (8 H100, DDP) | s_step | full o1.2 run, 8 H100 (measured) | 4 H100 (measured) | 4 -> 8 speedup |
+  |---|---|---|---|---|
+  | `tilerows_inrow_if25`, batch 16 | **0.472 s** | **45.5 h (1.9 d)** | 89.9 h | 1.98x |
+  | `tilerows_inrow_if25`, batch 32 | 0.681 s | 32.8 h | 65.1 h | 1.98x |
+  | `tilerows_if25`, batch 16 | 0.492 s | 47.3 h | 93.8 h | 1.98x |
+
+  Going from 4 to 8 GPUs adds ~0.002 s/step of all-reduce (0.470 -> 0.472): 99% scaling efficiency on one node.
+  The 4-GPU-based projection for 8 GPUs (45.1 h) was within 1%. **Addendum 2 scored 4/4:** H1 completes + gates;
+  H2 0.472 in [0.46, 0.50]; H3 45.5 h in [44, 49]; H4 0.681 in [0.67, 0.72]. Skyway recorded $66.37 (45-min slot);
+  the stopped VM `mehta5-sqg-h100-r12-12030412` still exists.
 - **Deleted** the stopped 1-GPU VM (user's call): `SKYWAYROOT=$SQG_ROOT/skyway_spot skyway_cancel -A rcc-gcp
   mehta5-sqg-h100-r1-12021003` -> "cost $8.2950 -> $2.5549" (13.9 min actual). Balance $96.90 of $100.
 - **Unverified:** the a3 VM's disk size and H100 capacity.

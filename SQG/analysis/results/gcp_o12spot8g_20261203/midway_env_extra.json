@@ -1,0 +1,72 @@
+{
+ "errors": [],
+ "env": {
+  "LD_LIBRARY_PATH": "/usr/local/lib:/lib/x86_64-linux-gnu:/lib:/.singularity.d/libs",
+  "CUDA_VISIBLE_DEVICES": "0,1,2,3,4,5,6,7",
+  "numpy": "1.26.4",
+  "torch": "2.3.1+cu121",
+  "jax": "0.4.28",
+  "torch_cuda": "12.1",
+  "cudnn": 8902
+ },
+ "torch_gpus": [
+  "NVIDIA H100 80GB HBM3",
+  "NVIDIA H100 80GB HBM3",
+  "NVIDIA H100 80GB HBM3",
+  "NVIDIA H100 80GB HBM3",
+  "NVIDIA H100 80GB HBM3",
+  "NVIDIA H100 80GB HBM3",
+  "NVIDIA H100 80GB HBM3",
+  "NVIDIA H100 80GB HBM3"
+ ],
+ "jax_devices": [
+  "gpu:NVIDIA H100 80GB HBM3",
+  "gpu:NVIDIA H100 80GB HBM3",
+  "gpu:NVIDIA H100 80GB HBM3",
+  "gpu:NVIDIA H100 80GB HBM3",
+  "gpu:NVIDIA H100 80GB HBM3",
+  "gpu:NVIDIA H100 80GB HBM3",
+  "gpu:NVIDIA H100 80GB HBM3",
+  "gpu:NVIDIA H100 80GB HBM3"
+ ],
+ "warp": {
+  "version": "1.17.0",
+  "file": "/opt/pylibs/warp-1.17.0/warp/__init__.py",
+  "mathdx": 1,
+  "toolkit": [
+   12,
+   9
+  ],
+  "driver": [
+   13,
+   3
+  ]
+ },
+ "tile_fft": {
+  "compile_and_first_launch_s": 3.02,
+  "rel_l2_vs_torch": 1.900129689147434e-07,
+  "med_us": 104.69759702682495,
+  "batches_us": [
+   111.08479499816895,
+   104.95680570602417,
+   104.69759702682495,
+   104.56479787826538,
+   104.40160036087036
+  ]
+ },
+ "nvmath": {
+  "version": "1.0.0",
+  "file": "/opt/pylibs/nvmath-1.0.0/nvmath/__init__.py",
+  "cufft_version": 11002
+ },
+ "mapped_libs": [
+  "/usr/local/lib/python3.10/site-packages/nvidia/cublas/lib/libcublas.so.12",
+  "/usr/local/lib/python3.10/site-packages/nvidia/cublas/lib/libcublasLt.so.12",
+  "/usr/local/lib/python3.10/site-packages/nvidia/cuda_runtime/lib/libcudart.so.12",
+  "/usr/local/lib/python3.10/site-packages/nvidia/cudnn/lib/libcudnn.so.8",
+  "/usr/local/lib/python3.10/site-packages/nvidia/cudnn/lib/libcudnn_ops_infer.so.8",
+  "/usr/local/lib/python3.10/site-packages/nvidia/cufft/lib/libcufft.so.11",
+  "/usr/local/lib/python3.10/site-packages/nvidia/nvjitlink/lib/libnvJitLink.so.12"
+ ],
+ "failures": []
+}

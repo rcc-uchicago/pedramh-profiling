@@ -141,6 +141,10 @@ Format for entries: `YYYY-MM-DD — <what happened> — <result/measurement> —
     `tilerows_inrow_if25` takes 0.470 s/step on 4 H100 SXM5 (batch 16) = 89.9 h for the full run** (A100: 169.4 h,
     1.89× faster); projected 45.1 h on 8 H100, 23 h on 16; batch 32: 65.1 h on 4. Prereg 8/8 confirmed. Table +
     scoring: notes §7; files `SQG/analysis/results/gcp_o12spot4g_20261202/`. Try-12 VM deleted ($33.18 -> $5.05).
+  - **2026-12-03: measured on 8 H100 SXM5 (Spot `a3-highgpu-8g`, try 12 of an 8g-only loop): 0.472 s/step =
+    45.5 h for the full o1.2 run** with `tilerows_inrow_if25` (batch 32: 32.8 h); 4 -> 8 GPUs 1.98× (99%
+    scaling). Addendum 2 scored 4/4. Files `SQG/analysis/results/gcp_o12spot8g_20261203/`. Skyway balance
+    ~$15.82 until the stopped 8g VM is deleted (its $66.37 projection then drops to the ~17 min it ran).
   - 2026-12-02: retry run `gcp_h100_retry_1201b` tries 1-6 all "out of capacity". **DWS flex-start / calendar
     reservations cannot be requested through Skyway 2.2.0** (its create call has no such fields; we have no
     `gcloud` or project key). It needs RCC to add it or to place the request for us (notes §7).

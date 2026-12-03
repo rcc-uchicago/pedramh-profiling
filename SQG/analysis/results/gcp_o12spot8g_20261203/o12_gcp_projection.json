@@ -1,0 +1,255 @@
+{
+ "source": "o12_extrapolate.py parse/pieces/project",
+ "configs": [
+  [
+   "1 H100",
+   1,
+   1
+  ],
+  [
+   "1 node, 4 H100 (a3-highgpu-4g)",
+   4,
+   1
+  ],
+  [
+   "1 node, 8 H100 (a3-highgpu-8g)",
+   8,
+   1
+  ],
+  [
+   "2 nodes, 16 H100 (2 x a3-highgpu-8g)",
+   16,
+   2
+  ]
+ ],
+ "arms": {
+  "tilerows_inrow_if25": {
+   "pieces": {
+    "s_step": 0.4723,
+    "s_step_o12_epoch": 0.472,
+    "s_frame": 0.01972,
+    "t_load": 0.7,
+    "t_val": 0.19,
+    "t_save_last": 2.42,
+    "t_save_best": 2.485,
+    "batch": 16.0,
+    "world_size": 8,
+    "n_val_run": 64.0,
+    "t_init": 20.8,
+    "val_batches_run": 1
+   },
+   "batch": 16,
+   "peak_gib": 21.5,
+   "projections": {
+    "1 H100": {
+     "steps": 2734250,
+     "terms_s": {
+      "init": 20.8,
+      "fill": 389.26288,
+      "steps": 1291386.275,
+      "epoch_overhead": 1843.75,
+      "segment_loads": 4594.099999999999
+     },
+     "hours": 360.6206077444445,
+     "node_hours": 360.6206077444445,
+     "gpu_hours": 360.6206077444445,
+     "measured_config": false
+    },
+    "1 node, 4 H100 (a3-highgpu-4g)": {
+     "steps": 683500,
+     "terms_s": {
+      "init": 20.8,
+      "fill": 389.26288,
+      "steps": 322817.05,
+      "epoch_overhead": 1416.2499999999998,
+      "segment_loads": 1148.6999999999998
+     },
+     "hours": 90.49779524444443,
+     "node_hours": 90.49779524444443,
+     "gpu_hours": 361.99118097777773,
+     "measured_config": false
+    },
+    "1 node, 8 H100 (a3-highgpu-8g)": {
+     "steps": 341750,
+     "terms_s": {
+      "init": 20.8,
+      "fill": 389.26288,
+      "steps": 161408.525,
+      "epoch_overhead": 1321.25,
+      "segment_loads": 574.6999999999999
+     },
+     "hours": 45.476260522222226,
+     "node_hours": 45.476260522222226,
+     "gpu_hours": 363.8100841777778,
+     "measured_config": true
+    },
+    "2 nodes, 16 H100 (2 x a3-highgpu-8g)": {
+     "steps": 170750,
+     "terms_s": {
+      "init": 20.8,
+      "fill": 389.26288,
+      "steps": 81498.975,
+      "epoch_overhead": 1273.75,
+      "segment_loads": 287.0
+     },
+     "hours": 23.18605218888889,
+     "node_hours": 46.37210437777778,
+     "gpu_hours": 370.97683502222225,
+     "measured_config": false
+    }
+   }
+  },
+  "tilerows_inrow_if25_b32": {
+   "pieces": {
+    "s_step": 0.6808,
+    "s_step_o12_epoch": 0.682,
+    "s_frame": 0.01974,
+    "t_load": 0.6,
+    "t_val": 0.16,
+    "t_save_last": 2.44,
+    "t_save_best": 2.525,
+    "batch": 32.0,
+    "world_size": 8,
+    "n_val_run": 64.0,
+    "t_init": 20.800000000000004,
+    "val_batches_run": 1
+   },
+   "batch": 32,
+   "peak_gib": 41.7,
+   "projections": {
+    "1 H100": {
+     "steps": 1367000,
+     "terms_s": {
+      "init": 20.800000000000004,
+      "fill": 389.55696000000006,
+      "steps": 930653.6,
+      "epoch_overhead": 1521.25,
+      "segment_loads": 1968.6
+     },
+     "hours": 259.5982797111111,
+     "node_hours": 259.5982797111111,
+     "gpu_hours": 259.5982797111111,
+     "measured_config": false
+    },
+    "1 node, 4 H100 (a3-highgpu-4g)": {
+     "steps": 341750,
+     "terms_s": {
+      "init": 20.800000000000004,
+      "fill": 389.55696000000006,
+      "steps": 232663.4,
+      "epoch_overhead": 1321.25,
+      "segment_loads": 492.59999999999997
+     },
+     "hours": 65.2465574888889,
+     "node_hours": 65.2465574888889,
+     "gpu_hours": 260.9862299555556,
+     "measured_config": false
+    },
+    "1 node, 8 H100 (a3-highgpu-8g)": {
+     "steps": 170750,
+     "terms_s": {
+      "init": 20.800000000000004,
+      "fill": 389.55696000000006,
+      "steps": 116246.59999999999,
+      "epoch_overhead": 1281.25,
+      "segment_loads": 246.0
+     },
+     "hours": 32.828946377777775,
+     "node_hours": 32.828946377777775,
+     "gpu_hours": 262.6315710222222,
+     "measured_config": true
+    },
+    "2 nodes, 16 H100 (2 x a3-highgpu-8g)": {
+     "steps": 85250,
+     "terms_s": {
+      "init": 20.800000000000004,
+      "fill": 389.55696000000006,
+      "steps": 58464.45,
+      "epoch_overhead": 1281.25,
+      "segment_loads": 123.0
+     },
+     "hours": 16.74418248888889,
+     "node_hours": 33.48836497777778,
+     "gpu_hours": 267.9069198222222,
+     "measured_config": false
+    }
+   }
+  },
+  "tilerows_if25": {
+   "pieces": {
+    "s_step": 0.4918,
+    "s_step_o12_epoch": 0.492,
+    "s_frame": 0.02139,
+    "t_load": 0.5,
+    "t_val": 0.17,
+    "t_save_last": 2.42,
+    "t_save_best": 2.4400000000000004,
+    "batch": 16.0,
+    "world_size": 8,
+    "n_val_run": 64.0,
+    "t_init": 21.2,
+    "val_batches_run": 1
+   },
+   "batch": 16,
+   "peak_gib": 21.6,
+   "projections": {
+    "1 H100": {
+     "steps": 2734250,
+     "terms_s": {
+      "init": 21.2,
+      "fill": 421.96855999999997,
+      "steps": 1344704.1500000001,
+      "epoch_overhead": 1767.5,
+      "segment_loads": 3281.5
+     },
+     "hours": 375.05453293333335,
+     "node_hours": 375.05453293333335,
+     "gpu_hours": 375.05453293333335,
+     "measured_config": false
+    },
+    "1 node, 4 H100 (a3-highgpu-4g)": {
+     "steps": 683500,
+     "terms_s": {
+      "init": 21.2,
+      "fill": 421.96855999999997,
+      "steps": 336145.3,
+      "epoch_overhead": 1385.0000000000002,
+      "segment_loads": 820.5
+     },
+     "hours": 94.10943571111112,
+     "node_hours": 94.10943571111112,
+     "gpu_hours": 376.4377428444445,
+     "measured_config": false
+    },
+    "1 node, 8 H100 (a3-highgpu-8g)": {
+     "steps": 341750,
+     "terms_s": {
+      "init": 21.2,
+      "fill": 421.96855999999997,
+      "steps": 168072.65,
+      "epoch_overhead": 1300.0,
+      "segment_loads": 410.5
+     },
+     "hours": 47.28508848888888,
+     "node_hours": 47.28508848888888,
+     "gpu_hours": 378.28070791111105,
+     "measured_config": true
+    },
+    "2 nodes, 16 H100 (2 x a3-highgpu-8g)": {
+     "steps": 170750,
+     "terms_s": {
+      "init": 21.2,
+      "fill": 421.96855999999997,
+      "steps": 84828.6,
+      "epoch_overhead": 1257.5,
+      "segment_loads": 205.0
+     },
+     "hours": 24.09285237777778,
+     "node_hours": 48.18570475555556,
+     "gpu_hours": 385.4856380444445,
+     "measured_config": false
+    }
+   }
+  }
+ }
+}

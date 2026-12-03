@@ -1,0 +1,17 @@
+O12_GCP_PIECES tilerows_inrow_if25: batch=16 s_step=0.4723 s_frame=0.01972 t_init=20.8 t_load=0.7 t_val=0.19 t_save_last=2.42 peak=21.5 GiB run_done=True
+O12_GCP_PROJECTION tilerows_inrow_if25 [1 H100, batch 16; from the 8-GPU s_step]: 2734250 steps, 360.6 h = 15.0 days (361 GPU-h); init=0.01h fill=0.11h steps=358.72h epoch_overhead=0.51h segment_loads=1.28h
+O12_GCP_PROJECTION tilerows_inrow_if25 [1 node, 4 H100 (a3-highgpu-4g), batch 16; from the 8-GPU s_step]: 683500 steps, 90.5 h = 3.8 days (362 GPU-h); init=0.01h fill=0.11h steps=89.67h epoch_overhead=0.39h segment_loads=0.32h
+O12_GCP_PROJECTION tilerows_inrow_if25 [1 node, 8 H100 (a3-highgpu-8g), batch 16; MEASURED]: 341750 steps, 45.5 h = 1.9 days (364 GPU-h); init=0.01h fill=0.11h steps=44.84h epoch_overhead=0.37h segment_loads=0.16h
+O12_GCP_PROJECTION tilerows_inrow_if25 [2 nodes, 16 H100 (2 x a3-highgpu-8g), batch 16; from the 8-GPU s_step]: 170750 steps, 23.2 h = 1.0 days (371 GPU-h); init=0.01h fill=0.11h steps=22.64h epoch_overhead=0.35h segment_loads=0.08h
+O12_GCP_PIECES tilerows_inrow_if25_b32: batch=32 s_step=0.6808 s_frame=0.01974 t_init=20.800000000000004 t_load=0.6 t_val=0.16 t_save_last=2.44 peak=41.7 GiB run_done=True
+O12_GCP_PROJECTION tilerows_inrow_if25_b32 [1 H100, batch 32; from the 8-GPU s_step]: 1367000 steps, 259.6 h = 10.8 days (260 GPU-h); init=0.01h fill=0.11h steps=258.51h epoch_overhead=0.42h segment_loads=0.55h
+O12_GCP_PROJECTION tilerows_inrow_if25_b32 [1 node, 4 H100 (a3-highgpu-4g), batch 32; from the 8-GPU s_step]: 341750 steps, 65.2 h = 2.7 days (261 GPU-h); init=0.01h fill=0.11h steps=64.63h epoch_overhead=0.37h segment_loads=0.14h
+O12_GCP_PROJECTION tilerows_inrow_if25_b32 [1 node, 8 H100 (a3-highgpu-8g), batch 32; MEASURED]: 170750 steps, 32.8 h = 1.4 days (263 GPU-h); init=0.01h fill=0.11h steps=32.29h epoch_overhead=0.36h segment_loads=0.07h
+O12_GCP_PROJECTION tilerows_inrow_if25_b32 [2 nodes, 16 H100 (2 x a3-highgpu-8g), batch 32; from the 8-GPU s_step]: 85250 steps, 16.7 h = 0.7 days (268 GPU-h); init=0.01h fill=0.11h steps=16.24h epoch_overhead=0.36h segment_loads=0.03h
+O12_GCP_PIECES tilerows_if25: batch=16 s_step=0.4918 s_frame=0.02139 t_init=21.2 t_load=0.5 t_val=0.17 t_save_last=2.42 peak=21.6 GiB run_done=True
+O12_GCP_PROJECTION tilerows_if25 [1 H100, batch 16; from the 8-GPU s_step]: 2734250 steps, 375.1 h = 15.6 days (375 GPU-h); init=0.01h fill=0.12h steps=373.53h epoch_overhead=0.49h segment_loads=0.91h
+O12_GCP_PROJECTION tilerows_if25 [1 node, 4 H100 (a3-highgpu-4g), batch 16; from the 8-GPU s_step]: 683500 steps, 94.1 h = 3.9 days (376 GPU-h); init=0.01h fill=0.12h steps=93.37h epoch_overhead=0.38h segment_loads=0.23h
+O12_GCP_PROJECTION tilerows_if25 [1 node, 8 H100 (a3-highgpu-8g), batch 16; MEASURED]: 341750 steps, 47.3 h = 2.0 days (378 GPU-h); init=0.01h fill=0.12h steps=46.69h epoch_overhead=0.36h segment_loads=0.11h
+O12_GCP_PROJECTION tilerows_if25 [2 nodes, 16 H100 (2 x a3-highgpu-8g), batch 16; from the 8-GPU s_step]: 170750 steps, 24.1 h = 1.0 days (385 GPU-h); init=0.01h fill=0.12h steps=23.56h epoch_overhead=0.35h segment_loads=0.06h
+caveats: only the MEASURED row ran at its own GPU count; the others reuse that s_step (all-reduce cost differs a little); 2-node row uses Polaris' CXI DDP cost; no restarts modelled
+PROJECT_O12_GCP_OK arms=3
