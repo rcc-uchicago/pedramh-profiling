@@ -132,9 +132,14 @@ Format for entries: `YYYY-MM-DD — <what happened> — <result/measurement> —
   - **2026-12-02 (in progress): o1.2 training time on Spot `a3-highgpu-8g`/`-4g`** (user: 4 or 8 GPUs, not 1; skip
     the Midway rehearsal). Prereg `SQG/gcp/PREDICTIONS_gcp_o12.md` (+ addendum): ~42 h on 8 H100, ~84 h on 4.
     Loop `$SQG_ROOT/sqg_profile/gcp_o12spot_1202.log`, 12 tries alternating 8g/4g from 10:39: tries 1-11 all "out
-    of capacity" (no VM, no charge). Try 12 (4g) ~16:21, then the loop ends. **Next:** if `try12/session.out`
-    exists, `unpack_results.sh` it and score against the prereg; otherwise relaunch the same command (notes §7).
-    Untested on a real multi-GPU VM (rehearsal skipped). Balance $96.90.
+    of capacity" (no VM, no charge). **Try 12 got an `a3-highgpu-4g`** (us-east4-a, 16:22-16:32): env, tests and
+    4×H100 checks passed, but every arm stopped at `config hash rebuild failed for member 2` — my one checkpoint
+    hard-linked as members 1..4 (o1.2 checks each member's hash). No timing. Guest-shutdown stop worked on the real
+    VM; Skyway recorded $33.18 (balance $63.72); the stopped VM `mehta5-sqg-h100-r12-12021621` still exists (disk).
+    Fixed (d42f559b): members 1-4's own t=100 checkpoints uploaded as `m0N.npz`.
+  - **Relaunched 20:30, `a3-highgpu-4g` only** (user): `$SQG_ROOT/sqg_profile/gcp_o12spot4g_1202.log`, 48 tries ×
+    25 min (to ~16:30 on 12-03), stops at the first session. **Next:** when it ends with a session, unpack
+    `try<N>/session.out` and score against the prereg (G1, G2, G5; 4-GPU row is the measured one).
   - 2026-12-02: retry run `gcp_h100_retry_1201b` tries 1-6 all "out of capacity". **DWS flex-start / calendar
     reservations cannot be requested through Skyway 2.2.0** (its create call has no such fields; we have no
     `gcloud` or project key). It needs RCC to add it or to place the request for us (notes §7).
