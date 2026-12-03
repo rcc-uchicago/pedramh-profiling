@@ -1,0 +1,99 @@
+O12_KNOB BUF=16384 (o1.2: 262144)
+O12_KNOB BATCH=16 (o1.2: 32)
+O12_KNOB N_EPOCH=4 (o1.2: 250)
+O12_KNOB N_VAL=64 (o1.2: 200)
+O12_PREC ieee
+strict fp32 check passed: conv 2.1e-06, matmul 1.3e-06, attention 1.5e-06
+UViT_m16_dt0.02_tendency_online3: 4 GPU(s), NVIDIA H100 80GB HBM3
+O12_SOLVER tilerows_inrow_if25
+Warp 1.17.0 initialized:
+   CUDA Toolkit 12.9, Driver 13.3
+   Devices:
+     "cpu"      : "CPU"
+     "cuda:0"   : "NVIDIA H100 80GB HBM3" (79 GiB, sm_90, mempool enabled)
+   Kernel cache:
+     /out/tmp/warp_cache_r3/1.17.0
+Warp 1.17.0 initialized:
+   CUDA Toolkit 12.9, Driver 13.3
+   Devices:
+     "cpu"      : "CPU"
+     "cuda:0"   : "NVIDIA H100 80GB HBM3" (79 GiB, sm_90, mempool enabled)
+   Kernel cache:
+     /out/tmp/warp_cache_r2/1.17.0
+Warp 1.17.0 initialized:
+   CUDA Toolkit 12.9, Driver 13.3
+   Devices:
+     "cpu"      : "CPU"
+     "cuda:0"   : "NVIDIA H100 80GB HBM3" (79 GiB, sm_90, mempool enabled)
+   Kernel cache:
+     /out/tmp/warp_cache_r1/1.17.0
+Warp 1.17.0 initialized:
+   CUDA Toolkit 12.9, Driver 13.3
+   Devices:
+     "cpu"      : "CPU"
+     "cuda:0"   : "NVIDIA H100 80GB HBM3" (79 GiB, sm_90, mempool enabled)
+   Kernel cache:
+     /out/tmp/warp_cache_r0/1.17.0
+O12_TR_ENV warp=1.17.0 preload=none cache=/out/tmp/warp_cache_r0
+O12_TR_SCHEME tilerows_inrow_if25 kind=tri if=1 steps_per_frame=25 h=8.000000e-06 edec_err=1.16e-10
+O12_TR_EXPAND tilerows_inrow_if25 mode=concat timing=0
+O12_KNOB STEPS_PER_EPOCH=30 (o1.2: 2734)
+O12_SEGMENTS 1 staged checkpoints per rank, 6 needed by the full schedule -> o1.2 reuses them (wrap-around): fine for timing, not for science
+solver A-SQG_data.py: 4 checkpoints of 7 members (t_c + 1 <= 1120); 1 per rank, ~6 needed -> each used at most once
+online: segment 1 = 200000 steps = 5000 frames (stride 40 steps), S = 480 steps = 12 pairs per ML step, ring 101 frames (pair lag 4000 steps = 0.02), 4901 pairs per segment, host buffer 16384 pairs (3 segments), training starts at 4 segments
+O12_KNOB START_PAIRS=600 (o1.2: 19604)
+O12_TR_PATH tilerows_inrow_if25 jax_to_torch=dlpack
+Module kernels__locals__build_w_9dd358db 9dd358d load on device 'cuda:0' took 459.67 ms  (compiled)
+Module kernels__locals__build_w_9dd358db 9dd358d load on device 'cuda:0' took 459.67 ms  (compiled)
+Module kernels__locals__build_w_9dd358db 9dd358d load on device 'cuda:0' took 459.67 ms  (compiled)
+Module kernels__locals__build_w_9dd358db 9dd358d load on device 'cuda:0' took 459.68 ms  (compiled)
+Module kernels__locals__halve0_ed64cc50 ed64cc5 load on device 'cuda:0' took 75.23 ms  (compiled)
+Module kernels__locals__halve0_ed64cc50 ed64cc5 load on device 'cuda:0' took 75.76 ms  (compiled)
+Module kernels__locals__halve0_ed64cc50 ed64cc5 load on device 'cuda:0' took 75.77 ms  (compiled)
+Module kernels__locals__halve0_ed64cc50 ed64cc5 load on device 'cuda:0' took 75.95 ms  (compiled)
+Module kernels__locals__rows_ir_d3ea3211 d3ea321 load on device 'cuda:0' took 4847.41 ms  (compiled)
+Module kernels__locals__rows_ir_d3ea3211 d3ea321 load on device 'cuda:0' took 4847.46 ms  (compiled)
+Module kernels__locals__rows_ir_d3ea3211 d3ea321 load on device 'cuda:0' took 4849.01 ms  (compiled)
+Module kernels__locals__rows_ir_d3ea3211 d3ea321 load on device 'cuda:0' took 4850.00 ms  (compiled)
+Module kernels__locals__update_60223117 6022311 load on device 'cuda:0' took 123.34 ms  (compiled)
+Module kernels__locals__update_60223117 6022311 load on device 'cuda:0' took 123.31 ms  (compiled)
+Module kernels__locals__update_60223117 6022311 load on device 'cuda:0' took 122.33 ms  (compiled)
+Module kernels__locals__update_60223117 6022311 load on device 'cuda:0' took 120.66 ms  (compiled)
+O12_TR_PATH tilerows_inrow_if25 torch_to_jax=dlpack
+O12_TR_EXPAND_CHECK tilerows_inrow_if25 concat_equals_scatter=True
+O12_TR_GATE tilerows_inrow_if25 frame=1 steps=23 rel_arm_ref64=1.988e-07 rel_twin32_ref64=2.492e-07 pass=True (4.3 s)
+O12_TR_GATE tilerows_inrow_if25 frame=4 steps=98 rel_arm_ref64=4.964e-07 rel_twin32_ref64=5.761e-07 pass=True (4.5 s)
+O12_TR_GATE_VERDICT tilerows_inrow_if25 pass=True
+O12_FILL pairs=621 frames=721 seconds=30.6 load_s=0.5 s_per_frame_steady=0.01967 solver=tilerows_inrow_if25
+O12_BITWISE solver=tilerows_inrow_if25 frames_per_rank=0 max_abs_diff=-1.000e+00 NO_REFERENCE
+buffer filled: 621 pairs from 1 segments in 31 s; first segment checked against the taxonomy production frames (0 frames each; O12_BITWISE)
+sample: x (1, 256, 256) torch.float32, x std 0.869, (y - x) std 0.2560
+val: 64 random pairs of 64 (per trajectory: [4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4]); per epoch: 30 steps x 16 x 4 GPUs (as offline)
+ConvNextUViT 40.81M params, tendency (big skip), circular padding
+wandb: (no wandb on Polaris: /out/o12/tilerows_inrow_if25/wandb_shim.jsonl)
+training from scratch: epochs 0..3 x 30 steps -> /out/o12/tilerows_inrow_if25/model_ckpt/UViT_m16_dt0.02_tendency_online3_best.pt
+O12_PREC_FORWARD ieee output_dtype=torch.float32
+peak GPU memory (PyTorch) 21.5 GiB
+epoch 0: train 0.0735  val 0.0594 (persistence 0.0776)  lr 4.63e-04  0.521 s/step  (16 s)
+  val per trajectory: traj 0 0.0409  traj 1 0.0403  traj 2 0.1085  traj 3 0.0585  traj 4 0.0574  traj 5 0.0462  traj 6 0.0576  traj 7 0.0587  traj 8 0.0757  traj 9 0.0852  traj 10 0.0715  traj 11 0.0246  traj 12 0.0503  traj 13 0.0533  traj 14 0.0495  traj 15 0.0723
+  online: 0 segments this epoch (1 used per rank, 4.0 time units on all ranks), buffer 981 pairs, checkpoint loads 0 s
+O12_EPOCH epoch=0 steps=30 step_median=0.4701 step_p10=0.4691 step_p90=0.4714 train_s=15.6 val_s=0.35 save_last_s=0.53 solver=tilerows_inrow_if25
+O12_SAVE best seconds=0.54
+  best val 0.0594 -> UViT_m16_dt0.02_tendency_online3_best.pt
+epoch 1: train 0.0548  val 0.0573 (persistence 0.0776)  lr 2.86e-04  0.470 s/step  (14 s)
+  val per trajectory: traj 0 0.0374  traj 1 0.0415  traj 2 0.1041  traj 3 0.0586  traj 4 0.0499  traj 5 0.0474  traj 6 0.0562  traj 7 0.0576  traj 8 0.0664  traj 9 0.0850  traj 10 0.0690  traj 11 0.0253  traj 12 0.0452  traj 13 0.0513  traj 14 0.0485  traj 15 0.0734
+  online: 0 segments this epoch (1 used per rank, 4.0 time units on all ranks), buffer 1341 pairs, checkpoint loads 0 s
+O12_EPOCH epoch=1 steps=30 step_median=0.4700 step_p10=0.4693 step_p90=0.4710 train_s=14.1 val_s=0.16 save_last_s=4.24 solver=tilerows_inrow_if25
+O12_SAVE best seconds=2.53
+  best val 0.0573 -> UViT_m16_dt0.02_tendency_online3_best.pt
+epoch 2: train 0.0506  val 0.0579 (persistence 0.0776)  lr 8.38e-05  0.470 s/step  (14 s)
+  val per trajectory: traj 0 0.0350  traj 1 0.0430  traj 2 0.1045  traj 3 0.0596  traj 4 0.0480  traj 5 0.0496  traj 6 0.0601  traj 7 0.0581  traj 8 0.0625  traj 9 0.0897  traj 10 0.0708  traj 11 0.0260  traj 12 0.0425  traj 13 0.0516  traj 14 0.0508  traj 15 0.0751
+  online: 0 segments this epoch (1 used per rank, 4.0 time units on all ranks), buffer 1701 pairs, checkpoint loads 0 s
+O12_EPOCH epoch=2 steps=30 step_median=0.4697 step_p10=0.4688 step_p90=0.4708 train_s=14.1 val_s=0.16 save_last_s=2.39 solver=tilerows_inrow_if25
+epoch 3: train 0.0502  val 0.0577 (persistence 0.0776)  lr 2.00e-09  0.470 s/step  (14 s)
+  val per trajectory: traj 0 0.0348  traj 1 0.0428  traj 2 0.1043  traj 3 0.0592  traj 4 0.0479  traj 5 0.0493  traj 6 0.0600  traj 7 0.0585  traj 8 0.0617  traj 9 0.0891  traj 10 0.0711  traj 11 0.0258  traj 12 0.0417  traj 13 0.0520  traj 14 0.0507  traj 15 0.0749
+  online: 0 segments this epoch (1 used per rank, 4.0 time units on all ranks), buffer 2061 pairs, checkpoint loads 0 s
+O12_EPOCH epoch=3 steps=30 step_median=0.4700 step_p10=0.4687 step_p90=0.4714 train_s=14.1 val_s=0.16 save_last_s=2.38 solver=tilerows_inrow_if25
+done: best val 0.0573
+O12_PHASES solver=tilerows_inrow_if25 startup_to_fill_done_s=45.3 total_s=117.1
+O12_RUN_DONE solver=tilerows_inrow_if25

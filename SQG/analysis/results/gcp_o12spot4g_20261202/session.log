@@ -1,0 +1,134 @@
+--- preflight: 02:37:31
+os=Debian GNU/Linux 12 (bookworm) kernel=6.1.0-49-cloud-amd64 cpus=104 mem_gb=920
+NVIDIA H100 80GB HBM3, 610.43.02, 81559 MiB
+NVIDIA H100 80GB HBM3, 610.43.02, 81559 MiB
+NVIDIA H100 80GB HBM3, 610.43.02, 81559 MiB
+NVIDIA H100 80GB HBM3, 610.43.02, 81559 MiB
+apptainer version 1.5.3
+Docker version 29.9.1, build dfc520d
+home: /home/mehta5,   49G   31G (size, free)
+gcs: mounted, type=fuse.gcsfuse, writable
+pending shutdown: USEC=1796267994956486 WARN_WALL=1 MODE=poweroff UID=0 
+SQG_VM_PREFLIGHT_OK
+--- image from /tmp/gcs: 02:37:32
+sqg_env_64311405.sif: OK
+minutes for the run: 37
+--- o1.2 run: 02:38:18
+gpus=4 CUDA_VISIBLE_DEVICES=0,1,2,3 members=1,2,3,4
+65afbdf0ea0993c35ffd152be93b59f424bd9e23750558c6c62e9738661b6f49  /home/mehta5/val_store/theta.npy
+8ee516983438cbf3f87fe38f944498293502d320ce585886fd12e771cecd928c  /home/mehta5/val_store/attrs.json
+index, name, driver_version, memory.total [MiB], clocks.max.sm [MHz], clocks.max.memory [MHz], power.limit [W]
+0, NVIDIA H100 80GB HBM3, 610.43.02, 81559 MiB, 1980 MHz, 2619 MHz, 700.00 W
+1, NVIDIA H100 80GB HBM3, 610.43.02, 81559 MiB, 1980 MHz, 2619 MHz, 700.00 W
+2, NVIDIA H100 80GB HBM3, 610.43.02, 81559 MiB, 1980 MHz, 2619 MHz, 700.00 W
+3, NVIDIA H100 80GB HBM3, 610.43.02, 81559 MiB, 1980 MHz, 2619 MHz, 700.00 W
+H100 on Google Cloud, not Midway's NVL: NVIDIA H100 80GB HBM3
+=== env: 02:38:19, 2219 s left
+torch 2.3.1+cu121 gpus=['NVIDIA H100 80GB HBM3', 'NVIDIA H100 80GB HBM3', 'NVIDIA H100 80GB HBM3', 'NVIDIA H100 80GB HBM3']
+jax 0.4.28 devices=['gpu:NVIDIA H100 80GB HBM3', 'gpu:NVIDIA H100 80GB HBM3', 'gpu:NVIDIA H100 80GB HBM3', 'gpu:NVIDIA H100 80GB HBM3']
+Warp 1.17.0 initialized:
+   CUDA Toolkit 12.9, Driver 13.3
+   Devices:
+     "cpu"      : "CPU"
+     "cuda:0"   : "NVIDIA H100 80GB HBM3" (79 GiB, sm_90, mempool enabled)
+     "cuda:1"   : "NVIDIA H100 80GB HBM3" (79 GiB, sm_90, mempool enabled)
+     "cuda:2"   : "NVIDIA H100 80GB HBM3" (79 GiB, sm_90, mempool enabled)
+     "cuda:3"   : "NVIDIA H100 80GB HBM3" (79 GiB, sm_90, mempool enabled)
+   CUDA peer access:
+     Supported fully (all-directional)
+   Kernel cache:
+     /out/tmp/warp_cache/1.17.0
+warp {"version": "1.17.0", "file": "/opt/pylibs/warp-1.17.0/warp/__init__.py", "mathdx": 1, "toolkit": [12, 9], "driver": [13, 3]}
+Module row__locals__row_fft_dd923153 dd92315 load on device 'cuda:3' took 2977.07 ms  (compiled)
+tile_fft 4096-pt rows f32 B256: rel_l2_vs_torch=1.90e-07 med=105.2 us
+nvmath {"version": "1.0.0", "file": "/opt/pylibs/nvmath-1.0.0/nvmath/__init__.py", "cufft_version": 11002}
+mapped /usr/local/lib/python3.10/site-packages/nvidia/cublas/lib/libcublas.so.12
+mapped /usr/local/lib/python3.10/site-packages/nvidia/cublas/lib/libcublasLt.so.12
+mapped /usr/local/lib/python3.10/site-packages/nvidia/cuda_runtime/lib/libcudart.so.12
+mapped /usr/local/lib/python3.10/site-packages/nvidia/cudnn/lib/libcudnn.so.8
+mapped /usr/local/lib/python3.10/site-packages/nvidia/cudnn/lib/libcudnn_ops_infer.so.8
+mapped /usr/local/lib/python3.10/site-packages/nvidia/cufft/lib/libcufft.so.11
+mapped /usr/local/lib/python3.10/site-packages/nvidia/nvjitlink/lib/libnvJitLink.so.12
+SQG_MIDWAY_ENV_OK gpus=4xH100 mathdx=1 tile_fft_rel=1.9e-07 cufft=11002
+=== tests: 02:38:30, 2208 s left
+O12_TEST_OK patches=36 line-count kept, compiled; val store + zarr stand-in round-trip; ref frames exact; bitwise verdicts; parser + formula (synthetic 14-GPU projection 267.0 h) (python 3.10.22)
+O12_TR_TEST_OK schemes=4 frame grid exact; wiring consistent (python 3.10.22)
+=== arm tilerows_inrow_if25 (solver tilerows_inrow_if25; limit 480 s): 02:38:35, 2203 s left
+O12_TR_GATE tilerows_inrow_if25 frame=1 steps=23 rel_arm_ref64=1.988e-07 rel_twin32_ref64=2.492e-07 pass=True (4.3 s)
+O12_TR_GATE tilerows_inrow_if25 frame=4 steps=98 rel_arm_ref64=4.964e-07 rel_twin32_ref64=5.761e-07 pass=True (4.5 s)
+O12_TR_GATE_VERDICT tilerows_inrow_if25 pass=True
+O12_FILL pairs=621 frames=721 seconds=30.6 load_s=0.5 s_per_frame_steady=0.01967 solver=tilerows_inrow_if25
+buffer filled: 621 pairs from 1 segments in 31 s; first segment checked against the taxonomy production frames (0 frames each; O12_BITWISE)
+ConvNextUViT 40.81M params, tendency (big skip), circular padding
+peak GPU memory (PyTorch) 21.5 GiB
+epoch 0: train 0.0735  val 0.0594 (persistence 0.0776)  lr 4.63e-04  0.521 s/step  (16 s)
+O12_EPOCH epoch=0 steps=30 step_median=0.4701 step_p10=0.4691 step_p90=0.4714 train_s=15.6 val_s=0.35 save_last_s=0.53 solver=tilerows_inrow_if25
+epoch 1: train 0.0548  val 0.0573 (persistence 0.0776)  lr 2.86e-04  0.470 s/step  (14 s)
+O12_EPOCH epoch=1 steps=30 step_median=0.4700 step_p10=0.4693 step_p90=0.4710 train_s=14.1 val_s=0.16 save_last_s=4.24 solver=tilerows_inrow_if25
+epoch 2: train 0.0506  val 0.0579 (persistence 0.0776)  lr 8.38e-05  0.470 s/step  (14 s)
+O12_EPOCH epoch=2 steps=30 step_median=0.4697 step_p10=0.4688 step_p90=0.4708 train_s=14.1 val_s=0.16 save_last_s=2.39 solver=tilerows_inrow_if25
+epoch 3: train 0.0502  val 0.0577 (persistence 0.0776)  lr 2.00e-09  0.470 s/step  (14 s)
+O12_EPOCH epoch=3 steps=30 step_median=0.4700 step_p10=0.4687 step_p90=0.4714 train_s=14.1 val_s=0.16 save_last_s=2.38 solver=tilerows_inrow_if25
+O12_PHASES solver=tilerows_inrow_if25 startup_to_fill_done_s=45.3 total_s=117.1
+O12_RUN_DONE solver=tilerows_inrow_if25
+arm dir size: 24K
+=== arm tilerows_inrow_if25_b32 (solver tilerows_inrow_if25, O12_BATCH=32; limit 480 s): 02:40:38, 2080 s left
+O12_TR_GATE tilerows_inrow_if25 frame=1 steps=23 rel_arm_ref64=1.988e-07 rel_twin32_ref64=2.492e-07 pass=True (4.3 s)
+O12_TR_GATE tilerows_inrow_if25 frame=4 steps=98 rel_arm_ref64=4.964e-07 rel_twin32_ref64=5.761e-07 pass=True (4.5 s)
+O12_TR_GATE_VERDICT tilerows_inrow_if25 pass=True
+O12_FILL pairs=621 frames=721 seconds=26.0 load_s=0.5 s_per_frame_steady=0.01968 solver=tilerows_inrow_if25
+buffer filled: 621 pairs from 1 segments in 26 s; first segment checked against the taxonomy production frames (0 frames each; O12_BITWISE)
+ConvNextUViT 40.81M params, tendency (big skip), circular padding
+peak GPU memory (PyTorch) 41.7 GiB
+epoch 0: train 0.0737  val 0.0594 (persistence 0.0776)  lr 4.63e-04  0.750 s/step  (23 s)
+O12_EPOCH epoch=0 steps=30 step_median=0.6800 step_p10=0.6794 step_p90=0.6812 train_s=22.5 val_s=0.38 save_last_s=0.50 solver=tilerows_inrow_if25
+epoch 1: train 0.0547  val 0.0574 (persistence 0.0776)  lr 2.86e-04  0.681 s/step  (21 s)
+O12_EPOCH epoch=1 steps=30 step_median=0.6806 step_p10=0.6799 step_p90=0.6823 train_s=20.4 val_s=0.15 save_last_s=2.40 solver=tilerows_inrow_if25
+epoch 2: train 0.0499  val 0.0582 (persistence 0.0776)  lr 8.38e-05  0.680 s/step  (21 s)
+O12_EPOCH epoch=2 steps=30 step_median=0.6800 step_p10=0.6788 step_p90=0.6806 train_s=20.4 val_s=0.15 save_last_s=2.40 solver=tilerows_inrow_if25
+epoch 3: train 0.0495  val 0.0582 (persistence 0.0776)  lr 2.00e-09  0.681 s/step  (21 s)
+O12_EPOCH epoch=3 steps=30 step_median=0.6801 step_p10=0.6793 step_p90=0.6824 train_s=20.4 val_s=0.15 save_last_s=2.41 solver=tilerows_inrow_if25
+O12_PHASES solver=tilerows_inrow_if25 startup_to_fill_done_s=41.0 total_s=136.7
+O12_RUN_DONE solver=tilerows_inrow_if25
+arm dir size: 24K
+=== arm tilerows_if25 (solver tilerows_if25; limit 480 s): 02:43:01, 1937 s left
+O12_TR_GATE tilerows_if25 frame=1 steps=23 rel_arm_ref64=2.000e-07 rel_twin32_ref64=2.492e-07 pass=True (4.3 s)
+O12_TR_GATE tilerows_if25 frame=4 steps=98 rel_arm_ref64=4.977e-07 rel_twin32_ref64=5.761e-07 pass=True (4.4 s)
+O12_TR_GATE_VERDICT tilerows_if25 pass=True
+O12_FILL pairs=621 frames=721 seconds=28.3 load_s=0.5 s_per_frame_steady=0.02146 solver=tilerows_if25
+buffer filled: 621 pairs from 1 segments in 28 s; first segment checked against the taxonomy production frames (0 frames each; O12_BITWISE)
+ConvNextUViT 40.81M params, tendency (big skip), circular padding
+peak GPU memory (PyTorch) 21.6 GiB
+epoch 0: train 0.0735  val 0.0594 (persistence 0.0776)  lr 4.63e-04  0.542 s/step  (17 s)
+O12_EPOCH epoch=0 steps=30 step_median=0.4902 step_p10=0.4890 step_p90=0.4911 train_s=16.3 val_s=0.39 save_last_s=0.51 solver=tilerows_if25
+epoch 1: train 0.0549  val 0.0571 (persistence 0.0776)  lr 2.86e-04  0.490 s/step  (15 s)
+O12_EPOCH epoch=1 steps=30 step_median=0.4903 step_p10=0.4896 step_p90=0.4912 train_s=14.7 val_s=0.15 save_last_s=2.55 solver=tilerows_if25
+epoch 2: train 0.0506  val 0.0579 (persistence 0.0776)  lr 8.38e-05  0.490 s/step  (15 s)
+O12_EPOCH epoch=2 steps=30 step_median=0.4902 step_p10=0.4895 step_p90=0.4917 train_s=14.7 val_s=0.15 save_last_s=2.40 solver=tilerows_if25
+epoch 3: train 0.0503  val 0.0577 (persistence 0.0776)  lr 2.00e-09  0.490 s/step  (15 s)
+O12_EPOCH epoch=3 steps=30 step_median=0.4905 step_p10=0.4890 step_p90=0.4913 train_s=14.7 val_s=0.15 save_last_s=2.55 solver=tilerows_if25
+O12_PHASES solver=tilerows_if25 startup_to_fill_done_s=42.5 total_s=115.3
+O12_RUN_DONE solver=tilerows_if25
+arm dir size: 24K
+=== projection: 02:45:04, 1814 s left
+O12_GCP_PIECES tilerows_inrow_if25: batch=16 s_step=0.47 s_frame=0.01967 t_init=14.699999999999996 t_load=0.5 t_val=0.16 t_save_last=2.39 peak=21.5 GiB run_done=True
+O12_GCP_PROJECTION tilerows_inrow_if25 [1 H100, batch 16; from the 4-GPU s_step]: 2734250 steps, 358.4 h = 14.9 days (358 GPU-h); init=0.00h fill=0.11h steps=356.97h epoch_overhead=0.42h segment_loads=0.91h
+O12_GCP_PROJECTION tilerows_inrow_if25 [1 node, 4 H100 (a3-highgpu-4g), batch 16; MEASURED]: 683500 steps, 89.9 h = 3.7 days (360 GPU-h); init=0.00h fill=0.11h steps=89.23h epoch_overhead=0.32h segment_loads=0.23h
+O12_GCP_PROJECTION tilerows_inrow_if25 [1 node, 8 H100 (a3-highgpu-8g), batch 16; from the 4-GPU s_step]: 341750 steps, 45.1 h = 1.9 days (361 GPU-h); init=0.00h fill=0.11h steps=44.62h epoch_overhead=0.29h segment_loads=0.11h
+O12_GCP_PROJECTION tilerows_inrow_if25 [2 nodes, 16 H100 (2 x a3-highgpu-8g), batch 16; from the 4-GPU s_step]: 170750 steps, 23.0 h = 1.0 days (368 GPU-h); init=0.00h fill=0.11h steps=22.53h epoch_overhead=0.28h segment_loads=0.06h
+O12_GCP_PIECES tilerows_inrow_if25_b32: batch=32 s_step=0.6801 s_frame=0.01968 t_init=15.0 t_load=0.5 t_val=0.15 t_save_last=2.4 peak=41.7 GiB run_done=True
+O12_GCP_PROJECTION tilerows_inrow_if25_b32 [1 H100, batch 32; from the 4-GPU s_step]: 1367000 steps, 259.2 h = 10.8 days (259 GPU-h); init=0.00h fill=0.11h steps=258.25h epoch_overhead=0.34h segment_loads=0.46h
+O12_GCP_PROJECTION tilerows_inrow_if25_b32 [1 node, 4 H100 (a3-highgpu-4g), batch 32; MEASURED]: 341750 steps, 65.1 h = 2.7 days (260 GPU-h); init=0.00h fill=0.11h steps=64.56h epoch_overhead=0.29h segment_loads=0.11h
+O12_GCP_PROJECTION tilerows_inrow_if25_b32 [1 node, 8 H100 (a3-highgpu-8g), batch 32; from the 4-GPU s_step]: 170750 steps, 32.7 h = 1.4 days (262 GPU-h); init=0.00h fill=0.11h steps=32.26h epoch_overhead=0.28h segment_loads=0.06h
+O12_GCP_PROJECTION tilerows_inrow_if25_b32 [2 nodes, 16 H100 (2 x a3-highgpu-8g), batch 32; from the 4-GPU s_step]: 85250 steps, 16.6 h = 0.7 days (266 GPU-h); init=0.00h fill=0.11h steps=16.22h epoch_overhead=0.28h segment_loads=0.03h
+O12_GCP_PIECES tilerows_if25: batch=16 s_step=0.4903 s_frame=0.02146 t_init=14.2 t_load=0.5 t_val=0.15 t_save_last=2.55 peak=21.6 GiB run_done=True
+O12_GCP_PROJECTION tilerows_if25 [1 H100, batch 16; from the 4-GPU s_step]: 2734250 steps, 373.8 h = 15.6 days (374 GPU-h); init=0.00h fill=0.12h steps=372.39h epoch_overhead=0.42h segment_loads=0.91h
+O12_GCP_PROJECTION tilerows_if25 [1 node, 4 H100 (a3-highgpu-4g), batch 16; MEASURED]: 683500 steps, 93.8 h = 3.9 days (375 GPU-h); init=0.00h fill=0.12h steps=93.09h epoch_overhead=0.33h segment_loads=0.23h
+O12_GCP_PROJECTION tilerows_if25 [1 node, 8 H100 (a3-highgpu-8g), batch 16; from the 4-GPU s_step]: 341750 steps, 47.1 h = 2.0 days (377 GPU-h); init=0.00h fill=0.12h steps=46.54h epoch_overhead=0.31h segment_loads=0.11h
+O12_GCP_PROJECTION tilerows_if25 [2 nodes, 16 H100 (2 x a3-highgpu-8g), batch 16; from the 4-GPU s_step]: 170750 steps, 24.0 h = 1.0 days (383 GPU-h); init=0.00h fill=0.12h steps=23.49h epoch_overhead=0.29h segment_loads=0.06h
+caveats: only the MEASURED row ran at its own GPU count; the others reuse that s_step (all-reduce cost differs a little); 2-node row uses Polaris' CXI DDP cost; no restarts modelled
+PROJECT_O12_GCP_OK arms=3
+=== end: 02:45:04, 1814 s left
+GCP_O12_DONE failures=0
+--- done: 02:45:04
+SQG_RESULTS_BEGIN

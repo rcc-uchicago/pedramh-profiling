@@ -1,0 +1,26 @@
+torch 2.3.1+cu121 gpus=['NVIDIA H100 80GB HBM3', 'NVIDIA H100 80GB HBM3', 'NVIDIA H100 80GB HBM3', 'NVIDIA H100 80GB HBM3']
+jax 0.4.28 devices=['gpu:NVIDIA H100 80GB HBM3', 'gpu:NVIDIA H100 80GB HBM3', 'gpu:NVIDIA H100 80GB HBM3', 'gpu:NVIDIA H100 80GB HBM3']
+Warp 1.17.0 initialized:
+   CUDA Toolkit 12.9, Driver 13.3
+   Devices:
+     "cpu"      : "CPU"
+     "cuda:0"   : "NVIDIA H100 80GB HBM3" (79 GiB, sm_90, mempool enabled)
+     "cuda:1"   : "NVIDIA H100 80GB HBM3" (79 GiB, sm_90, mempool enabled)
+     "cuda:2"   : "NVIDIA H100 80GB HBM3" (79 GiB, sm_90, mempool enabled)
+     "cuda:3"   : "NVIDIA H100 80GB HBM3" (79 GiB, sm_90, mempool enabled)
+   CUDA peer access:
+     Supported fully (all-directional)
+   Kernel cache:
+     /out/tmp/warp_cache/1.17.0
+warp {"version": "1.17.0", "file": "/opt/pylibs/warp-1.17.0/warp/__init__.py", "mathdx": 1, "toolkit": [12, 9], "driver": [13, 3]}
+Module row__locals__row_fft_dd923153 dd92315 load on device 'cuda:3' took 2977.07 ms  (compiled)
+tile_fft 4096-pt rows f32 B256: rel_l2_vs_torch=1.90e-07 med=105.2 us
+nvmath {"version": "1.0.0", "file": "/opt/pylibs/nvmath-1.0.0/nvmath/__init__.py", "cufft_version": 11002}
+mapped /usr/local/lib/python3.10/site-packages/nvidia/cublas/lib/libcublas.so.12
+mapped /usr/local/lib/python3.10/site-packages/nvidia/cublas/lib/libcublasLt.so.12
+mapped /usr/local/lib/python3.10/site-packages/nvidia/cuda_runtime/lib/libcudart.so.12
+mapped /usr/local/lib/python3.10/site-packages/nvidia/cudnn/lib/libcudnn.so.8
+mapped /usr/local/lib/python3.10/site-packages/nvidia/cudnn/lib/libcudnn_ops_infer.so.8
+mapped /usr/local/lib/python3.10/site-packages/nvidia/cufft/lib/libcufft.so.11
+mapped /usr/local/lib/python3.10/site-packages/nvidia/nvjitlink/lib/libnvJitLink.so.12
+SQG_MIDWAY_ENV_OK gpus=4xH100 mathdx=1 tile_fft_rel=1.9e-07 cufft=11002
