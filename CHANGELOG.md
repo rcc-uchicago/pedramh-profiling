@@ -114,6 +114,18 @@ Format for entries: `YYYY-MM-DD — <what happened> — <result/measurement> —
 
 ## Decisions / changes log
 
+- **2026-12-09** — **SQG Midway3: Job 1 (64309350) passed; Job 2 (64309352) failed its env check before any timing.
+  Both ran on midway3-0423 on 2026-12-03 and SLURM marks both COMPLETED 0:0.** Notes: `SQG/midway3/midway3_sqg_notes.md`.
+  - 64309350 (84 s): `SQG_ENV_OK`, `SQG_IMPORT_OK`, `SQG_MIDWAY_ENV_OK gpus=4xH100 mathdx=1 tile_fft_rel=1.9e-07
+    cufft=11002`, `failures=0`. The nvmath fix is **confirmed** on the H100. Warp kernel compile 3.0 s (node-local cache).
+  - 64309352 (95 s): `--gres=gpu:1` + `--exclusive` gave the job **all 4 GPUs** (`CUDA_VISIBLE_DEVICES=0,1,2,3`), so
+    `midway_env_extra.py --expect-gpus 1` failed (`ERROR MIDWAY_ENV_FAILED TORCH_GPUS,JAX_DEVICES`). The math tests
+    passed; the probe, seed 1 and all gates were skipped (`gates_missing=17`, `IR_JOB_DONE failures=2`). Warp compile
+    5.0 s, so the 277 s compile of 63274057 did not recur.
+  - Don't key on the SLURM state: the script exits 0 even with `failures=N`. Read the `IR_JOB_DONE` line.
+  - **Fix:** `--exclusive` dropped from `run_inrow_midway.sh` (user decision: `pedramh-gpu` is heavily used, so the
+    timing is accepted with other jobs on the other 3 GPUs; `cotenants.txt` records them). Job 2 resubmitted as **64870944** (pending: rajatm job 64631374 holds all 4 GPUs, ~5 d 8 h left on 2026-12-09).
+
 - **2026-12-01 (in progress)** — **SQG on Google Cloud (RCC Skyway): the image is built and staged and the solver
   run rehearsed cleanly; there is no H100 number yet.** New `SQG/gcp/`; details: `SQG/midway3/midway3_sqg_notes.md` §7.
   - Apptainer image built on Midway's `build` partition (64311405) and saved, checksum verified, in the `rcc-gcp` bucket.

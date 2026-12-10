@@ -10,6 +10,18 @@ Style as `SQG/polaris/polaris_sqg_notes.md`: every fact below is marked **confir
 
 ---
 
+## Update (2026-12-09): Job 1 passed, Job 2 failed on the GPU count
+
+- Both ran on midway3-0423 on 2026-12-03 (SLURM: COMPLETED 0:0 for both; the scripts exit 0 even when they fail).
+- **64309350 (Job 1), confirmed passed:** `SQG_MIDWAY_ENV_OK gpus=4xH100 mathdx=1 tile_fft_rel=1.9e-07 cufft=11002`,
+  `SQG_MIDWAY_PROBE_DONE failures=0`. Warp kernel compile 3.0 s, tile_fft median 112 us.
+- **64309352 (Job 2), failed:** `--gres=gpu:1` with `--exclusive` exposed all 4 GPUs (`CUDA_VISIBLE_DEVICES=0,1,2,3`),
+  so `--expect-gpus 1` failed in torch and jax. Math tests passed (`INROW_MATH_TEST_OK`, `TILEROWS_MATH_TEST_OK`);
+  everything after them was skipped. `IR_JOB_DONE failures=2`, `gates_missing=17`. Warp compile 5.0 s, so the 277 s
+  compile did not recur. Still no H100 solver timing.
+- **Fix (applied 2026-12-09):** `--exclusive` dropped from `run_inrow_midway.sh` (user decision: the partition is
+  heavily used, so Job 2 is timed with other jobs on the node's other GPUs). `cotenants.txt` records who shared it. Resubmitted as **64870944**.
+
 ## Update (2026-12-01): Job 1 failed, Jobs 1-2 resubmitted
 
 - Job 1 (63274057) failed only its nvmath check; Job 2 (63274058, afterok) could then never start and was cancelled.
@@ -90,6 +102,7 @@ Result dirs are gitignored (`results/`), so commit them with `git add -f`, as th
 - **2026-12-01** - 63274058 cancelled (`DependencyNeverSatisfied`). Diagnostic 64308381 (`gpu` partition, **V100**,
   midway3-0279, not an H100 result): nvmath 1.0.0 imports, cuFFT 11002 (as Polaris). It failed only the H100-name
   checks, as expected. Resubmitted: 64309350 (Job 1) and 64309352 (Job 2), independent.
+- **2026-12-03** - 64309350 passed (`failures=0`). 64309352 failed: 4 GPUs visible, `--expect-gpus 1` (see the update at the top).
 
 ## 6. What failed and why
 

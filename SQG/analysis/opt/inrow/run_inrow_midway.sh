@@ -18,7 +18,7 @@
 #SBATCH --gres=gpu:1
 #SBATCH --cpus-per-task=8
 #SBATCH --mem=128G
-#SBATCH --exclusive
+# no --exclusive: pedramh-gpu is shared (2026-12-09). With it, gpu:1 exposed all 4 GPUs (64309352); co-tenants are logged instead.
 #SBATCH --time=01:00:00
 #SBATCH --output=SQG/analysis/logs/midway3_inrow_%j.out
 #SBATCH --error=SQG/analysis/logs/midway3_inrow_%j.err
