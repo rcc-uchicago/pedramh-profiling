@@ -114,6 +114,12 @@ Format for entries: `YYYY-MM-DD — <what happened> — <result/measurement> —
 
 ## Decisions / changes log
 
+- **2026-12-11** — **SQG Midway3: Job 2 (64870944) passed, `IR_JOB_DONE failures=0`. First H100 NVL solver timing.**
+  The job ran alone on midway3-0423. Seed-1 gates are bitwise (lean, lean_u1, lean_split). lean_u1 is 1.48x ref
+  (2.869 vs 4.254 ms). In-row G32/GIF pass. inrow32 0.755 ms vs tilerows32 0.835 ms (0.905). H100/A100 per-call
+  speedup is 1.89-2.20x, all 8 P1 predictions confirmed. Two per-op split predictions refuted (inrow P11, P12).
+  E1 MISSING is by design (it is Job 1's gate). Next: o1.2 Jobs 3A-3C (val store now staged). Notes:
+  `SQG/midway3/midway3_sqg_notes.md`.
 - **2026-12-09** — **SQG Midway3: Job 1 (64309350) passed; Job 2 (64309352) failed its env check before any timing.
   Both ran on midway3-0423 on 2026-12-03 and SLURM marks both COMPLETED 0:0.** Notes: `SQG/midway3/midway3_sqg_notes.md`.
   - 64309350 (84 s): `SQG_ENV_OK`, `SQG_IMPORT_OK`, `SQG_MIDWAY_ENV_OK gpus=4xH100 mathdx=1 tile_fft_rel=1.9e-07

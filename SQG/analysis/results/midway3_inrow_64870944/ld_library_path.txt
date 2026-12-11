@@ -1,0 +1,1 @@
+CUDA_VISIBLE_DEVICES=0 LD_LIBRARY_PATH=/software/libevent-2.1.12-el8-x86_64/lib:/software/slurm-current-el8-x86_64/lib

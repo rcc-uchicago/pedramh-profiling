@@ -1,0 +1,2 @@
+index, name, driver_version, memory.total [MiB], clocks.max.sm [MHz], clocks.max.memory [MHz], power.limit [W]
+0, NVIDIA H100 NVL, 535.216.03, 95830 MiB, 1785 MHz, 2619 MHz, 400.00 W

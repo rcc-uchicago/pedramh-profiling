@@ -1,0 +1,45 @@
+GATE E1 MISSING no midway_env_extra.json
+GATE S1 PASS pass={'lean': True, 'lean_u1': True, 'lean_split': True}
+GATE S2 PASS ref_drift_pct=0.12
+GATE I1 PASS {'valid': True, 'G32': [True, True], 'GIF': [True, True], 'TR_G32': [True, True], 'TR_GIF': [True, True]} failures=0
+GATE I2 PASS seed1=2.8693 probe=2.9098184748242297 rel=0.01392
+GATE O1.ref MISSING no o1.2 run
+GATE O1.lean_u1 MISSING no o1.2 run
+GATE O1.lean32ek_fast MISSING no o1.2 run
+GATE O1.if32_25 MISSING no o1.2 run
+GATE O1.tilerows_if25 MISSING no o1.2 run
+GATE O1.tilerows_inrow_if25 MISSING no o1.2 run
+GATE O2.if32_25 MISSING no o1.2 run
+GATE O2.tilerows_if25 MISSING no o1.2 run
+GATE O2.tilerows_inrow_if25 MISSING no o1.2 run
+GATE O2.tilerows_inrow_if25_b32 MISSING no o1.2 run
+GATE O3.ref_b32 MISSING no batch-32 run
+GATE O3.tilerows_inrow_if25_b32 MISSING no batch-32 run
+PRED P1.ref CONFIRMED H100 4.2544 ms, A100 9.2897 ms, speedup 2.18 (predicted 2.3 [1.5, 3.2])
+PRED P1.lean_u1 CONFIRMED H100 2.9098 ms, A100 6.4063 ms, speedup 2.20 (predicted 2.3 [1.5, 3.2])
+PRED P1.lean32ek_fast CONFIRMED H100 1.4301 ms, A100 2.6961 ms, speedup 1.89 (predicted 2.1 [1.5, 2.7])
+PRED P1.if32_25 CONFIRMED H100 1.4136 ms, A100 2.7464 ms, speedup 1.94 (predicted 2.1 [1.5, 2.7])
+PRED P1.tilerows_if25 CONFIRMED H100 0.8370 ms, A100 1.5922 ms, speedup 1.90 (predicted 2.1 [1.5, 2.7])
+PRED P1.tilerows_inrow_if25 CONFIRMED H100 0.7570 ms, A100 1.4701 ms, speedup 1.94 (predicted 2.1 [1.5, 2.7])
+PRED P1.split_sum CONFIRMED sum 0.7628 vs eager 0.7552 ms; per op H100/A100 speedup: build_w=1.71 cufft_cols_w=2.08 cufft_cols_th=1.98 halve0=1.19 tile_rows_ir=1.77 cufft_cols_z=2.08 update=2.39
+PRED P1.cufft_version CONFIRMED cufft_version=11002
+PRED P2.ref MISSING predicted 2.157 [1.539, 3.308] s/step
+PRED P3.ref MISSING no o1.2 run
+PRED P2.lean_u1 MISSING predicted 1.545 [1.1, 2.37] s/step
+PRED P3.lean_u1 MISSING no o1.2 run
+PRED P2.lean32ek_fast MISSING predicted 0.8242 [0.6187, 1.182] s/step
+PRED P3.lean32ek_fast MISSING no o1.2 run
+PRED P2.if32_25 MISSING predicted 0.5998 [0.4443, 0.8673] s/step
+PRED P3.if32_25 MISSING no o1.2 run
+PRED P2.tilerows_if25 MISSING predicted 0.4511 [0.3273, 0.6608] s/step
+PRED P3.tilerows_if25 MISSING no o1.2 run
+PRED P2.tilerows_inrow_if25 MISSING predicted 0.4332 [0.3133, 0.636] s/step
+PRED P3.tilerows_inrow_if25 MISSING no o1.2 run
+PRED P2.ml_speedup MISSING no tilerows_inrow_if25 run
+PRED P2.direction MISSING no tilerows_inrow_if25 run
+PRED P3.b32_ratio.ref MISSING needs the b16 and b32 runs
+PRED P3.b32_hours.ref MISSING needs the b16 and b32 runs
+PRED P3.b32_ratio.tilerows_inrow_if25 MISSING needs the b16 and b32 runs
+PRED P3.b32_hours.tilerows_inrow_if25 MISSING needs the b16 and b32 runs
+PRED P3.b32_peak MISSING peaks=[] GiB (predicted [30, 60])
+MIDWAY3_SCORE gates_failed=0 gates_missing=13 confirmed=8 refuted=0 missing=19

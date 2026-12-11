@@ -1,0 +1,58 @@
+{
+ "errors": [],
+ "env": {
+  "LD_LIBRARY_PATH": "/software/libevent-2.1.12-el8-x86_64/lib:/software/slurm-current-el8-x86_64/lib",
+  "CUDA_VISIBLE_DEVICES": "0",
+  "numpy": "1.26.4",
+  "torch": "2.3.1+cu121",
+  "jax": "0.4.28",
+  "torch_cuda": "12.1",
+  "cudnn": 8902
+ },
+ "torch_gpus": [
+  "NVIDIA H100 NVL"
+ ],
+ "jax_devices": [
+  "gpu:NVIDIA H100 NVL"
+ ],
+ "warp": {
+  "version": "1.17.0",
+  "file": "/project/rcc/mehta5/sqg_midway3/pylibs/warp-1.17.0/warp/__init__.py",
+  "mathdx": 1,
+  "toolkit": [
+   12,
+   9
+  ],
+  "driver": [
+   12,
+   2
+  ]
+ },
+ "tile_fft": {
+  "compile_and_first_launch_s": 4.02,
+  "rel_l2_vs_torch": 1.900129689147434e-07,
+  "med_us": 113.45280408859253,
+  "batches_us": [
+   128.51200103759766,
+   113.62080574035645,
+   113.45280408859253,
+   113.264000415802,
+   113.34880590438843
+  ]
+ },
+ "nvmath": {
+  "version": "1.0.0",
+  "file": "/project/rcc/mehta5/sqg_midway3/pylibs/nvmath-1.0.0/nvmath/__init__.py",
+  "cufft_version": 11002
+ },
+ "mapped_libs": [
+  "/project/pedramh/weidong/miniconda3/envs/wdenv/lib/python3.10/site-packages/nvidia/cublas/lib/libcublas.so.12",
+  "/project/pedramh/weidong/miniconda3/envs/wdenv/lib/python3.10/site-packages/nvidia/cublas/lib/libcublasLt.so.12",
+  "/project/pedramh/weidong/miniconda3/envs/wdenv/lib/python3.10/site-packages/nvidia/cuda_runtime/lib/libcudart.so.12",
+  "/project/pedramh/weidong/miniconda3/envs/wdenv/lib/python3.10/site-packages/nvidia/cudnn/lib/libcudnn.so.8",
+  "/project/pedramh/weidong/miniconda3/envs/wdenv/lib/python3.10/site-packages/nvidia/cudnn/lib/libcudnn_ops_infer.so.8",
+  "/project/pedramh/weidong/miniconda3/envs/wdenv/lib/python3.10/site-packages/nvidia/cufft/lib/libcufft.so.11",
+  "/project/pedramh/weidong/miniconda3/envs/wdenv/lib/python3.10/site-packages/nvidia/nvjitlink/lib/libnvJitLink.so.12"
+ ],
+ "failures": []
+}

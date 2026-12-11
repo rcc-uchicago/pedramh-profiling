@@ -1,0 +1,147 @@
+tmpdir=/scratch/local/jobs/64870944 warp_cache=/scratch/local/jobs/64870944/warp_cache_64870944
+=== run_inrow_midway on midway3-0423.rcc.local job 64870944: 2026-12-10 00:00:01 src=/project/rcc/mehta5/pedramh-profiling/.claude/worktrees/sqg ===
+host=midway3-0423.rcc.local job=64870944 py=/project/pedramh/weidong/miniconda3/envs/wdenv/bin/python root=/project/rcc/mehta5/sqg_midway3 training_root=/project/rcc/mehta5/sqg_midway3/AllTrainData
+CUDA_VISIBLE_DEVICES=0 LD_LIBRARY_PATH=/software/libevent-2.1.12-el8-x86_64/lib:/software/slurm-current-el8-x86_64/lib
+co-tenants on this node: 64870944:mehta5:gpu:1 
+index, name, driver_version, memory.total [MiB], clocks.max.sm [MHz], clocks.max.memory [MHz], power.limit [W]
+0, NVIDIA H100 NVL, 535.216.03, 95830 MiB, 1785 MHz, 2619 MHz, 400.00 W
+af45cf494df7ee2603c04d7f8995b4c7a137b8dc4f97fdbbafabf5fda232765a  SQG/analysis/opt/inrow/inrow_probe.py
+0a80f71540b0193ad711f668028ba2f147b7990d1b855a8b80e8126c084ca43b  SQG/analysis/opt/inrow/inrow_step.py
+a67a172fe2893f1d373fda759a2f4228ca14e2649cf3abfdbe180981db9bb9db  SQG/analysis/opt/inrow/project_o12_inrow.py
+8079ff1585bdfe32a81b5543e96491ee52ecb1bdb176f859700e7574757bda8e  SQG/analysis/opt/inrow/score_inrow.py
+8bf181bc9ffc90b340a45ae5cabc0a65618949a2f535d200e850e3c3ded28ef7  SQG/analysis/opt/inrow/test_inrow_math.py
+e701e920b57f288bb53039f3085f8dd61ed1ecee510543ceb808977b970d1378  SQG/analysis/opt/inrow/PREDICTIONS_inrow.md
+c4e5ec11ac9746194915d315d7ba2a29cfd50b3492c8a7763979807a5ea0a10a  SQG/analysis/opt/tilerows/tilerows_step.py
+c45b3e4d72e4d3c2316f43b4be3fa05a94a0e991a7e28006140ab408cc439f61  SQG/analysis/opt/seed1/lean_solver.py
+3f54a4cf3313f2e497c86f1f41f89a1037e63308f8d3af1db3575fcf2b07728c  SQG/analysis/opt/seed1/run_seed1.py
+8820e2024a301b13f67006b8881d1203ada1f2da9205e2acaa38fbf829b04e66  SQG/analysis/opt/seed1/test_gate_round1b.py
+3a6d9303758ba93e71c34c23f76638c3816d201d266abb27e18757608cc89ed2  SQG/analysis/opt/seed1/test_lean_ring.py
+2652cc93b72a6ec753c48de2c68ff053675b7abef9983e6a421c5bb8987b4e24  SQG/midway3/PREDICTIONS_midway3_timing.md
+torch 2.3.1+cu121 gpus=['NVIDIA H100 NVL']
+jax 0.4.28 devices=['gpu:NVIDIA H100 NVL']
+Warp 1.17.0 initialized:
+   CUDA Toolkit 12.9, Driver 12.2
+   Devices:
+     "cpu"      : "x86_64"
+     "cuda:0"   : "NVIDIA H100 NVL" (93 GiB, sm_90, mempool enabled)
+   Kernel cache:
+     /scratch/local/jobs/64870944/warp_cache_64870944/1.17.0
+warp {"version": "1.17.0", "file": "/project/rcc/mehta5/sqg_midway3/pylibs/warp-1.17.0/warp/__init__.py", "mathdx": 1, "toolkit": [12, 9], "driver": [12, 2]}
+Module row__locals__row_fft_dd923153 dd92315 load on device 'cuda:0' took 4014.96 ms  (compiled)
+tile_fft 4096-pt rows f32 B256: rel_l2_vs_torch=1.90e-07 med=113.5 us
+nvmath {"version": "1.0.0", "file": "/project/rcc/mehta5/sqg_midway3/pylibs/nvmath-1.0.0/nvmath/__init__.py", "cufft_version": 11002}
+mapped /project/pedramh/weidong/miniconda3/envs/wdenv/lib/python3.10/site-packages/nvidia/cublas/lib/libcublas.so.12
+mapped /project/pedramh/weidong/miniconda3/envs/wdenv/lib/python3.10/site-packages/nvidia/cublas/lib/libcublasLt.so.12
+mapped /project/pedramh/weidong/miniconda3/envs/wdenv/lib/python3.10/site-packages/nvidia/cuda_runtime/lib/libcudart.so.12
+mapped /project/pedramh/weidong/miniconda3/envs/wdenv/lib/python3.10/site-packages/nvidia/cudnn/lib/libcudnn.so.8
+mapped /project/pedramh/weidong/miniconda3/envs/wdenv/lib/python3.10/site-packages/nvidia/cudnn/lib/libcudnn_ops_infer.so.8
+mapped /project/pedramh/weidong/miniconda3/envs/wdenv/lib/python3.10/site-packages/nvidia/cufft/lib/libcufft.so.11
+mapped /project/pedramh/weidong/miniconda3/envs/wdenv/lib/python3.10/site-packages/nvidia/nvjitlink/lib/libnvJitLink.so.12
+SQG_MIDWAY_ENV_OK gpus=1xH100 mathdx=1 tile_fft_rel=1.9e-07 cufft=11002
+ok layout
+ok theta 2.4e-16
+ok non_hermitian_dc 2.4e-16
+INROW_MATH_TEST_OK
+ok p_is_u_minus_iv 4.5e-16
+ok expand
+ok split 3.8e-16 3.1e-16
+TILEROWS_MATH_TEST_OK
+=== seed 1: 2026-12-10 00:00:51
+SEED1_GATE_OK lean 1step_max_rel_l2=0.00e+00 40step_max_rel_l2=0.00e+00 bitwise480_random=True bitwise480_synthetic=True t_exact=True/True
+SEED1_GATE_OK lean_u1 1step_max_rel_l2=0.00e+00 40step_max_rel_l2=0.00e+00 bitwise480_random=True bitwise480_synthetic=True t_exact=True/True
+SEED1_GATE_OK lean_split 1step_max_rel_l2=0.00e+00 40step_max_rel_l2=0.00e+00 bitwise480_random=True bitwise480_synthetic=True t_exact=True/True
+SEED1_BENCH lean ms_ref=4.2544 ms_cand=3.5794 speedup=1.189 gate=OK
+SEED1_BENCH lean_u1 ms_ref=4.2544 ms_cand=2.8693 speedup=1.483 gate=OK
+SEED1_BENCH lean_split ms_ref=4.2544 ms_cand=3.4282 speedup=1.241 gate=OK
+SEED1_OPTSTEP lean_u1 s_ref=2.050 s_cand=1.385 speedup=1.480 (12 x 40 steps + coarse, median of 5)
+SEED1_LONG lean_u1 steps=4000 coarse_rel_l2=0.000e+00 energy_rel_diff=+0.000e+00 qh_rel_l2=0.000e+00 finite=True
+SEED1_LONG lean_split steps=4000 coarse_rel_l2=0.000e+00 energy_rel_diff=+0.000e+00 qh_rel_l2=0.000e+00 finite=True
+SEED1_LONG lean steps=4000 coarse_rel_l2=0.000e+00 energy_rel_diff=+0.000e+00 qh_rel_l2=0.000e+00 finite=True
+SEED1_DONE -> /project/rcc/mehta5/sqg_midway3/sqg_profile/inrow_64870944/seed1/seed1.json (4.4 min)
+=== pass prod (production cuFFT): 2026-12-10 00:05:18
+IR_ENV_OK {"torch": "2.3.1+cu121", "jax": "0.4.28", "warp": "1.17.0", "cufft_version": 11002, "gpu": "NVIDIA H100 NVL", "ld_preload": "", "ccp": 1376}
+IR_BUILD tilerows32 ok=True s=6.9
+IR_BUILD tilerows32_if ok=True s=0.5
+IR_BUILD inrow32 ok=True s=7.4
+IR_BUILD inrow32_if ok=True s=0.5
+IR_BUILD inrow32_wfirst ok=True s=2.7
+IR_BUILD inrow32_b512 ok=True s=5.3
+IR_THETA rms_rel_inrow=3.086e-07 rms_rel_c2r=3.510e-07 max_rel_inrow=4.159e-07 max_rel_c2r=4.781e-07 rms_rel_inrow_vs_c2r=2.413e-07 valid=True hi_preserved=True
+IR_REL n=1 fast_vs_u1=2.879e-08 if32_vs_if64=2.879e-08 inrow32_vs_u1=2.333e-08 tilerows32_vs_u1=2.333e-08 inrow32if_vs_if64=2.333e-08 tilerows32if_vs_if64=2.333e-08 inrow32_vs_tilerows32=1.406e-08 finite={'tilerows32': True, 'tilerows32_if': True, 'inrow32': True, 'inrow32_if': True}
+IR_REL n=40 fast_vs_u1=4.011e-07 if32_vs_if64=4.016e-07 inrow32_vs_u1=3.192e-07 tilerows32_vs_u1=3.206e-07 inrow32if_vs_if64=3.196e-07 tilerows32if_vs_if64=3.209e-07 inrow32_vs_tilerows32=6.680e-08 finite={'tilerows32': True, 'tilerows32_if': True, 'inrow32': True, 'inrow32_if': True}
+IR_VARIANT inrow32_wfirst {"rel_vs_inrow32": 0.0, "bitwise_vs_inrow32": true, "finite": true}
+IR_VARIANT inrow32_b512 {"rel_vs_inrow32": 2.478682800186767e-07, "bitwise_vs_inrow32": false, "finite": true}
+IR_REL n=4000 fast_vs_u1=2.557e-06 if32_vs_if64=2.557e-06 inrow32_vs_u1=2.027e-06 tilerows32_vs_u1=2.031e-06 inrow32if_vs_if64=2.028e-06 tilerows32if_vs_if64=2.031e-06 inrow32_vs_tilerows32=2.801e-07 finite={'tilerows32': True, 'tilerows32_if': True, 'inrow32': True, 'inrow32_if': True}
+IR_GATE32 pass=True ([True, True]) tilerows32 [True, True]
+IR_GATEIF pass=True ([True, True]) tilerows32_if [True, True]
+IR_BANDS         inrow32_vs_lean_u1 sub 8.41e-06 7.34e-06 5.76e-06 5.56e-06 6.29e-06 8.43e-06 1.44e-05 1.90e-05 | af 1.63e-06 1.56e-06 2.52e-06 2.79e-06 2.14e-06 2.49e-06 4.27e-06 7.91e-06
+IR_BANDS      tilerows32_vs_lean_u1 sub 8.14e-06 7.94e-06 5.80e-06 5.67e-06 6.33e-06 8.43e-06 1.45e-05 1.90e-05 | af 1.67e-06 1.37e-06 2.50e-06 2.84e-06 2.20e-06 2.49e-06 4.34e-06 7.97e-06
+IR_BANDS   lean32ek_fast_vs_lean_u1 sub 1.43e-05 7.79e-06 6.05e-06 7.09e-06 7.55e-06 1.05e-05 1.79e-05 2.25e-05 | af 1.74e-06 1.18e-06 2.08e-06 2.85e-06 2.43e-06 2.77e-06 4.82e-06 8.29e-06
+IR_BANDS         inrow32_if_vs_if64 sub 8.69e-06 7.31e-06 5.90e-06 5.60e-06 6.31e-06 8.45e-06 1.44e-05 1.90e-05 | af 1.63e-06 1.56e-06 2.52e-06 2.79e-06 2.14e-06 2.49e-06 4.27e-06 7.91e-06
+IR_BANDS               if32_vs_if64 sub 1.38e-05 7.92e-06 6.09e-06 7.10e-06 7.57e-06 1.05e-05 1.79e-05 2.25e-05 | af 1.74e-06 1.18e-06 2.08e-06 2.85e-06 2.43e-06 2.77e-06 4.82e-06 8.29e-06
+IR_BENCH {"tilerows32_eager": 0.8345, "tilerows32_if_eager": 0.837, "inrow32_eager": 0.7552, "inrow32_if_eager": 0.757, "inrow32_wfirst_eager": 0.7604, "inrow32_b512_eager": 0.8288, "tilerows32_graph": 0.8137, "tilerows32_graph_finite": true, "tilerows32_split_ms": {"build_w": 0.08569599688053131, "cufft_cols_w": 0.13955199718475342, "expand": 0.04870399832725525, "cufft_c2r": 0.15158399939537048, "tile_rows": 0.17683200538158417, "cufft_cols_z": 0.1401280015707016, "update": 0.08720000088214874}, "inrow32_graph": 0.7348, "inrow32_graph_finite": true, "inrow32_split_ms": {"build_w": 0.08614400029182434, "cufft_cols_w": 0.13859200477600098, "cufft_cols_th": 0.06518399715423584, "halve0": 0.006912000011652708, "tile_rows_ir": 0.2354239970445633, "cufft_cols_z": 0.1398719996213913, "update": 0.09071999788284302}, "lean32ek_fast": 1.4301, "if32": 1.4136, "lean_u1": 2.9098}
+IR_VERDICT tag=prod valid=True G32=[True, True] GIF=[True, True] ratio=0.9050 worth=True
+IR_PROBE_DONE failures=0
+IR_PRED P1  CONFIRMED built 6/6; finite [True, True, True]
+IR_PRED P2  CONFIRMED in-tile q_u rms rel 3.0862174083574436e-07
+IR_PRED P3  CONFIRMED 3.0862174083574436e-07 vs C2R 3.5101754287420455e-07
+IR_PRED P4  CONFIRMED preserved True, zero rows {'inrow32': True, 'inrow32_if': True}
+IR_PRED P5  CONFIRMED G32 [True, True]
+IR_PRED P6  CONFIRMED GIF [True, True]
+IR_PRED P7  CONFIRMED ratio 0.924 .. 1.142
+IR_PRED P8  CONFIRMED wfirst {'rel_vs_inrow32': 0.0, 'bitwise_vs_inrow32': True, 'finite': True}
+IR_PRED P9  CONFIRMED inrow32 0.7551665496826172 / tilerows32 0.8344701385498047 = 0.9049653364409105
+IR_PRED P10 CONFIRMED ratio 0.9049653364409105
+IR_PRED P11 REFUTED   tile_rows_ir 0.2354239970445633 ms
+IR_PRED P12 REFUTED   cufft_cols_th 0.06518399715423584 ms
+IR_PRED P13 CONFIRMED halve0 0.006912000011652708 ms
+IR_PRED P14 CONFIRMED TR_G32 [True, True] TR_GIF [True, True]
+IR_PRED P15 CONFIRMED b512 0.8287605285644531 vs b256 0.7551665496826172
+IR_SCORE confirmed=13 refuted=2 unscored=0 | worth (pre-set): True
+GATE E1 MISSING no midway_env_extra.json
+GATE S1 PASS pass={'lean': True, 'lean_u1': True, 'lean_split': True}
+GATE S2 PASS ref_drift_pct=0.12
+GATE I1 PASS {'valid': True, 'G32': [True, True], 'GIF': [True, True], 'TR_G32': [True, True], 'TR_GIF': [True, True]} failures=0
+GATE I2 PASS seed1=2.8693 probe=2.9098184748242297 rel=0.01392
+GATE O1.ref MISSING no o1.2 run
+GATE O1.lean_u1 MISSING no o1.2 run
+GATE O1.lean32ek_fast MISSING no o1.2 run
+GATE O1.if32_25 MISSING no o1.2 run
+GATE O1.tilerows_if25 MISSING no o1.2 run
+GATE O1.tilerows_inrow_if25 MISSING no o1.2 run
+GATE O2.if32_25 MISSING no o1.2 run
+GATE O2.tilerows_if25 MISSING no o1.2 run
+GATE O2.tilerows_inrow_if25 MISSING no o1.2 run
+GATE O2.tilerows_inrow_if25_b32 MISSING no o1.2 run
+GATE O3.ref_b32 MISSING no batch-32 run
+GATE O3.tilerows_inrow_if25_b32 MISSING no batch-32 run
+PRED P1.ref CONFIRMED H100 4.2544 ms, A100 9.2897 ms, speedup 2.18 (predicted 2.3 [1.5, 3.2])
+PRED P1.lean_u1 CONFIRMED H100 2.9098 ms, A100 6.4063 ms, speedup 2.20 (predicted 2.3 [1.5, 3.2])
+PRED P1.lean32ek_fast CONFIRMED H100 1.4301 ms, A100 2.6961 ms, speedup 1.89 (predicted 2.1 [1.5, 2.7])
+PRED P1.if32_25 CONFIRMED H100 1.4136 ms, A100 2.7464 ms, speedup 1.94 (predicted 2.1 [1.5, 2.7])
+PRED P1.tilerows_if25 CONFIRMED H100 0.8370 ms, A100 1.5922 ms, speedup 1.90 (predicted 2.1 [1.5, 2.7])
+PRED P1.tilerows_inrow_if25 CONFIRMED H100 0.7570 ms, A100 1.4701 ms, speedup 1.94 (predicted 2.1 [1.5, 2.7])
+PRED P1.split_sum CONFIRMED sum 0.7628 vs eager 0.7552 ms; per op H100/A100 speedup: build_w=1.71 cufft_cols_w=2.08 cufft_cols_th=1.98 halve0=1.19 tile_rows_ir=1.77 cufft_cols_z=2.08 update=2.39
+PRED P1.cufft_version CONFIRMED cufft_version=11002
+PRED P2.ref MISSING predicted 2.157 [1.539, 3.308] s/step
+PRED P3.ref MISSING no o1.2 run
+PRED P2.lean_u1 MISSING predicted 1.545 [1.1, 2.37] s/step
+PRED P3.lean_u1 MISSING no o1.2 run
+PRED P2.lean32ek_fast MISSING predicted 0.8242 [0.6187, 1.182] s/step
+PRED P3.lean32ek_fast MISSING no o1.2 run
+PRED P2.if32_25 MISSING predicted 0.5998 [0.4443, 0.8673] s/step
+PRED P3.if32_25 MISSING no o1.2 run
+PRED P2.tilerows_if25 MISSING predicted 0.4511 [0.3273, 0.6608] s/step
+PRED P3.tilerows_if25 MISSING no o1.2 run
+PRED P2.tilerows_inrow_if25 MISSING predicted 0.4332 [0.3133, 0.636] s/step
+PRED P3.tilerows_inrow_if25 MISSING no o1.2 run
+PRED P2.ml_speedup MISSING no tilerows_inrow_if25 run
+PRED P2.direction MISSING no tilerows_inrow_if25 run
+PRED P3.b32_ratio.ref MISSING needs the b16 and b32 runs
+PRED P3.b32_hours.ref MISSING needs the b16 and b32 runs
+PRED P3.b32_ratio.tilerows_inrow_if25 MISSING needs the b16 and b32 runs
+PRED P3.b32_hours.tilerows_inrow_if25 MISSING needs the b16 and b32 runs
+PRED P3.b32_peak MISSING peaks=[] GiB (predicted [30, 60])
+MIDWAY3_SCORE gates_failed=0 gates_missing=13 confirmed=8 refuted=0 missing=19
+=== end 2026-12-10 00:07:37 (456 s)
+IR_JOB_DONE failures=0

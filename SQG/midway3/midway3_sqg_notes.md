@@ -10,6 +10,25 @@ Style as `SQG/polaris/polaris_sqg_notes.md`: every fact below is marked **confir
 
 ---
 
+## Update (2026-12-11): Job 2 (64870944) passed. First H100 solver timing
+
+- Ran on midway3-0423, 2026-12-10 00:00-00:07 (456 s). `IR_JOB_DONE failures=0`, `IR_PROBE_DONE failures=0`, `.err`
+  empty. **Confirmed** from `SQG/analysis/logs/midway3_inrow_64870944.out`; files in `results/midway3_inrow_64870944/`.
+- `CUDA_VISIBLE_DEVICES=0`, `SQG_MIDWAY_ENV_OK gpus=1xH100`. Co-tenants: **none** (`cotenants.txt` lists only this
+  job), so dropping `--exclusive` did not put other jobs beside this timing. Warp compile 4.0 s.
+- **Seed 1 (float64):** `SEED1_GATE_OK` for lean, lean_u1 and lean_split (bitwise, 4000-step long run rel 0). Per-call
+  ms: ref 4.254, lean 3.579 (1.19x), **lean_u1 2.869 (1.48x)**, lean_split 3.428 (1.24x). Optimizer step 2.050 to
+  1.385 s (1.48x).
+- **In-row probe (production cuFFT 11002):** G32 and GIF pass, theta valid. Eager ms: tilerows32 0.835, **inrow32
+  0.755** (ratio 0.905, `worth=True`), inrow32_if 0.757, b512 0.829 (slower than b256, as predicted). Graph: inrow32
+  0.735. `score_inrow`: 13 confirmed, **2 refuted**: P11 (`tile_rows_ir` 0.235 ms) and P12 (`cufft_cols_th` 0.065 ms),
+  both per-op split predictions; the end-to-end predictions (P9, P10) hold.
+- **H100 NVL vs A100 40 GB (P1 of `PREDICTIONS_midway3_timing.md`):** all 8 confirmed. Per-call speedups: ref 2.18,
+  lean_u1 2.20, lean32ek_fast 1.89, if32_25 1.94, tilerows_if25 1.90, tilerows_inrow_if25 1.94 (predicted 2.1-2.3).
+- Midway3 scorer: `gates_failed=0`, S1, S2 (ref drift 0.12 %), I1, I2 (seed1 vs probe 1.4 %) pass. **E1 MISSING is
+  expected**: it reads the `--probe` dir (Job 1, 64309350, where it passed); Job 2 passes only `--inrow`.
+- **Next:** Jobs 3A-3C (o1.2, 4 GPUs). The val store is now at `/project/rcc/mehta5/sqg_midway3/val_store/`.
+
 ## Update (2026-12-09): Job 1 passed, Job 2 failed on the GPU count
 
 - Both ran on midway3-0423 on 2026-12-03 (SLURM: COMPLETED 0:0 for both; the scripts exit 0 even when they fail).
@@ -103,6 +122,7 @@ Result dirs are gitignored (`results/`), so commit them with `git add -f`, as th
   midway3-0279, not an H100 result): nvmath 1.0.0 imports, cuFFT 11002 (as Polaris). It failed only the H100-name
   checks, as expected. Resubmitted: 64309350 (Job 1) and 64309352 (Job 2), independent.
 - **2026-12-03** - 64309350 passed (`failures=0`). 64309352 failed: 4 GPUs visible, `--expect-gpus 1` (see the update at the top).
+- **2026-12-10** - 64870944 (Job 2, no `--exclusive`) passed, `failures=0`, 456 s (see the 2026-12-11 update).
 
 ## 6. What failed and why
 

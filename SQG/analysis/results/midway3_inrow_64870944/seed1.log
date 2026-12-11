@@ -1,0 +1,13 @@
+2026-12-10 00:00:55.028967: W external/xla/xla/service/gpu/nvptx_compiler.cc:760] The NVIDIA driver's CUDA version is 12.2 which is older than the ptxas CUDA version (12.9.86). Because the driver is older than the ptxas version, XLA is disabling parallel compilation, which may slow down compilation. You should update your NVIDIA driver or use the NVIDIA-provided CUDA forward compatibility packages.
+seed1: NVIDIA H100 NVL, jax 0.4.28; preconditions OK (forcing in k_x columns < 5); synthetic IC: CFL 0.30, theta_rms 14.4
+SEED1_GATE_OK lean 1step_max_rel_l2=0.00e+00 40step_max_rel_l2=0.00e+00 bitwise480_random=True bitwise480_synthetic=True t_exact=True/True
+SEED1_GATE_OK lean_u1 1step_max_rel_l2=0.00e+00 40step_max_rel_l2=0.00e+00 bitwise480_random=True bitwise480_synthetic=True t_exact=True/True
+SEED1_GATE_OK lean_split 1step_max_rel_l2=0.00e+00 40step_max_rel_l2=0.00e+00 bitwise480_random=True bitwise480_synthetic=True t_exact=True/True
+SEED1_BENCH lean ms_ref=4.2544 ms_cand=3.5794 speedup=1.189 gate=OK
+SEED1_BENCH lean_u1 ms_ref=4.2544 ms_cand=2.8693 speedup=1.483 gate=OK
+SEED1_BENCH lean_split ms_ref=4.2544 ms_cand=3.4282 speedup=1.241 gate=OK
+SEED1_OPTSTEP lean_u1 s_ref=2.050 s_cand=1.385 speedup=1.480 (12 x 40 steps + coarse, median of 5)
+SEED1_LONG lean_u1 steps=4000 coarse_rel_l2=0.000e+00 energy_rel_diff=+0.000e+00 qh_rel_l2=0.000e+00 finite=True
+SEED1_LONG lean_split steps=4000 coarse_rel_l2=0.000e+00 energy_rel_diff=+0.000e+00 qh_rel_l2=0.000e+00 finite=True
+SEED1_LONG lean steps=4000 coarse_rel_l2=0.000e+00 energy_rel_diff=+0.000e+00 qh_rel_l2=0.000e+00 finite=True
+SEED1_DONE -> /project/rcc/mehta5/sqg_midway3/sqg_profile/inrow_64870944/seed1/seed1.json (4.4 min)

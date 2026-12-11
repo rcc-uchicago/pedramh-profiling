@@ -1,0 +1,248 @@
+{
+ "gates": [
+  {
+   "id": "E1",
+   "verdict": "MISSING",
+   "detail": "no midway_env_extra.json"
+  },
+  {
+   "id": "S1",
+   "verdict": "PASS",
+   "detail": "pass={'lean': True, 'lean_u1': True, 'lean_split': True}"
+  },
+  {
+   "id": "S2",
+   "verdict": "PASS",
+   "detail": "ref_drift_pct=0.12"
+  },
+  {
+   "id": "I1",
+   "verdict": "PASS",
+   "detail": "{'valid': True, 'G32': [True, True], 'GIF': [True, True], 'TR_G32': [True, True], 'TR_GIF': [True, True]} failures=0"
+  },
+  {
+   "id": "I2",
+   "verdict": "PASS",
+   "detail": "seed1=2.8693 probe=2.9098184748242297 rel=0.01392"
+  },
+  {
+   "id": "O1.ref",
+   "verdict": "MISSING",
+   "detail": "no o1.2 run"
+  },
+  {
+   "id": "O1.lean_u1",
+   "verdict": "MISSING",
+   "detail": "no o1.2 run"
+  },
+  {
+   "id": "O1.lean32ek_fast",
+   "verdict": "MISSING",
+   "detail": "no o1.2 run"
+  },
+  {
+   "id": "O1.if32_25",
+   "verdict": "MISSING",
+   "detail": "no o1.2 run"
+  },
+  {
+   "id": "O1.tilerows_if25",
+   "verdict": "MISSING",
+   "detail": "no o1.2 run"
+  },
+  {
+   "id": "O1.tilerows_inrow_if25",
+   "verdict": "MISSING",
+   "detail": "no o1.2 run"
+  },
+  {
+   "id": "O2.if32_25",
+   "verdict": "MISSING",
+   "detail": "no o1.2 run"
+  },
+  {
+   "id": "O2.tilerows_if25",
+   "verdict": "MISSING",
+   "detail": "no o1.2 run"
+  },
+  {
+   "id": "O2.tilerows_inrow_if25",
+   "verdict": "MISSING",
+   "detail": "no o1.2 run"
+  },
+  {
+   "id": "O2.tilerows_inrow_if25_b32",
+   "verdict": "MISSING",
+   "detail": "no o1.2 run"
+  },
+  {
+   "id": "O3.ref_b32",
+   "verdict": "MISSING",
+   "detail": "no batch-32 run"
+  },
+  {
+   "id": "O3.tilerows_inrow_if25_b32",
+   "verdict": "MISSING",
+   "detail": "no batch-32 run"
+  }
+ ],
+ "predictions": [
+  {
+   "id": "P1.ref",
+   "verdict": "CONFIRMED",
+   "detail": "H100 4.2544 ms, A100 9.2897 ms, speedup 2.18 (predicted 2.3 [1.5, 3.2])"
+  },
+  {
+   "id": "P1.lean_u1",
+   "verdict": "CONFIRMED",
+   "detail": "H100 2.9098 ms, A100 6.4063 ms, speedup 2.20 (predicted 2.3 [1.5, 3.2])"
+  },
+  {
+   "id": "P1.lean32ek_fast",
+   "verdict": "CONFIRMED",
+   "detail": "H100 1.4301 ms, A100 2.6961 ms, speedup 1.89 (predicted 2.1 [1.5, 2.7])"
+  },
+  {
+   "id": "P1.if32_25",
+   "verdict": "CONFIRMED",
+   "detail": "H100 1.4136 ms, A100 2.7464 ms, speedup 1.94 (predicted 2.1 [1.5, 2.7])"
+  },
+  {
+   "id": "P1.tilerows_if25",
+   "verdict": "CONFIRMED",
+   "detail": "H100 0.8370 ms, A100 1.5922 ms, speedup 1.90 (predicted 2.1 [1.5, 2.7])"
+  },
+  {
+   "id": "P1.tilerows_inrow_if25",
+   "verdict": "CONFIRMED",
+   "detail": "H100 0.7570 ms, A100 1.4701 ms, speedup 1.94 (predicted 2.1 [1.5, 2.7])"
+  },
+  {
+   "id": "P1.split_sum",
+   "verdict": "CONFIRMED",
+   "detail": "sum 0.7628 vs eager 0.7552 ms; per op H100/A100 speedup: build_w=1.71 cufft_cols_w=2.08 cufft_cols_th=1.98 halve0=1.19 tile_rows_ir=1.77 cufft_cols_z=2.08 update=2.39"
+  },
+  {
+   "id": "P1.cufft_version",
+   "verdict": "CONFIRMED",
+   "detail": "cufft_version=11002"
+  },
+  {
+   "id": "P2.ref",
+   "verdict": "MISSING",
+   "detail": "predicted 2.157 [1.539, 3.308] s/step"
+  },
+  {
+   "id": "P3.ref",
+   "verdict": "MISSING",
+   "detail": "no o1.2 run"
+  },
+  {
+   "id": "P2.lean_u1",
+   "verdict": "MISSING",
+   "detail": "predicted 1.545 [1.1, 2.37] s/step"
+  },
+  {
+   "id": "P3.lean_u1",
+   "verdict": "MISSING",
+   "detail": "no o1.2 run"
+  },
+  {
+   "id": "P2.lean32ek_fast",
+   "verdict": "MISSING",
+   "detail": "predicted 0.8242 [0.6187, 1.182] s/step"
+  },
+  {
+   "id": "P3.lean32ek_fast",
+   "verdict": "MISSING",
+   "detail": "no o1.2 run"
+  },
+  {
+   "id": "P2.if32_25",
+   "verdict": "MISSING",
+   "detail": "predicted 0.5998 [0.4443, 0.8673] s/step"
+  },
+  {
+   "id": "P3.if32_25",
+   "verdict": "MISSING",
+   "detail": "no o1.2 run"
+  },
+  {
+   "id": "P2.tilerows_if25",
+   "verdict": "MISSING",
+   "detail": "predicted 0.4511 [0.3273, 0.6608] s/step"
+  },
+  {
+   "id": "P3.tilerows_if25",
+   "verdict": "MISSING",
+   "detail": "no o1.2 run"
+  },
+  {
+   "id": "P2.tilerows_inrow_if25",
+   "verdict": "MISSING",
+   "detail": "predicted 0.4332 [0.3133, 0.636] s/step"
+  },
+  {
+   "id": "P3.tilerows_inrow_if25",
+   "verdict": "MISSING",
+   "detail": "no o1.2 run"
+  },
+  {
+   "id": "P2.ml_speedup",
+   "verdict": "MISSING",
+   "detail": "no tilerows_inrow_if25 run"
+  },
+  {
+   "id": "P2.direction",
+   "verdict": "MISSING",
+   "detail": "no tilerows_inrow_if25 run"
+  },
+  {
+   "id": "P3.b32_ratio.ref",
+   "verdict": "MISSING",
+   "detail": "needs the b16 and b32 runs"
+  },
+  {
+   "id": "P3.b32_hours.ref",
+   "verdict": "MISSING",
+   "detail": "needs the b16 and b32 runs"
+  },
+  {
+   "id": "P3.b32_ratio.tilerows_inrow_if25",
+   "verdict": "MISSING",
+   "detail": "needs the b16 and b32 runs"
+  },
+  {
+   "id": "P3.b32_hours.tilerows_inrow_if25",
+   "verdict": "MISSING",
+   "detail": "needs the b16 and b32 runs"
+  },
+  {
+   "id": "P3.b32_peak",
+   "verdict": "MISSING",
+   "detail": "peaks=[] GiB (predicted [30, 60])"
+  }
+ ],
+ "h100": {
+  "ms": {
+   "ref": 4.2544,
+   "lean_u1": 2.9098184748242297,
+   "lean32ek_fast": 1.4301229019959767,
+   "if32_25": 1.4136202136675518,
+   "tilerows_if25": 0.8370391082763671,
+   "tilerows_inrow_if25": 0.7569712066650391
+  },
+  "s_step": {},
+  "s_frame": {},
+  "hours_b16": {},
+  "hours_b32": {},
+  "s_step_b32": {}
+ },
+ "gates_failed": 0,
+ "gates_missing": 13,
+ "counts": {
+  "CONFIRMED": 8,
+  "REFUTED": 0,
+  "MISSING": 19
+ }
+}

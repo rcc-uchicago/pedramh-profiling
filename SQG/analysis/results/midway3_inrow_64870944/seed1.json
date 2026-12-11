@@ -1,0 +1,1276 @@
+{
+ "seed": 1,
+ "angle": "float64, JAX level, same mathematics",
+ "thresholds": {
+  "G1_1step_rel_l2_per_field": 1e-12,
+  "G2_40step_rel_l2_per_field": 1e-09,
+  "G3": "finite after 480 steps where the reference is finite",
+  "round1b_t_rel_tol": 1e-06,
+  "round1b_meta": "tc exact, level 2, |t - t_ref| <= tol at 1/40/480 steps; exact t = info"
+ },
+ "phases_s": {
+  "import": 9.4,
+  "states": 4.0,
+  "compile": 11.8,
+  "gate": 27.7,
+  "bench": 103.5,
+  "optstep": 20.6,
+  "long": 57.1
+ },
+ "device": "NVIDIA H100 NVL",
+ "jax": "0.4.28",
+ "N": 4096,
+ "stride": 40,
+ "calls_per_optstep": 12,
+ "asqg_py": "/project/rcc/mehta5/pedramh-profiling/.claude/worktrees/sqg/SQG/fixed_ring/A-SQG_data.py",
+ "variants": {
+  "lean": {},
+  "lean_u1": {
+   "unroll1": true
+  },
+  "lean_split": {
+   "split": true
+  }
+ },
+ "preconditions": {
+  "stepper_is_AB3": true,
+  "one_layer": true,
+  "filterfac_is_0": true,
+  "filtr_all_1": true,
+  "beta_is_0": true,
+  "ikQy_all_0": true,
+  "U_is_0": true,
+  "rek_is_0": true,
+  "f0_over_Nb_is_1": true,
+  "forcing_c128_1xNxnk": true,
+  "forcing_nonzero": true,
+  "forcing_pad_bitwise": {
+   "ok": true,
+   "ncol": 5,
+   "nonzero_entries": 14
+  },
+  "decay_real_f64_Nxnk": true
+ },
+ "synthetic_ic": {
+  "seed": 20261104,
+  "spectrum": "|theta_k| ~ k^(-4/3) exp(-(k/(KMAX/2))^2), 1 <= k <= KMAX, random phases",
+  "cfl": 0.3,
+  "umax": 43.94531249999999,
+  "theta_rms": 14.449624348826347,
+  "theta_max": 61.03208501642942,
+  "ablevel": 2,
+  "energy": 104.39582191109754
+ },
+ "random_ic_energy": 1.2043158888798452e-09,
+ "elapsed_s": 266.7,
+ "compile": {
+  "ref": {
+   "aot_compile_s": 9.7,
+   "hlo_40step_call": {
+    "fft": 5,
+    "copy": 21,
+    "full_field_copy": 5,
+    "fusion": 33,
+    "while": 1,
+    "conditional": 1,
+    "cosine": 0,
+    "pad": 3,
+    "custom_call": 0
+   },
+   "xla_cost_one_step": {
+    "flops": 67978838016.0,
+    "bytes accessed": 4229611520.0
+   }
+  },
+  "lean": {
+   "aot_compile_s": 0.64,
+   "hlo_40step_call": {
+    "fft": 20,
+    "copy": 7,
+    "full_field_copy": 3,
+    "fusion": 25,
+    "while": 1,
+    "conditional": 0,
+    "cosine": 0,
+    "pad": 4,
+    "custom_call": 0
+   },
+   "xla_cost_one_step": {
+    "flops": 67836141568.0,
+    "bytes accessed": 3894018048.0
+   }
+  },
+  "lean_u1": {
+   "aot_compile_s": 0.74,
+   "hlo_40step_call": {
+    "fft": 20,
+    "copy": 7,
+    "full_field_copy": 3,
+    "fusion": 31,
+    "while": 1,
+    "conditional": 0,
+    "cosine": 8,
+    "pad": 4,
+    "custom_call": 0
+   },
+   "xla_cost_one_step": {
+    "flops": 67886497792.0,
+    "bytes accessed": 3894018048.0
+   }
+  },
+  "lean_split": {
+   "aot_compile_s": 0.73,
+   "hlo_40step_call": {
+    "fft": 20,
+    "copy": 7,
+    "full_field_copy": 3,
+    "fusion": 29,
+    "while": 1,
+    "conditional": 0,
+    "cosine": 0,
+    "pad": 4,
+    "custom_call": 0
+   },
+   "xla_cost_one_step": {
+    "flops": 67836141568.0,
+    "bytes accessed": 4028301312.0
+   }
+  }
+ },
+ "ms_per_step_estimate_one_call": {
+  "ref": 4.088,
+  "lean": 3.46,
+  "lean_u1": 2.656,
+  "lean_split": 3.282
+ },
+ "gate": {
+  "lean": {
+   "pass": true,
+   "reason": null,
+   "1step": {
+    "random": {
+     "qh": {
+      "rel_l2": 0.0,
+      "max_abs": 0.0,
+      "where": [
+       0,
+       0,
+       0
+      ],
+      "ref_abs_there": 3.3000605019958633,
+      "finite": true,
+      "values_equal": true,
+      "bits_equal": true
+     },
+     "T0": {
+      "rel_l2": 0.0,
+      "max_abs": 0.0,
+      "where": [
+       0,
+       0,
+       0
+      ],
+      "ref_abs_there": 0.0,
+      "finite": true,
+      "values_equal": true,
+      "bits_equal": true
+     },
+     "T1": {
+      "rel_l2": 0.0,
+      "max_abs": 0.0,
+      "where": [
+       0,
+       0,
+       0
+      ],
+      "ref_abs_there": 0.0,
+      "finite": true,
+      "values_equal": true,
+      "bits_equal": true
+     },
+     "max_rel_l2": 0.0,
+     "worst_field": "qh",
+     "combined_rel_l2": 0.0,
+     "finite": true,
+     "values_equal": true,
+     "bits_equal": true,
+     "t_equal": true,
+     "t": 1.4999999621068127e-05,
+     "t_ref": 1.4999999621068127e-05,
+     "t_rel_diff": 0.0,
+     "tc_equal": true,
+     "ablevel": 2,
+     "meta_ok": true,
+     "T0_forced_modes_max_err_over_F": 0.0
+    },
+    "synthetic": {
+     "qh": {
+      "rel_l2": 0.0,
+      "max_abs": 0.0,
+      "where": [
+       0,
+       0,
+       0
+      ],
+      "ref_abs_there": 0.0,
+      "finite": true,
+      "values_equal": true,
+      "bits_equal": true
+     },
+     "T0": {
+      "rel_l2": 0.0,
+      "max_abs": 0.0,
+      "where": [
+       0,
+       0,
+       0
+      ],
+      "ref_abs_there": 0.0,
+      "finite": true,
+      "values_equal": true,
+      "bits_equal": true
+     },
+     "T1": {
+      "rel_l2": 0.0,
+      "max_abs": 0.0,
+      "where": [
+       0,
+       0,
+       0
+      ],
+      "ref_abs_there": 0.0,
+      "finite": true,
+      "values_equal": true,
+      "bits_equal": true
+     },
+     "max_rel_l2": 0.0,
+     "worst_field": "qh",
+     "combined_rel_l2": 0.0,
+     "finite": true,
+     "values_equal": true,
+     "bits_equal": true,
+     "t_equal": true,
+     "t": 1.4999999621068127e-05,
+     "t_ref": 1.4999999621068127e-05,
+     "t_rel_diff": 0.0,
+     "tc_equal": true,
+     "ablevel": 2,
+     "meta_ok": true,
+     "T0_forced_modes_max_err_over_F": 0.0
+    }
+   },
+   "40step": {
+    "random": {
+     "qh": {
+      "rel_l2": 0.0,
+      "max_abs": 0.0,
+      "where": [
+       0,
+       0,
+       0
+      ],
+      "ref_abs_there": 3.3000605019958633,
+      "finite": true,
+      "values_equal": true,
+      "bits_equal": true
+     },
+     "T0": {
+      "rel_l2": 0.0,
+      "max_abs": 0.0,
+      "where": [
+       0,
+       0,
+       0
+      ],
+      "ref_abs_there": 0.0,
+      "finite": true,
+      "values_equal": true,
+      "bits_equal": true
+     },
+     "T1": {
+      "rel_l2": 0.0,
+      "max_abs": 0.0,
+      "where": [
+       0,
+       0,
+       0
+      ],
+      "ref_abs_there": 0.0,
+      "finite": true,
+      "values_equal": true,
+      "bits_equal": true
+     },
+     "max_rel_l2": 0.0,
+     "worst_field": "qh",
+     "combined_rel_l2": 0.0,
+     "finite": true,
+     "values_equal": true,
+     "bits_equal": true,
+     "t_equal": true,
+     "t": 0.00020999992557335645,
+     "t_ref": 0.00020999992557335645,
+     "t_rel_diff": 0.0,
+     "tc_equal": true,
+     "ablevel": 2,
+     "meta_ok": true
+    },
+    "synthetic": {
+     "qh": {
+      "rel_l2": 0.0,
+      "max_abs": 0.0,
+      "where": [
+       0,
+       0,
+       0
+      ],
+      "ref_abs_there": 0.0,
+      "finite": true,
+      "values_equal": true,
+      "bits_equal": true
+     },
+     "T0": {
+      "rel_l2": 0.0,
+      "max_abs": 0.0,
+      "where": [
+       0,
+       0,
+       0
+      ],
+      "ref_abs_there": 0.0,
+      "finite": true,
+      "values_equal": true,
+      "bits_equal": true
+     },
+     "T1": {
+      "rel_l2": 0.0,
+      "max_abs": 0.0,
+      "where": [
+       0,
+       0,
+       0
+      ],
+      "ref_abs_there": 0.0,
+      "finite": true,
+      "values_equal": true,
+      "bits_equal": true
+     },
+     "max_rel_l2": 0.0,
+     "worst_field": "qh",
+     "combined_rel_l2": 0.0,
+     "finite": true,
+     "values_equal": true,
+     "bits_equal": true,
+     "t_equal": true,
+     "t": 0.00020999992557335645,
+     "t_ref": 0.00020999992557335645,
+     "t_rel_diff": 0.0,
+     "tc_equal": true,
+     "ablevel": 2,
+     "meta_ok": true
+    }
+   },
+   "480step": {
+    "random": {
+     "qh": {
+      "rel_l2": 0.0,
+      "max_abs": 0.0,
+      "where": [
+       0,
+       0,
+       0
+      ],
+      "ref_abs_there": 3.3000605019958633,
+      "finite": true,
+      "values_equal": true,
+      "bits_equal": true
+     },
+     "T0": {
+      "rel_l2": 0.0,
+      "max_abs": 0.0,
+      "where": [
+       0,
+       0,
+       0
+      ],
+      "ref_abs_there": 0.0,
+      "finite": true,
+      "values_equal": true,
+      "bits_equal": true
+     },
+     "T1": {
+      "rel_l2": 0.0,
+      "max_abs": 0.0,
+      "where": [
+       0,
+       0,
+       0
+      ],
+      "ref_abs_there": 0.0,
+      "finite": true,
+      "values_equal": true,
+      "bits_equal": true
+     },
+     "max_rel_l2": 0.0,
+     "worst_field": "qh",
+     "combined_rel_l2": 0.0,
+     "finite": true,
+     "values_equal": true,
+     "bits_equal": true,
+     "t_equal": true,
+     "t": 0.0024100092705339193,
+     "t_ref": 0.0024100092705339193,
+     "t_rel_diff": 0.0,
+     "tc_equal": true,
+     "ablevel": 2,
+     "meta_ok": true,
+     "ref_finite": true,
+     "coarse_rel_l2": 0.0,
+     "energy_rel_diff": 0.0
+    },
+    "synthetic": {
+     "qh": {
+      "rel_l2": 0.0,
+      "max_abs": 0.0,
+      "where": [
+       0,
+       0,
+       0
+      ],
+      "ref_abs_there": 0.0,
+      "finite": true,
+      "values_equal": true,
+      "bits_equal": true
+     },
+     "T0": {
+      "rel_l2": 0.0,
+      "max_abs": 0.0,
+      "where": [
+       0,
+       0,
+       0
+      ],
+      "ref_abs_there": 0.0,
+      "finite": true,
+      "values_equal": true,
+      "bits_equal": true
+     },
+     "T1": {
+      "rel_l2": 0.0,
+      "max_abs": 0.0,
+      "where": [
+       0,
+       0,
+       0
+      ],
+      "ref_abs_there": 0.0,
+      "finite": true,
+      "values_equal": true,
+      "bits_equal": true
+     },
+     "max_rel_l2": 0.0,
+     "worst_field": "qh",
+     "combined_rel_l2": 0.0,
+     "finite": true,
+     "values_equal": true,
+     "bits_equal": true,
+     "t_equal": true,
+     "t": 0.0024100092705339193,
+     "t_ref": 0.0024100092705339193,
+     "t_rel_diff": 0.0,
+     "tc_equal": true,
+     "ablevel": 2,
+     "meta_ok": true,
+     "ref_finite": true,
+     "coarse_rel_l2": 0.0,
+     "energy_rel_diff": 0.0
+    }
+   }
+  },
+  "lean_u1": {
+   "pass": true,
+   "reason": null,
+   "1step": {
+    "random": {
+     "qh": {
+      "rel_l2": 0.0,
+      "max_abs": 0.0,
+      "where": [
+       0,
+       0,
+       0
+      ],
+      "ref_abs_there": 3.3000605019958633,
+      "finite": true,
+      "values_equal": true,
+      "bits_equal": true
+     },
+     "T0": {
+      "rel_l2": 0.0,
+      "max_abs": 0.0,
+      "where": [
+       0,
+       0,
+       0
+      ],
+      "ref_abs_there": 0.0,
+      "finite": true,
+      "values_equal": true,
+      "bits_equal": true
+     },
+     "T1": {
+      "rel_l2": 0.0,
+      "max_abs": 0.0,
+      "where": [
+       0,
+       0,
+       0
+      ],
+      "ref_abs_there": 0.0,
+      "finite": true,
+      "values_equal": true,
+      "bits_equal": true
+     },
+     "max_rel_l2": 0.0,
+     "worst_field": "qh",
+     "combined_rel_l2": 0.0,
+     "finite": true,
+     "values_equal": true,
+     "bits_equal": true,
+     "t_equal": true,
+     "t": 1.4999999621068127e-05,
+     "t_ref": 1.4999999621068127e-05,
+     "t_rel_diff": 0.0,
+     "tc_equal": true,
+     "ablevel": 2,
+     "meta_ok": true,
+     "T0_forced_modes_max_err_over_F": 0.0
+    },
+    "synthetic": {
+     "qh": {
+      "rel_l2": 0.0,
+      "max_abs": 0.0,
+      "where": [
+       0,
+       0,
+       0
+      ],
+      "ref_abs_there": 0.0,
+      "finite": true,
+      "values_equal": true,
+      "bits_equal": true
+     },
+     "T0": {
+      "rel_l2": 0.0,
+      "max_abs": 0.0,
+      "where": [
+       0,
+       0,
+       0
+      ],
+      "ref_abs_there": 0.0,
+      "finite": true,
+      "values_equal": true,
+      "bits_equal": true
+     },
+     "T1": {
+      "rel_l2": 0.0,
+      "max_abs": 0.0,
+      "where": [
+       0,
+       0,
+       0
+      ],
+      "ref_abs_there": 0.0,
+      "finite": true,
+      "values_equal": true,
+      "bits_equal": true
+     },
+     "max_rel_l2": 0.0,
+     "worst_field": "qh",
+     "combined_rel_l2": 0.0,
+     "finite": true,
+     "values_equal": true,
+     "bits_equal": true,
+     "t_equal": true,
+     "t": 1.4999999621068127e-05,
+     "t_ref": 1.4999999621068127e-05,
+     "t_rel_diff": 0.0,
+     "tc_equal": true,
+     "ablevel": 2,
+     "meta_ok": true,
+     "T0_forced_modes_max_err_over_F": 0.0
+    }
+   },
+   "40step": {
+    "random": {
+     "qh": {
+      "rel_l2": 0.0,
+      "max_abs": 0.0,
+      "where": [
+       0,
+       0,
+       0
+      ],
+      "ref_abs_there": 3.3000605019958633,
+      "finite": true,
+      "values_equal": true,
+      "bits_equal": true
+     },
+     "T0": {
+      "rel_l2": 0.0,
+      "max_abs": 0.0,
+      "where": [
+       0,
+       0,
+       0
+      ],
+      "ref_abs_there": 0.0,
+      "finite": true,
+      "values_equal": true,
+      "bits_equal": true
+     },
+     "T1": {
+      "rel_l2": 0.0,
+      "max_abs": 0.0,
+      "where": [
+       0,
+       0,
+       0
+      ],
+      "ref_abs_there": 0.0,
+      "finite": true,
+      "values_equal": true,
+      "bits_equal": true
+     },
+     "max_rel_l2": 0.0,
+     "worst_field": "qh",
+     "combined_rel_l2": 0.0,
+     "finite": true,
+     "values_equal": true,
+     "bits_equal": true,
+     "t_equal": true,
+     "t": 0.00020999992557335645,
+     "t_ref": 0.00020999992557335645,
+     "t_rel_diff": 0.0,
+     "tc_equal": true,
+     "ablevel": 2,
+     "meta_ok": true
+    },
+    "synthetic": {
+     "qh": {
+      "rel_l2": 0.0,
+      "max_abs": 0.0,
+      "where": [
+       0,
+       0,
+       0
+      ],
+      "ref_abs_there": 0.0,
+      "finite": true,
+      "values_equal": true,
+      "bits_equal": true
+     },
+     "T0": {
+      "rel_l2": 0.0,
+      "max_abs": 0.0,
+      "where": [
+       0,
+       0,
+       0
+      ],
+      "ref_abs_there": 0.0,
+      "finite": true,
+      "values_equal": true,
+      "bits_equal": true
+     },
+     "T1": {
+      "rel_l2": 0.0,
+      "max_abs": 0.0,
+      "where": [
+       0,
+       0,
+       0
+      ],
+      "ref_abs_there": 0.0,
+      "finite": true,
+      "values_equal": true,
+      "bits_equal": true
+     },
+     "max_rel_l2": 0.0,
+     "worst_field": "qh",
+     "combined_rel_l2": 0.0,
+     "finite": true,
+     "values_equal": true,
+     "bits_equal": true,
+     "t_equal": true,
+     "t": 0.00020999992557335645,
+     "t_ref": 0.00020999992557335645,
+     "t_rel_diff": 0.0,
+     "tc_equal": true,
+     "ablevel": 2,
+     "meta_ok": true
+    }
+   },
+   "480step": {
+    "random": {
+     "qh": {
+      "rel_l2": 0.0,
+      "max_abs": 0.0,
+      "where": [
+       0,
+       0,
+       0
+      ],
+      "ref_abs_there": 3.3000605019958633,
+      "finite": true,
+      "values_equal": true,
+      "bits_equal": true
+     },
+     "T0": {
+      "rel_l2": 0.0,
+      "max_abs": 0.0,
+      "where": [
+       0,
+       0,
+       0
+      ],
+      "ref_abs_there": 0.0,
+      "finite": true,
+      "values_equal": true,
+      "bits_equal": true
+     },
+     "T1": {
+      "rel_l2": 0.0,
+      "max_abs": 0.0,
+      "where": [
+       0,
+       0,
+       0
+      ],
+      "ref_abs_there": 0.0,
+      "finite": true,
+      "values_equal": true,
+      "bits_equal": true
+     },
+     "max_rel_l2": 0.0,
+     "worst_field": "qh",
+     "combined_rel_l2": 0.0,
+     "finite": true,
+     "values_equal": true,
+     "bits_equal": true,
+     "t_equal": true,
+     "t": 0.0024100092705339193,
+     "t_ref": 0.0024100092705339193,
+     "t_rel_diff": 0.0,
+     "tc_equal": true,
+     "ablevel": 2,
+     "meta_ok": true,
+     "ref_finite": true,
+     "coarse_rel_l2": 0.0,
+     "energy_rel_diff": 0.0
+    },
+    "synthetic": {
+     "qh": {
+      "rel_l2": 0.0,
+      "max_abs": 0.0,
+      "where": [
+       0,
+       0,
+       0
+      ],
+      "ref_abs_there": 0.0,
+      "finite": true,
+      "values_equal": true,
+      "bits_equal": true
+     },
+     "T0": {
+      "rel_l2": 0.0,
+      "max_abs": 0.0,
+      "where": [
+       0,
+       0,
+       0
+      ],
+      "ref_abs_there": 0.0,
+      "finite": true,
+      "values_equal": true,
+      "bits_equal": true
+     },
+     "T1": {
+      "rel_l2": 0.0,
+      "max_abs": 0.0,
+      "where": [
+       0,
+       0,
+       0
+      ],
+      "ref_abs_there": 0.0,
+      "finite": true,
+      "values_equal": true,
+      "bits_equal": true
+     },
+     "max_rel_l2": 0.0,
+     "worst_field": "qh",
+     "combined_rel_l2": 0.0,
+     "finite": true,
+     "values_equal": true,
+     "bits_equal": true,
+     "t_equal": true,
+     "t": 0.0024100092705339193,
+     "t_ref": 0.0024100092705339193,
+     "t_rel_diff": 0.0,
+     "tc_equal": true,
+     "ablevel": 2,
+     "meta_ok": true,
+     "ref_finite": true,
+     "coarse_rel_l2": 0.0,
+     "energy_rel_diff": 0.0
+    }
+   }
+  },
+  "lean_split": {
+   "pass": true,
+   "reason": null,
+   "1step": {
+    "random": {
+     "qh": {
+      "rel_l2": 0.0,
+      "max_abs": 0.0,
+      "where": [
+       0,
+       0,
+       0
+      ],
+      "ref_abs_there": 3.3000605019958633,
+      "finite": true,
+      "values_equal": true,
+      "bits_equal": true
+     },
+     "T0": {
+      "rel_l2": 0.0,
+      "max_abs": 0.0,
+      "where": [
+       0,
+       0,
+       0
+      ],
+      "ref_abs_there": 0.0,
+      "finite": true,
+      "values_equal": true,
+      "bits_equal": true
+     },
+     "T1": {
+      "rel_l2": 0.0,
+      "max_abs": 0.0,
+      "where": [
+       0,
+       0,
+       0
+      ],
+      "ref_abs_there": 0.0,
+      "finite": true,
+      "values_equal": true,
+      "bits_equal": true
+     },
+     "max_rel_l2": 0.0,
+     "worst_field": "qh",
+     "combined_rel_l2": 0.0,
+     "finite": true,
+     "values_equal": true,
+     "bits_equal": true,
+     "t_equal": true,
+     "t": 1.4999999621068127e-05,
+     "t_ref": 1.4999999621068127e-05,
+     "t_rel_diff": 0.0,
+     "tc_equal": true,
+     "ablevel": 2,
+     "meta_ok": true,
+     "T0_forced_modes_max_err_over_F": 0.0
+    },
+    "synthetic": {
+     "qh": {
+      "rel_l2": 0.0,
+      "max_abs": 0.0,
+      "where": [
+       0,
+       0,
+       0
+      ],
+      "ref_abs_there": 0.0,
+      "finite": true,
+      "values_equal": true,
+      "bits_equal": true
+     },
+     "T0": {
+      "rel_l2": 0.0,
+      "max_abs": 0.0,
+      "where": [
+       0,
+       0,
+       0
+      ],
+      "ref_abs_there": 0.0,
+      "finite": true,
+      "values_equal": true,
+      "bits_equal": true
+     },
+     "T1": {
+      "rel_l2": 0.0,
+      "max_abs": 0.0,
+      "where": [
+       0,
+       0,
+       0
+      ],
+      "ref_abs_there": 0.0,
+      "finite": true,
+      "values_equal": true,
+      "bits_equal": true
+     },
+     "max_rel_l2": 0.0,
+     "worst_field": "qh",
+     "combined_rel_l2": 0.0,
+     "finite": true,
+     "values_equal": true,
+     "bits_equal": true,
+     "t_equal": true,
+     "t": 1.4999999621068127e-05,
+     "t_ref": 1.4999999621068127e-05,
+     "t_rel_diff": 0.0,
+     "tc_equal": true,
+     "ablevel": 2,
+     "meta_ok": true,
+     "T0_forced_modes_max_err_over_F": 0.0
+    }
+   },
+   "40step": {
+    "random": {
+     "qh": {
+      "rel_l2": 0.0,
+      "max_abs": 0.0,
+      "where": [
+       0,
+       0,
+       0
+      ],
+      "ref_abs_there": 3.3000605019958633,
+      "finite": true,
+      "values_equal": true,
+      "bits_equal": true
+     },
+     "T0": {
+      "rel_l2": 0.0,
+      "max_abs": 0.0,
+      "where": [
+       0,
+       0,
+       0
+      ],
+      "ref_abs_there": 0.0,
+      "finite": true,
+      "values_equal": true,
+      "bits_equal": true
+     },
+     "T1": {
+      "rel_l2": 0.0,
+      "max_abs": 0.0,
+      "where": [
+       0,
+       0,
+       0
+      ],
+      "ref_abs_there": 0.0,
+      "finite": true,
+      "values_equal": true,
+      "bits_equal": true
+     },
+     "max_rel_l2": 0.0,
+     "worst_field": "qh",
+     "combined_rel_l2": 0.0,
+     "finite": true,
+     "values_equal": true,
+     "bits_equal": true,
+     "t_equal": true,
+     "t": 0.00020999992557335645,
+     "t_ref": 0.00020999992557335645,
+     "t_rel_diff": 0.0,
+     "tc_equal": true,
+     "ablevel": 2,
+     "meta_ok": true
+    },
+    "synthetic": {
+     "qh": {
+      "rel_l2": 0.0,
+      "max_abs": 0.0,
+      "where": [
+       0,
+       0,
+       0
+      ],
+      "ref_abs_there": 0.0,
+      "finite": true,
+      "values_equal": true,
+      "bits_equal": true
+     },
+     "T0": {
+      "rel_l2": 0.0,
+      "max_abs": 0.0,
+      "where": [
+       0,
+       0,
+       0
+      ],
+      "ref_abs_there": 0.0,
+      "finite": true,
+      "values_equal": true,
+      "bits_equal": true
+     },
+     "T1": {
+      "rel_l2": 0.0,
+      "max_abs": 0.0,
+      "where": [
+       0,
+       0,
+       0
+      ],
+      "ref_abs_there": 0.0,
+      "finite": true,
+      "values_equal": true,
+      "bits_equal": true
+     },
+     "max_rel_l2": 0.0,
+     "worst_field": "qh",
+     "combined_rel_l2": 0.0,
+     "finite": true,
+     "values_equal": true,
+     "bits_equal": true,
+     "t_equal": true,
+     "t": 0.00020999992557335645,
+     "t_ref": 0.00020999992557335645,
+     "t_rel_diff": 0.0,
+     "tc_equal": true,
+     "ablevel": 2,
+     "meta_ok": true
+    }
+   },
+   "480step": {
+    "random": {
+     "qh": {
+      "rel_l2": 0.0,
+      "max_abs": 0.0,
+      "where": [
+       0,
+       0,
+       0
+      ],
+      "ref_abs_there": 3.3000605019958633,
+      "finite": true,
+      "values_equal": true,
+      "bits_equal": true
+     },
+     "T0": {
+      "rel_l2": 0.0,
+      "max_abs": 0.0,
+      "where": [
+       0,
+       0,
+       0
+      ],
+      "ref_abs_there": 0.0,
+      "finite": true,
+      "values_equal": true,
+      "bits_equal": true
+     },
+     "T1": {
+      "rel_l2": 0.0,
+      "max_abs": 0.0,
+      "where": [
+       0,
+       0,
+       0
+      ],
+      "ref_abs_there": 0.0,
+      "finite": true,
+      "values_equal": true,
+      "bits_equal": true
+     },
+     "max_rel_l2": 0.0,
+     "worst_field": "qh",
+     "combined_rel_l2": 0.0,
+     "finite": true,
+     "values_equal": true,
+     "bits_equal": true,
+     "t_equal": true,
+     "t": 0.0024100092705339193,
+     "t_ref": 0.0024100092705339193,
+     "t_rel_diff": 0.0,
+     "tc_equal": true,
+     "ablevel": 2,
+     "meta_ok": true,
+     "ref_finite": true,
+     "coarse_rel_l2": 0.0,
+     "energy_rel_diff": 0.0
+    },
+    "synthetic": {
+     "qh": {
+      "rel_l2": 0.0,
+      "max_abs": 0.0,
+      "where": [
+       0,
+       0,
+       0
+      ],
+      "ref_abs_there": 0.0,
+      "finite": true,
+      "values_equal": true,
+      "bits_equal": true
+     },
+     "T0": {
+      "rel_l2": 0.0,
+      "max_abs": 0.0,
+      "where": [
+       0,
+       0,
+       0
+      ],
+      "ref_abs_there": 0.0,
+      "finite": true,
+      "values_equal": true,
+      "bits_equal": true
+     },
+     "T1": {
+      "rel_l2": 0.0,
+      "max_abs": 0.0,
+      "where": [
+       0,
+       0,
+       0
+      ],
+      "ref_abs_there": 0.0,
+      "finite": true,
+      "values_equal": true,
+      "bits_equal": true
+     },
+     "max_rel_l2": 0.0,
+     "worst_field": "qh",
+     "combined_rel_l2": 0.0,
+     "finite": true,
+     "values_equal": true,
+     "bits_equal": true,
+     "t_equal": true,
+     "t": 0.0024100092705339193,
+     "t_ref": 0.0024100092705339193,
+     "t_rel_diff": 0.0,
+     "tc_equal": true,
+     "ablevel": 2,
+     "meta_ok": true,
+     "ref_finite": true,
+     "coarse_rel_l2": 0.0,
+     "energy_rel_diff": 0.0
+    }
+   }
+  }
+ },
+ "bench": {
+  "calls": 60,
+  "repeats": 3,
+  "init": "random",
+  "ms_per_step": {
+   "ref": 4.2544,
+   "lean": 3.5794,
+   "lean_u1": 2.8693,
+   "lean_split": 3.4282
+  },
+  "repeats_ms": {
+   "ref": [
+    4.2548,
+    4.2544,
+    4.2537
+   ],
+   "lean": [
+    3.5794,
+    3.5793,
+    3.5795
+   ],
+   "lean_u1": [
+    2.8693,
+    2.8692,
+    2.8694
+   ],
+   "lean_split": [
+    3.4282,
+    3.4281,
+    3.4283
+   ]
+  },
+  "speedup": {
+   "lean": 1.1886,
+   "lean_u1": 1.4827,
+   "lean_split": 1.241
+  },
+  "ms_per_step_ref_again": 4.2594,
+  "ref_drift_pct": 0.12
+ },
+ "best_passing_variant": "lean_u1",
+ "optstep": {
+  "ref": {
+   "s_median": 2.0498,
+   "s_all": [
+    2.0495,
+    2.051,
+    2.0499,
+    2.0498,
+    2.0487
+   ]
+  },
+  "lean_u1": {
+   "s_median": 1.3852,
+   "s_all": [
+    1.3862,
+    1.3852,
+    1.3858,
+    1.3839,
+    1.3831
+   ]
+  },
+  "speedup": 1.4798,
+  "variant": "lean_u1",
+  "reps": 5
+ },
+ "long": {
+  "steps": 4000,
+  "init": "synthetic",
+  "energy_t0": 104.39582191109754,
+  "variants": {
+   "lean_u1": {
+    "finite": true,
+    "coarse_rel_l2": 0.0,
+    "energy": 101.58940221977339,
+    "qh_rel_l2": 0.0,
+    "energy_rel_diff": 0.0
+   },
+   "lean_split": {
+    "finite": true,
+    "coarse_rel_l2": 0.0,
+    "energy": 101.58940221977339,
+    "qh_rel_l2": 0.0,
+    "energy_rel_diff": 0.0
+   },
+   "lean": {
+    "finite": true,
+    "coarse_rel_l2": 0.0,
+    "energy": 101.58940221977339,
+    "qh_rel_l2": 0.0,
+    "energy_rel_diff": 0.0
+   }
+  },
+  "ref_energy": 101.58940221977339,
+  "ref_energy_change_from_t0": -0.026882490505358292,
+  "ref_finite": true
+ },
+ "jax_memory_GiB": {
+  "bytes_in_use": 2.48,
+  "peak_bytes_in_use": 4.23,
+  "bytes_limit": 69.76
+ }
+}
