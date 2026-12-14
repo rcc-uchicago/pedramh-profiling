@@ -430,6 +430,68 @@ dry air that helped the stratosphere in study 7.
 
 ## Study 11 — Hiding surface or flux fields from the network's inputs
 
+### How we chose which inputs to hide
+
+Before training anything, we ran two short tests on the epoch-40 model: dry air fixed in training, lowest three Z3
+levels recomputed in rollouts. Both ran from 16 start dates in 2044 and followed the forecast for 5 days. Neither
+retrained the model, so they show how much the *existing* model leans on each input, not what a model trained
+without it could do.
+
+The candidates were the two solar fluxes, which the original design listed as outputs only, plus five near-surface
+fields that are partly derivable from the rest of the state. Each candidate input was tested in four ways:
+- **How much the model reads it.** We swapped the input for its value 6 hours earlier and measured how far the rest
+  of the forecast moved, relative to the same test on ten ordinary state fields. 1× means it matters about as much as
+  a typical temperature or wind level.
+- **The cost of taking it away.** At every step we gave the model that field from the same date and hour one year
+  earlier (2043), so the field carries no information about the current weather. The number is the error of the
+  core forecast (surface pressure, temperature, winds, humidity) at 24 hours, divided by the normal error. Below 1.02
+  is cheap, 1.02–1.05 moderate, above 1.05 costly.
+- **Its own error when taken away.** The same test, measuring that field's own forecast error.
+- **Whether its errors leak into the rest.** At every step we fed the model the *true* value instead of its own
+  prediction and measured the core error at 5 days. If that error falls by more than it does when the same is done
+  for core fields (below 0.976 here), the field's own mistakes are feeding back into the rest of the atmosphere.
+
+| field | how much the model reads it | cost of taking it away (core error at 24 h) | its own error when taken away (24 h) | core error at 5 days when given the true value | what the test said |
+|---|---|---|---|---|---|
+| net solar flux at model top | 11.7× | 1.12, costly | 1.17× | 1.026, no leak | keep as input |
+| net solar flux at top of atmosphere | 11.8× | 1.12, costly | 1.15× | 1.021, no leak | keep as input |
+| column water vapour | 1.4× | **1.42, costly** | 6.2× | **0.947, leaks** | unclear: costly, but an error path |
+| sea-level pressure | 2.5× | **1.97, costly** | 11.0× | **0.945, leaks** | unclear: costly, but an error path |
+| 2-m temperature | 1.2× | 1.03, moderate | 2.0× | 0.999, no leak | unclear |
+| 2-m relative humidity | 1.6× | 1.05, moderate | 2.8× | 0.998, no leak | unclear |
+| 10-m wind speed | 0.4× | 1.02, cheap | 1.8× | 1.005, no leak | candidate to drop |
+| *all seven at once* | — | 2.20 | 5.7× | 0.902 | — |
+| *for reference: surface pressure* | 0.3× | 1.05 | — | 0.998 | — |
+| *for reference: temperature, level 10* | 1.1× | 1.32 | — | 0.965 | — |
+| *for reference: east-west wind, level 10* | 1.3× | 1.46 | — | 0.928 | — |
+
+A further check on the two fluxes swapped them for their value 24 hours earlier, when the sun is in the same place.
+The forecast reacted just as strongly (1.18 times the 6-hour response). So the model reads genuine cloud information
+from the fluxes, not just the time of day.
+
+**What we took from this.**
+- **The two fluxes are the model's only direct view of clouds,** and it uses them heavily. The test said keep them
+  as inputs.
+- **Column water vapour and sea-level pressure are expensive to remove, but they are error paths.** Feeding the model
+  their true values cut the 5-day error by about 5%, as much as for a core field. Hiding them might therefore help
+  long simulations even though it hurts the first day. An untrained test cannot settle that.
+- **2-m temperature and 2-m humidity are moderate and do not leak.**
+- **10-m wind speed was the only clear candidate to drop.** It is in neither training run below; it remains untested.
+
+Because no test on an existing model could answer the question, we decided on full training runs from scratch: one
+with the two fluxes hidden and one with the four surface fields hidden. Keeping the two groups apart means a bad
+result can be traced to one of them.
+
+The setup and results of both tests are in `probes/`:
+- `flux_input_probe_2026-12-02/`: how much the model reads each input;
+- `flux_diag_probe_2026-12-02/`: cost, own error and leaks.
+
+Each folder has the test plan written before the run (`PREREG.md`), the script, the job file and `results.json`.
+The per-group loss shares that motivated the weighting studies are in
+[`../2026-12-01_channel_weighting/SYNTHESIS.md`](../2026-12-01_channel_weighting/SYNTHESIS.md).
+
+### The comparison
+
 **What we compared.** Two more training runs, identical to the study-10 retrain except that the network cannot read
 some inputs:
 - **surface inputs hidden:** 2-m temperature, 2-m relative humidity, sea-level pressure and column water vapour;
