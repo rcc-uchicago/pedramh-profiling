@@ -1,217 +1,172 @@
 # pedramh-profiling
 
-GPU bring-up, profiling and optimization for the Pedram Hassanzadeh group's
-weather-forecasting models, on **RCC Midway (SLURM)** and **ALCF Polaris (PBS)**.
+This repository holds our work on **makani-SFNO**, a neural-network emulator of the E3SM climate model, trained and
+run on **ALCF Polaris** (PBS). Earlier phases of the project brought up other weather models (S2S, PanguWeather, SI,
+PhysicsNeMo, ACE2) on RCC Midway and Polaris; their code is still here, but makani-SFNO in
+[`makani_sfno/`](makani_sfno/) is the current focus.
 
-> ## 🧭 Returning after a while? Start here (updated 2026-09-02)
->
-> **The focus is now `makani_sfno/` on Polaris.** The repo has grown well beyond the
-> three-model S2S monorepo this README used to describe.
->
-> **Read in this order:**
-> 1. **[`TODO.md`](TODO.md)** — what to do next, priority first. One file, P0 at the top.
-> 2. **[`CHANGELOG.md`](CHANGELOG.md)** — what happened, newest first. The shared memory:
->    measured results, failed approaches, and corrections.
-> 3. **[`makani_bench_report.md`](makani_bench_report.md)** — the current measured evidence
->    (start at §0a for column units, §5 for the results that set the production config).
-> 4. **[`polaris_pbs_notes.md`](polaris_pbs_notes.md)** — **the durable Polaris reference.**
->    Cluster facts, queues, env repair. *Cite this, not a handoff prompt.*
-> 5. **[`CLAUDE.md`](CLAUDE.md)** / **[`DESIGN.md`](DESIGN.md)** — how to work here / what & why.
->
-> **Where the current work is:** makani-SFNO trains on E3SM on **1 Polaris node**, batch 32
-> (`polaris_makani_1node_production_handoff.md`). The headline result is counter-intuitive and
-> worth knowing before planning anything: **at a fixed batch size, adding nodes made training
-> slower** — so production moved from 128 nodes to 1, for 16× the optimizer updates at ~20% of
-> the node-hours.
+## 1. Start Here
 
-## Layout
+Read in this order:
+1. **[`makani_sfno/docs/2026-12-14_experiments_overview/`](makani_sfno/docs/2026-12-14_experiments_overview/README.md)**:
+   every 30-year experiment we have run, one page per study, and the current status.
+2. **[`CHANGELOG.md`](CHANGELOG.md)**: what happened, newest first. It holds the measured results, the failed approaches
+   and the corrections.
+3. **[`makani_bench_report.md`](makani_bench_report.md)**: how fast makani-SFNO trains on Polaris, and why production
+   moved from 128 nodes to 1.
+4. **[`polaris_pbs_notes.md`](polaris_pbs_notes.md)**: the durable Polaris reference (cluster facts, queues,
+   environment repair). If another document disagrees with it on a cluster fact, the notes win.
+5. **[`CLAUDE.md`](CLAUDE.md)** and **[`DESIGN.md`](DESIGN.md)**: how we work here, and what and why.
 
-| Directory | What it is |
+## 2. Where the Current Work Is
+
+Our current best model is **the December model at epoch 40**. It was trained from scratch for 40 epochs on 4 Polaris
+nodes, with a global batch of 32 (16 GPUs × 2), in about 7.7 hours. Two physical constraints are built in. The heights
+of the three lowest model levels are computed from temperature instead of predicted (*the height fix*). The global
+dry-air mass is held fixed during simulations (*the dry-air correction*). Over 30-year simulations it beat our previous
+best model on 16 of the 99 output fields, with none worse. The overview explains both constraints and every
+experiment behind them.
+
+One result is worth knowing before planning any training. At a fixed batch size, adding nodes made training slower,
+so production moved from 128 nodes to one node and later to four. One node gave 16× the optimizer updates at about
+20% of the node-hours of the 128-node run; [`makani_bench_report.md`](makani_bench_report.md) has the measurements.
+
+Two second training runs with a new random seed (jobs 8059774 and 8059773) are in progress. They test whether a variant
+that hides four surface variables from the network's inputs is a real improvement.
+
+## 3. Data
+
+The E3SM data are not in this repository. On Polaris, `source polaris_env.sh` exports `$MEMBER_ROOT`, `$E3SM_ROOT` and
+the other paths every script uses.
+
+| what | path on Polaris |
 |---|---|
-| [`makani_sfno/`](makani_sfno/) | **NVIDIA makani SFNO — the current focus.** Trains on E3SM; Polaris launchers, converters and the scaling harness live in `polaris/`. A `git subtree`. |
-| [`physicsnemo_ai_rossby/`](physicsnemo_ai_rossby/) | The ai-rossby PanguPlasim recipe (`awikner/physicsnemo`). A `git subtree`. |
-| [`physicsnemo_sfno/`](physicsnemo_sfno/) | NVIDIA PhysicsNeMo SFNO. ⚠ **Editable-installed** — makani imports it, so an edit here changes what makani runs. A `git subtree`. |
-| [`PanguWeather/`](PanguWeather/) | PanguWeather SFNO — a **fork** of `s2s/v2.0` (~95% identical, *no* shared imports; fixes do not propagate). A `git subtree`. |
-| [`ACE2_retrain/`](ACE2_retrain/) | ACE2 (`ai2cm/fme`), vendored. Runs on Midway; the Polaris port is planned in `polaris_ace2_multinode_handoff.md`. |
-| [`s2s/`](s2s/) | The original S2S model (Pangu/Plasim 3D Swin + VAE ensembles, lat-weighted CRPS). `s2s/v2.0/` is the maintained, instrumented variant. |
-| [`s2s-lightning/`](s2s-lightning/) | Lightning port of S2S. **Imports** `s2s/v2.0` at runtime — no copy, so edits to `s2s/v2.0` change both. |
-| [`si/`](si/) | The SI model (DiT/SiT-style), whose Lightning layout the port mirrors. |
-| [`baselines/`](baselines/) | DESIGN §4 numerical-equivalence baselines. **Text only** (JSON/CSV) — never tensors. |
+| E3SM archive (HDF5) | `$E3SM_ROOT/h5/plev_data` |
+| makani training pack (101 fields; train 2015–2044, validation 2045–2047, test 2048–2049) | `$MEMBER_ROOT/data/e3sm_makani_alldata_production` |
+| makani training runs and checkpoints | `$MEMBER_ROOT/runs/makani_mn_scaling/e3sm_mn_scaling/<run>/` |
 
-⚠ **Four directories are `git subtree`s** (`makani_sfno`, `physicsnemo_sfno`,
-`physicsnemo_ai_rossby`, `PanguWeather`). Edits there can conflict on a future
-`subtree pull` — keep them minimal and contiguous.
+Each training config sets the data paths and the normalisation statistics; the launcher fills them in from `PACK`.
 
-## Syncing after 2026-09-02 — branches were deleted
+## 4. Environment
 
-Six merged branches were removed after **[PR #12](https://github.com/rcc-uchicago/pedramh-profiling/pull/12)**
-consolidated all Polaris work. If you cloned before then, your local copy still points at
-branches that no longer exist. To clean up safely:
+There is no installable package. Everything runs inside a PBS job, or an interactive allocation on a compute node,
+never on a login node:
 
 ```bash
-git fetch --prune                     # drop remote-tracking refs for deleted branches
-git branch -vv | grep ': gone]'       # local branches whose upstream is gone
-git branch -d <name>                  # -d REFUSES anything unmerged. Never use -D here
+source polaris_env.sh                              # cluster paths
+source makani_sfno/polaris/polaris_makani_env.sh   # makani settings, defines $SFNO_VENV
+source "$SFNO_VENV/bin/activate"                   # the makani virtual environment
 ```
 
-⚠ **The current work is NOT on `main` yet** — it is on `feat/multinode-ddp-port`, awaiting
-review in PR #12. To read or run it today:
+Launch Python with `python -m torch.distributed.run`, not bare `torchrun` (the virtual environment has none, so the
+name resolves to the wrong Python), and never with `srun`. Every job needs `-A lighthouse-uchicago` and
+`-l filesystems=home:eagle`; the launcher scripts already carry both. Queues and limits are in
+[`polaris_pbs_notes.md`](polaris_pbs_notes.md).
+
+## 5. What the Model Reads and Predicts
+
+The model takes **105 inputs** and predicts **99 outputs**, one step 6 hours ahead:
+- **98 atmospheric fields** are both inputs and outputs. Eight are surface variables: surface pressure `PS`, sea-level
+  pressure `PSL`, 2-m temperature `TREFHT`, 2-m relative humidity `RHREFHT`, 10-m wind speed `U10`, column water vapour
+  `TMQ`, and the net solar fluxes `FSNT` and `FSNTOA`. The other 90 are five variables on 18 levels: `T`, `U`, `V`,
+  `RELHUM` and `Z3`, from level 0 (model top) to level 17 (next to the ground).
+- **Precipitation** (`PRECT`) is an output only and is never fed back.
+- **7 prescribed fields** are inputs only, refreshed from data at every step: land–sea mask, topography, glacier
+  cover, natural vegetation, sea-surface temperature, sea ice and incoming sunlight.
+
+Three things silently produce wrong output if ignored:
+1. **Inputs are normalised** with the pack's `global_means` and `global_stds`, in exactly the channel order of the
+   pack's `metadata/data.json`. The checkpoint does not carry these.
+2. **The network outputs the full next state**, in normalised units, not a change to add to the input. The config's
+   `target: tendency` setting is never read.
+3. **The prescribed fields must be refreshed from data at every step.** The model does not predict them.
+
+## 6. How to Run the Best Checkpoint
+
+### 6.1 Run a Simulation
+
+The best checkpoint is epoch 40 of the December model:
 
 ```bash
-git fetch origin
-git checkout feat/multinode-ddp-port
+RUN=$MEMBER_ROOT/runs/makani_mn_scaling/e3sm_mn_scaling/ez_z3diag_4n_b32_e40_scratch_fp32_nf4_seed1
+CKPT=$RUN/training_checkpoints/ckpt_mp0_v39.tar     # v39 = epoch 40 (file numbers start at 0)
 ```
 
-`main` still points at the July bring-up. Once #12 is approved and merged, `main` becomes
-current and that branch can go.
+On a compute node, with the environment from section 4, first extract the averaged (EMA) weights, which are the ones
+we simulate. Then run a simulation, here from 1 October 2044 to the end of 2049 (7,667 steps of 6 hours):
 
-Deleted (all fully merged into PR #12 first): `A2C`, `fix/tsoi-fill-270`,
-`polaris-pbs-bringup`, `polaris-profiling`, `polaris-data-prep`,
-`profile/pangu-polaris-profiling`. **PRs #10 and #11 were closed as superseded** — their
-commits are in #12, nothing was lost.
+```bash
+cd makani_sfno
+python scripts/extract_ema_ckpt.py --ckpt $CKPT --out $OUT/ema_e40.tar
 
-⚠ **Two branches are deliberately kept because they hold commits that exist nowhere else** —
-`feat/multiyear-datapipe` and `worktree-makani-multinode-ddp-profiling`. Do not delete them
-without tagging first (`git tag archive/<name> <sha> && git push origin archive/<name>`).
+python -m torch.distributed.run --standalone --nproc_per_node=1 scripts/climate_rollout.py \
+    --run-dir $RUN --ckpt $OUT/ema_e40.tar \
+    --start 2044 1092 --n-steps 7667 --score-start 2045 0 --member-id m00 \
+    --z3-hypso-levels 15,16,17 --dry-air-fix on \
+    --out $OUT/m00.nc
+```
 
-## Documentation that is no longer current
+- `--z3-hypso-levels 15,16,17` applies the height fix, and `--dry-air-fix on` applies the dry-air correction. **Always
+  pass both for this model.** It was trained to rely on them.
+- Success is the line `CLIMATE_ROLLOUT_OK` in the log, not the exit code.
+- For an ensemble, run several members with different `--start` frames, for example `1092 + 16 × i`, which is how our
+  30-year tests pick their 8 start dates.
+- The 30-year simulations in the overview go past 2049 by repeating the 2049 forcing. They use a wrapper outside this
+  repository, `runs/makani_eval/longroll_2026-11-11/longroll_rollout.py`.
 
-Executed handoff prompts are deleted once their work is done — the results live in
-`CHANGELOG.md` and the bench reports, which is where to look for them. Removed 2026-09-02:
-`polaris_handoff_prompt.md`, `polaris_profiling_handoff_prompt.md`,
-`polaris_pipelines_handoff_prompt.md`, `polaris_ai_rossby_pangu_handoff_prompt.md` (+ `_v2`),
-`panguweather_repo_cleanup.md`. Their still-live content was folded into
-`polaris_pbs_notes.md` before deletion.
+### 6.2 Train the Same Model Again
 
-**If a doc disagrees with `polaris_pbs_notes.md` on a cluster fact, the notes win.**
-Several docs carry convenience copies of the queue table; they drift, and they say so.
+```bash
+cd makani_sfno
+qsub -q capacity -l select=4:system=polaris -l walltime=14:00:00 -v "\
+TARGET_NODES=4,HPAR=1,WPAR=1,LOCAL_BATCH=2,FULL=1,EPOCHS=40,EVAL_SAMPLES=512,WANDB=0,RUN_NUM=<new_run_name>,\
+LR=2.0E-3,BETA2=0.95,MAX_GRAD_NORM=32,SCHED=CosineAnnealingWarmRestarts,SCHED_T0=20,SCHED_TMULT=1,\
+SCHED_MIN_LR=1.0E-6,WARMUP_EPOCHS=3,LR_START=0.01,CKPT_VERSIONS=250,EMA=1,EMA_DECAY=0.9995,\
+CONFIG_YAML=e3sm_alldata_nosoil.yaml,PACK=$MEMBER_ROOT/data/e3sm_makani_alldata_production,AMP_MODE=none,\
+MULTISTEP=5,SEED=1,Z3_HYPSO_LEVELS=15:16:17,LOSS_ZERO_CHANNELS=Z3_l15:Z3_l16:Z3_l17,\
+MAKANI_SCALING_CSV=$MEMBER_ROOT/bench/makani_production.csv" \
+     polaris/polaris_makani_multinode_scaling.pbs
+```
 
+`Z3_HYPSO_LEVELS` builds the height fix into training, and `LOSS_ZERO_CHANNELS` gives those three heights zero
+weight in the loss. `MAKANI_SCALING_CSV` sends the timing row to the production table instead of the scaling-study
+table. The training speedups (`LOADER_STATE_SLICE`, `FAST_TRAIN_STEP`, `NO_HOST_SYNC_FWD`) are on by default. Training finishes in about 7.7 hours. The job may then sit idle at exit until the time limit;
+once the last checkpoint and the line `Total training time` are in the log, it is safe to cancel with `qdel`.
 
-## For the science owner — checkpoints, inference, and the open questions
+### 6.3 Choosing Channels: All, Fewer, or Hidden Inputs
 
-The engineering docs above are about *making it run*. These are about *what it computed*:
+The channels are fixed when a model is trained. A trained checkpoint cannot be given more or fewer channels at
+simulation time, so each of these needs a new training run.
 
-| you want to… | read / run |
+| you want | how |
 |---|---|
-| **use the trained model — the CURRENT best** | **[`makani_sfno/docs/2026-09-03_prod1n_b32_sgdr_checkpoint_usage.md`](makani_sfno/docs/2026-09-03_prod1n_b32_sgdr_checkpoint_usage.md)** — the 1-node run (valid **0.01295**, 29% better than prod128 at ~46 node-hours vs 216), its 6+ snapshot-ensemble members, and **three ways the prod128 recipe misfires here** — chiefly that `SKIP_TRAIN=1` scores the LAST epoch, not `best_ckpt` |
-| **use the trained model** — load weights, restore, run it | **[`makani_sfno/docs/2026-08-27_prod128_alldata_checkpoint_usage.md`](makani_sfno/docs/2026-08-27_prod128_alldata_checkpoint_usage.md)** — written for a user with no HPC stack. Weights, config, normalization stats and channel contract, with paths |
-| **validate the checkpoint on Polaris** | one command, ~10 min on 1 node: `-v RUN_NUM=<run>,SKIP_TRAIN=1,EVAL_SAMPLES=4380` on `polaris/polaris_makani_multinode_scaling.pbs` — restores and runs validation only, weights untouched (§5 of that doc) |
-| **compare models** | the **102 shared wandb panels** in project `pedramh-profiling` — per-variable, per-level lat-weighted RMSE in physical units, keys byte-identical across makani / PanguWeather / ai-rossby. `prod128_alldata_v2` is run `kfodxzto`. Contract: [`wandb_metrics_report.md`](wandb_metrics_report.md), [`ai_rossby_finegrained_wandb_handoff.md`](ai_rossby_finegrained_wandb_handoff.md) |
-| **check which variables a model trains on** | [`ai_rossby_panguweather_variable_parity.md`](ai_rossby_panguweather_variable_parity.md) (which variables, proven equal across pipelines) and [`polaris_e3sm_variable_reference.md`](polaris_e3sm_variable_reference.md) (what each one is) |
-| **check how the data is stored** | [`ai_rossby_e3sm_zarr_schema.md`](ai_rossby_e3sm_zarr_schema.md) — measured geometry, chunking, and the production year split |
-| **answer the open decisions** | [`polaris_data_prep_decisions.md`](polaris_data_prep_decisions.md) — 5 open questions, several needing a science call |
+| **all channels**, including the two soil fields `SOILWATER_10CM` and `TSOI_10CM` (101 outputs) | `CONFIG_YAML=e3sm_alldata_full.yaml` |
+| **the standard set**, without the soil fields (99 outputs, as in the December model) | `CONFIG_YAML=e3sm_alldata_nosoil.yaml` |
+| **remove a field completely** (neither read nor predicted) | Copy `makani_sfno/polaris/e3sm_alldata_nosoil.yaml`, add the field to `dropped_channel_names`, delete it from `channel_names` (keeping the order), and lower `n_state_channels` by one per field. Point `CONFIG_YAML` at the copy. The pack and statistics stay the same, and the launcher's `channel_subset_gate.py` stops the job if the list does not match the pack. |
+| **hide an input but still predict it** | `INPUT_MASK_CHANNELS=TMQ:PSL:TREFHT:RHREFHT` (colon-separated). The input is replaced by its long-term average at each grid point; the field is still predicted and still counts in the loss. The setting is saved in the run's config, so simulations apply it automatically. |
+| **stop a field counting in the loss** | `LOSS_ZERO_CHANNELS=<name>:<name>`. The field is still predicted. |
 
-### ⚠ Three semantics that silently produce wrong physics if ignored
+Results from models with different channel sets are not directly comparable: compare them on the fields they share.
 
-From the checkpoint doc §4 — they matter to anyone using the weights outside the training wrappers:
+## 7. Contributing
 
-1. **Inputs are z-scored** with the pack's `global_means`/`global_stds`, in exactly the channel
-   order of `metadata/data.json`. **The checkpoint is not self-contained** — wrong stats or
-   order give plausible-looking, wrong output.
-2. **The network predicts a *tendency*, not the state.** Add it to the input state to get the
-   next state.
-3. **The 7 forcing channels are prescribed at every rollout step, not predicted** — refresh
-   them from data. `PRECT` is diagnostic-only and never fed back.
-
-### Open science questions, stated plainly
-
-- **Batch size / LR.** The 128-node run used global batch **512** at the shipped LR — 64× the
-  config's batch, and it bought only **8,500 optimizer updates** in 100 epochs. Its validation
-  minimum sat at the *last* epoch, i.e. undertrained rather than converged. The run in flight
-  now uses batch **32** on one node for **332,424** updates. Neither batch/LR choice has had a
-  science sign-off; the per-channel panels are how to judge them.
-- **Rollout training.** All runs so far are `n_future: 0` — single-step, never trained on their
-  own output. This is the leading explanation for forecasts being worse than the training loss
-  suggests, and upstream's own recipe has a 4-step rollout stage for exactly this reason.
-- **Frozen ocean forcing (R2)** — the sharpest open question in the archive itself.
-  [`data_for_training.md`](data_for_training.md).
-
-### How `s2s-lightning/` and `s2s/` relate
-
-`s2s-lightning/` contains **no copy** of the model, losses, or data loaders. Its
-`LightningModule`/`LightningDataModule` import the single canonical
-implementation from `s2s/v2.0`:
-
-```python
-from networks.pangu import PanguModel_Plasim   # resolved from s2s/v2.0
-from utils.losses import ...                    # resolved from s2s/v2.0
-from utils.data_loader_multifiles import ...    # resolved from s2s/v2.0
-```
-
-So any change under `s2s/v2.0/` is picked up by the port automatically — there
-is nothing to merge or keep in sync. The port's scripts put both directories on
-`PYTHONPATH` (`s2s/v2.0` → `utils`/`networks`; the port dir → `data`/`modules`/`common`)
-and derive these paths from the script location, so the two directories must be
-checked out together (as they always are in this repo).
-
-## Contributing (branch → PR)
-
-`main` is the shared, clean base. Contribute on a branch and open a PR:
+`main` is protected: changes go in by pull request, with one review. Work on a branch:
 
 ```bash
 git clone git@github.com:rcc-uchicago/pedramh-profiling.git
 cd pedramh-profiling
-git checkout -b <name>/<topic>      # e.g. anthony/si-flexattention
-# ...work inside one of s2s/, s2s-lightning/, si/...
-git push -u origin <name>/<topic>   # then open a PR into main
+git checkout -b <name>/<topic>
+git add <paths>                    # stage by path; `git add -A` sweeps up logs and scratch files
+git commit -m "<what changed>"
+git push -u origin <name>/<topic>  # then open a pull request into main
 ```
 
-The main benefit is that each project is its own top-level directory, so there is no confliciting work.
+Older branches that split from `main` before October conflict with it, because `main` holds the October
+integration as one squashed commit (#23). Merge such a branch with the tag `archive/integrate/makani-2026-10-14`,
+which preserves that history, then apply the result onto `main` before opening a pull request. Finished experiment branches are kept as
+tags named `archive/<branch>`, and `git checkout -b <branch> archive/<branch>` restores one.
 
-### Bringing your own existing code
+Four directories are `git subtree`s (`makani_sfno`, `physicsnemo_sfno`, `physicsnemo_ai_rossby`, `PanguWeather`). Keep
+edits there small and contiguous, so a future `subtree pull` can merge them.
 
-Exisiting work in a separate repo or a local folder, add this repo
-as a remote and push it as a branch — you do not need to re-clone:
-
-```bash
-# from inside your existing local checkout
-git remote add pedramh git@github.com:rcc-uchicago/pedramh-profiling.git
-git fetch pedramh
-
-# start your branch from the shared main, then add your code under a subdir
-git checkout -b <name>/<topic> pedramh/main
-#   ...copy your files into s2s/, s2s-lightning/, si/, or a new top-level dir...
-git add <paths>    # stage BY PATH -- `git add -A` sweeps up backups, logs and
-                   # scratch files that were left untracked on purpose
-git commit -m "Add <your work>"
-
-# push and set the upstream so later `git push` / `git pull` need no arguments
-git push -u pedramh <name>/<topic>
-```
-
-### Branch protection
-
-`main` is **protected**: direct pushes are blocked and merging requires a pull
-request . Push your branch and open a PR — do not commit to `main` directly.
-
-## Data
-
-The models train on ERA5 reanalysis stored as HDF5. The dataset is **not** in
-this repo. Per-cluster paths:
-
-| Cluster | Dataset | Path |
-|---|---|---|
-| Midway (RCC) | ERA5 h5 | `/project/pedramh/h5data/h5data` |
-| **Polaris (ALCF)** | E3SM h5 archive | `$E3SM_ROOT/h5/plev_data` (via `polaris_env.sh`) |
-| **Polaris** | makani ALLDATA pack, 101-ch | `$MEMBER_ROOT/data/e3sm_makani_alldata_production` |
-| **Polaris** | ACE2 ERA5 (2.4 TB single NetCDF) | `/eagle/projects/lighthouse-uchicago/ace2/` |
-
-`source polaris_env.sh` exports `$MEMBER_ROOT`, `$E3SM_ROOT` and friends — every Polaris
-script does this first.
-
-Each project's YAML config sets `data_dir`, `checkpoint_path`, and the mean/std
-`.nc` filenames per cluster — edit these before launching a run.
-
-## Environments & HPC scripts
-
-There is no `pip install` package layout; scripts are launched from inside an HPC job.
-⚠ **The launcher differs per cluster and per model** — on Polaris **never `srun`**, and
-makani/PhysicsNeMo need `python -m torch.distributed.run` rather than bare `torchrun`
-(their venv has none, so the name resolves to the base conda's, which pins the wrong
-python). The per-model table is in `polaris_pbs_notes.md` §6. The `*.sh` submission scripts hardcode
-**cluster-specific** paths (conda/venv locations, `data_dir`) that you edit per
-deployment — see each subdir's README.
-
-**Never hardcode the key into a tracked file.** A previously-committed NVIDIA key was
-removed from this repo; if you have access to that old key, treat it as
-compromised and rotate it at NGC.
+Never commit secrets or large binaries (checkpoints, `.h5`, `.nc`, `.npy`): the `.gitignore` blocks them.

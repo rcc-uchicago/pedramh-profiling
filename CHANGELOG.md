@@ -11,7 +11,26 @@ Format for entries: `YYYY-MM-DD — <what happened> — <result/measurement> —
 
 ---
 
-## Status at a glance
+## Current Status (2026-12-14)
+
+The full, plain-language account of every 30-year makani experiment is
+[`makani_sfno/docs/2026-12-14_experiments_overview/`](makani_sfno/docs/2026-12-14_experiments_overview/README.md).
+
+- **Current best model:** the December model at epoch 40. It is a makani-SFNO training run from scratch for 40 epochs
+  on 4 Polaris nodes, with the dry-air correction in simulation only, the height fix built into training (the three
+  lowest Z3 levels computed from temperature, with zero loss weight), equal loss weights and all 105 inputs. Its run
+  directory is `ez_z3diag_4n_b32_e40_scratch_fp32_nf4_seed1`, and the checkpoint is `ckpt_mp0_v39.tar` (EMA weights).
+  Over 30-year simulations it beat the previous best model (dry-air constraint in training, height fix in simulation,
+  epoch 40) on 16 fields with none worse.
+- **In main:** the December-model code (#27), the finished ACE2 work (#28), the bprime probes (#30), all read-outs
+  (#26) and the CPU-only PBS handoff (#31).
+- **Running:** second training runs with a new seed, 60 epochs. Job 8059774 is the December model and job 8059773
+  hides the four surface inputs. They test whether hiding the four surface inputs (TREFHT, RHREFHT, PSL, TMQ) is a real
+  improvement. That model was the best over 30 years, but formally "not better" by a 0.09-point margin on 6-hour
+  weather.
+- **Open questions:** see the overview's "Current Status".
+
+## Status at a Glance (historical, up to 2026-10-14)
 
 | Track | State |
 |---|---|
@@ -40,20 +59,11 @@ Format for entries: `YYYY-MM-DD — <what happened> — <result/measurement> —
 | PhysicsNeMo SFNO | — | ✅ **4-GPU GREEN** (job 7252933, rc=0: loss 0.889, val err 0.541, ckpt saved; 1-GPU 7252816 also green; zarr `CONVERT_OK`) |
 | ACE2 (`fme`) | ✅ `ACE2_SMOKE_OK` (4×H100, 53478978/53478979) + `ACE2_SMOKE_2NODE_OK` | ✅ **GREEN** — venv `ACE2_VENV_OK`, full 1/2/4/8-node ladder, and the **LR sweep is settled at full depth: 3e-4** (0.19579 at 3 epochs, interior optimum; 7598647/8). Metric capture added 2026-09-10 (`metrics_log_dir` + epoch echo) because fme sent every per-channel metric to a wandb that is **off** here. Production not yet launched — queue choice open |
 
-## Next actions → `TODO.md`
+## Next actions
 
-**The prioritised list is [`TODO.md`](TODO.md)** — one file, P0 first, an item deleted when
-it is done and its measurement recorded below. Per-model item lists stay where the evidence
-is: `PANGU_POLARIS_PROFILING_PLAN.md` (21 items) and `makani_bench_report.md` §8.
-
-**FOCUS (2026-09-01): makani.** A 128-node production model now exists (7566145, 100/100
-epochs); the next moves are a science read of it and an evaluation path — `TODO.md` P0.
-
-> The trap the previous focus note existed to carry, restated because it is a property of the
-> repo rather than of the current focus: **`PanguWeather/` and `s2s/v2.0/` are 95%-identical
-> FORKS, not shared imports** (DESIGN §2c), so nothing propagates between them. In particular
-> PanguWeather's `--global_seed` is *stronger* than s2s's `utils/seeding.py` — do **not**
-> port that file there (Known issues, below).
+`TODO.md` was emptied on 2026-12-14: its items were done or superseded. Next actions now live in the **Open
+Questions** of the experiments overview (`makani_sfno/docs/2026-12-14_experiments_overview/README.md`, "Current
+Status"). Record each new measurement in the log below.
 
 ## In progress
 
@@ -144,6 +154,3173 @@ epochs); the next moves are a science read of it and an evaluation path — `TOD
 
 ## Decisions / changes log
 
+- **2026-12-14 (branch/worktree cleanup, round 2)** —
+  - **9 remote branches with unique work are archived as tags `archive/<branch>`** (pushed): stitch-g4e, t2-z3d2,
+    t2c-z3mixed, multiyear-datapipe, multinode-ddp-profiling, e3sm-makani-pack-scripts, monitor-ace2,
+    ace2-fme-perf-handoff and katy-steptest-prompts.
+  - **The user then ran the bulk remote delete (42 branches):** done.
+  - GitHub now has 5 branches: main, sqg, sqg-midway3-inrow, sqg-polaris-profiling (#25) and
+    docs/cpu-only-pbs-handoff-main (#31), plus the archive/* tags.
+  - Local worktrees are down to: the main checkout, `eval-protocol` (longroll scripts import it),
+    `sqg-polaris-profiling` (#25), and `retrain-e-z3diag` / `retrain-ez-fluxdiag` (frozen by seed-2 jobs 8059774 and
+    8059773; remove after they finish).
+  - Removed `t1-z3hypso`, `perf-train-step` and `makani-knowledge` (all clean, content in main), plus
+    `b-continuation-dryair` and `makani-port` after copying their unsaved files to
+    `members/mehta5/archive/worktree_leftovers_2026-12-14/`.
+  - Local branches are down to 6.
+- **2026-12-14 (PR housekeeping)** —
+  - The user merged #26, #27, #28 and #30.
+  - Closed #12, #13, #16–#22, each with a comment: their content was already in main via #23 or #26.
+  - #14 was replaced by **#31** (`docs/cpu-only-pbs-handoff-main`), with its CHANGELOG-only conflict resolved by
+    keeping both sides' entries.
+  - #25 (SQG profiling) stays open: it conflicts only on CHANGELOG.md, to be fixed the same way when SQG is done.
+- **2026-12-14 (PR #30 = conflict-free version of #29, bprime-z3 probes)** —
+  - #29, opened from `probe/bprime-z3-attribution`, showed 21 conflicts that come only from the #23 squash.
+  - #30 (`probe/bprime-z3-attribution-main`) has 0 conflicts and 22 files, and doesn't conflict with #27.
+  - #29 can be closed (the user's call).
+- **2026-12-14 (repo cleanup + three PRs into main)** —
+  - **PRs open, each needing one review:**
+    - #26 docs read-outs (`docs/makani-readouts-2026-12`, docs only, 262 files);
+    - #27 December-model code (`feat/makani-december-model`: height fix, height fix in training, input masking,
+      train-step speedups). Built by merging `retrain/ez-fluxdiag` with `integrate/makani-2026-10-14` (clean), then
+      applying that onto main with integrate as the base. 25 files;
+    - #28 ACE2 finished work (`feat/ace2-finished-work`): the newer uncommitted ACE2 files from the main checkout plus
+      the 5-yr rollout fix. 25 files.
+    - All three are built with git plumbing (no working-tree scan), and no two touch the same file.
+  - Left out of #28: `ace2_updated_codebase.gz` (65 MB) and `ACE2_retrain/ace_exp_updated/` (88 MB third-party).
+  - **Pushed first:** 10 local-only branches, incl. `eval/t1-z3hypso` and `retrain/ez-fluxdiag`.
+  - **Removed 26 worktrees** after an unsaved-files check that reads files only (no git index scan). 22 job logs were
+    copied to `members/mehta5/archive/worktree_leftovers_2026-12-14/` first.
+  - **Kept, with unsaved work:**
+    - `b-continuation-dryair`: edits to CHANGELOG.md and `2026-10-06_fscratch_e43_extension_prereg.md`;
+    - `makani-port`: uncommitted `polaris_ace2_decision_adversarial.pbs` and `2026-10-02_b_continuation_dryair_handoff.md`.
+  - Deleted 33 local branches, each confirmed contained in a GitHub ref.
+  - Now 10 worktrees and 11 local branches.
+- **2026-12-14 (overview prose pass PUSHED, docs/makani-knowledge `9a8a16da`)** —
+  - The README and studies are in the 10-13 results voice ("we", past tense, one finding per paragraph, "Therefore …").
+  - Numbered, captioned tables and figures.
+  - The exact loss-share method, from grad_curvature.py / 7824590.
+  - No numbers changed.
+- **2026-12-14 (loss-share table + figure polished, docs/makani-knowledge `d58028ae`)** —
+  - The table gains variable codes.
+  - `loss_share_by_field.png` gets a full title, panel titles, labelled log axes and a titled legend.
+  - A short caption sits under the figure.
+- **2026-12-14 (study pages sectioned; surface-variable naming, docs/makani-knowledge `4b8e2225`)** —
+  - All study pages have titled sections.
+  - Study 10's models are named "four surface variables hidden" (TREFHT, RHREFHT, PSL, TMQ; PS and U10 never
+    hidden) and "two solar-flux variables hidden".
+  - Study 10 order: Question / How We Chose / Two Models / Results / Analysis.
+- **2026-12-14 (overview update PUSHED, docs/makani-knowledge `fbbf1eb0`)** — what changed:
+  - the height-fix equation;
+  - testing moved under The Model, and title-case headings;
+  - a new per-field loss-share section from E1 7824590 (`loss_share.py`, `LOSS_SHARE_OK`): PRECT 10.8%, V 28.7%,
+    U 13.3%, RELHUM 37.7%, T 3.9%, Z3 0.19%, PS 0.0095%, U10 1.7%;
+  - "Current Status" (best model / demoted / open questions);
+  - study 10 in plain words.
+- **2026-12-14 (overview renamed in plain terms, docs/makani-knowledge `93de336a`)** —
+  - Two names, defined once and used everywhere:
+    - "height fix" (in simulation / built into training) for Z3 l15-l17 computed from T;
+    - "dry-air constraint in training" vs "dry-air correction in simulation only".
+  - Also "previous best model" and "December model".
+  - Study titles are now plain questions; study pages 02/03/09 are renamed.
+- **2026-12-14 (experiments overview RESTRUCTURED, docs/makani-knowledge `b679f3ad`)** —
+  - The README is now ~1,900 words, with one page per study under `studies/`.
+  - It has an explicit step-by-step explanation of the Z3 and dry-air options, checked against `z3_hypso_fix.py` and
+    `mass_fix.py`. The Z3 replacement runs inside the training forecast at every step with zero loss weight on
+    l15-l17. The dry-air correction shifts PS uniformly so that gm(PS − g·TMQ) matches the input.
+  - The overview and heatmap show the best checkpoint per experiment (19 rows; lowest median, ties by fewer worse).
+  - Weighting is merged into one plain page, and the hidden-inputs page is rewritten.
+  - Pages are built by `build_docs.py` from templates.
+- **2026-12-14 (pushed to docs/makani-knowledge: channel-weighting SYNTHESIS `a16920a7`; "How we chose which inputs to hide" `5d5fb9c5`)** —
+  - `makani_sfno/docs/2026-12-01_channel_weighting/SYNTHESIS.md` is verbatim. Its loss shares by group: wind 42.1%,
+    relative humidity 37.7%, Z3 0.19%, surface pressure 0.0095%.
+  - Study 11 of the overview now opens with the per-channel input probes (jobs 7909986 and 7911650) in plain
+    language: column water vapour and sea-level pressure are costly but error paths; the fluxes are clearly used;
+    10-m wind is the only drop candidate, and it is untested.
+  - The probes' preregistrations, scripts, job files and results are under `probes/`.
+  - No per-single-channel loss table exists, only the group shares.
+- **2026-12-14 (every 30-year experiment, study by study: PUSHED docs/makani-knowledge `86d8a45a`, `makani_sfno/docs/2026-12-14_experiments_overview/`)** —
+  - Covers all 45 thirty-year experiments, each paired with the previous best (dry air fixed in training, lowest
+    three Z3 levels recomputed in rollouts, epoch 40) on matching start dates, organised as 11 studies.
+  - Each study has a full-name title, a comparison paragraph, a table, figures, and why we tried it and why we
+    stopped or kept it. No code names in the text.
+  - Debug runs (`all_experiments.py`, CPU, ~6 min) gave `ALL_EXPERIMENTS_OK`, and every experiment reproduces its
+    results.json exactly. The mask read-out was refreshed in the same commit (plain language, Z3 l15-l17 figure).
+  - **Findings that are new or sharper:**
+    - With the Z3 recomputation, a second training run differs on only 23 of 99 fields (without it, 82-90).
+    - Three models beat the previous best, all December retrains on the alternative dates: surface inputs hidden
+      −4.0% (42 better / 1 worse), the plain retrain −2.0% (16 / 0), flux inputs hidden n.s.
+- **2026-12-14 (mask read-out PUSHED: docs/makani-knowledge `779d647f`, `makani_sfno/docs/2026-12-14_ez_mask_readout/`)** —
+  - Contents: figures (annual RMSE e40-newdates / e15, a 99-channel paired-change plot), per-channel tables, and
+    scripts (`ez_figures.py`, debug 8060508 `EZ_FIGURES_OK`, exact vs the compare step). Readable names were added to
+    `runs/makani_eval/NAMES.md`.
+  - **Correction to the entry below:** at e15 the masked runs' U_l04 error is systematically ~3 vs ~1.3 m/s from year 1.
+    It is not one-member noise. RMSE against the mean climate penalises a real QBO, so higher upper-level U error is
+    not interpretable as worse. The "QBO noise" reading is downgraded to untested.
+- **2026-12-14 (EZ / SD / FD descriptive long-roll analysis, debug 8059781, `EZ_ANALYSIS_OK`)** — this re-rolled
+  nothing (`runs/makani_eval/ez_fluxdiag_2026-12-04/analysis/RESULTS.md`), and every C0/R0 reproduction was exact.
+  - **SD vs EZ, final-decade pattern RMSE:**
+    - e40N: median −1.8%, 22 channels lower vs 6 higher;
+    - e15: median −3.2%, 46 lower vs 7 higher;
+    - its masked channels improved most: TREFHT −12% / −15%, RHREFHT −12% / −16%.
+  - **SD's losses are only at the model top** (U_l04, T_l00, T_l03, RELHUM_l05). FD shows the same top-level signature.
+    Hypothesis: this is QBO noise, not the mask. The seed-2 replicates test it.
+  - **FD vs EZ:** e40N median +2.7% (36 higher vs 1 lower, PS +5.0%); e15 indistinguishable. FSNT/FSNTOA themselves
+    were unchanged.
+  - **Global-mean bias** is ≤6.3% of the MSE in every arm.
+  - The verdict stays the readout's: SD's WORSE rests on R2 and the 6-h mass check, not on the climate.
+    Accepting that trade is the user's call.
+- **2026-12-14 (seed-2 / 60-epoch replicates of EZ and SD SUBMITTED)** — the user asked for these after the verdict
+  below. They test whether SD's long-roll gain and its 6-h mass loss are seed noise.
+  - Same recipe from scratch, with SEED=2 and EPOCHS=60 (3 full T0=20 cosine cycles) and WALL 14 h (EZ e40 took 7h40m).
+  - **SD on capacity 8059773** (`ezsd_z3diag_sfcmask_4n_b32_e60_..._seed2`, tree 5eac09e5).
+  - **EZ on preemptable 8059774** (`ez_z3diag_4n_b32_e60_..._seed2`, tree a8f2c0f8).
+  - Scripts: `submit_ez_seed2_e60.sh`, `submit_ezsd_seed2_e60.sh` (the seed-1 scripts are unchanged).
+  - **Both worktrees are frozen while the jobs are queued.**
+  - The post-train exit hang is still unfixed. Check the last ckpt and `Total training time`, then offer `qdel`.
+- **2026-12-14 (EZ-fluxdiag / EZ-sfcdiag VERDICT: `EZ_READOUT_OK FLUXDIAG=WORSE SFCDIAG=WORSE`)** —
+  - The last of the 6 rolls, sfcdiag-e15 8056319 (debug, 35 min, Exit 0), reported `SCAN_ARM_OK` 8/8 and `MASK_GATE_OK`.
+    Its readout is the final one: `runs/makani_eval/ez_fluxdiag_2026-12-04/readout/readout.txt`.
+  - **EZ (control)** passes all gates (R0–R4). Its e40N ln X_fn_noU vs T1Z40N is −0.269, QBO 35.7 mo, PS 1.16 hPa.
+  - **FD (FSNT/FSNTOA masked) = WORSE on climate.** It fails R1 and R2. ln X_fn_noU is +0.373 vs EZ, worse on
+    strat_TVRH_Z3 (+0.189) and troposphere. The QBO degrades (48.7 mo, ACF 0.02). Weather is neutral.
+  - **SD (TMQ/PSL/TREFHT/RHREFHT masked) = WORSE, but only on the weather gate.** Its long roll is *better* than EZ:
+    ln X_fn_noU −0.254 (past the 0.140 δ), no class worse, QBO kept (31.3 mo), PS 1.15 hPa. It fails R2, and the
+    weather check flags mass at 6 h (1.031, 1.005 at 24 h). Whether to accept that trade is the user's call.
+  - Next: the user decides. The 5eac09e5 worktree is unfrozen (nothing queued).
+- **2026-12-11 (EZ, EZ-fluxdiag, EZ-sfcdiag all TRAINED 40/40; all three then HUNG to the wall; roll + readout job 8051081 SUBMITTED)** —
+  - **Training is complete** for all three arms:
+    - v0–v39 + best + best_ema are written, with no nan/inf.
+    - All 16 ranks printed `Total training time` and NCCL `Destroy COMPLETE`.
+    - Epoch-40 val (raw / EMA): EZ 0.018484 / 0.018505, fluxdiag 0.018509 / 0.018527, sfcdiag 0.018643 / 0.018665.
+      These are descriptive only; the verdict comes from the rolls.
+  - **The post-train mpiexec hang (12-02) hit all three, WANDB=0.**
+    - fluxmask 7999762 finished e40 at 03:08Z. It hung until a preemption at ~04:14 (`-r y` requeued it), resumed
+      past the end, printed `Starting Training Loop...` and idled 12 h.
+    - sfcmask 7999763 finished e40 at 04:40Z and idled ~11.5 h.
+    - Both ended Exit −29 at the 12 h wall, run_count 7, with no `MAKANI_MN_SCALING_OK` and no CSV row.
+    - EZ (capacity 7980289) finished e40 at 14:32Z and was `qdel`'d at ~17:00Z (the user's call). Without the
+      `qdel` it would have held the project's only capacity slot to 18:52.
+    - Cost: ≈ 100 node-h of 4-node idle. The hang is after `comm.cleanup()`, at process exit, and is still
+      undiagnosed.
+    - A watchdog in `polaris_makani_multinode_scaling.pbs` should kill mpiexec N min after the `Total training time`
+      line. That is open (TODO).
+  - **Rolls built** in `runs/makani_eval/ez_fluxdiag_2026-12-04/`: `polaris_ez_rolls.pbs`, `ez_node.sh`,
+    `ez_rank.sh`, `mask_gate.py` and `ez_readout.py`.
+    - The rolls are copies of the α-grid / scan machinery: 6 rolls (3 arms × e15 standard dates / e40 N dates), all
+      hooked with the inference dry-air fix on.
+    - Names: `E-eq-hooktrain[-fluxdiag|-sfcdiag]-e15` and `...-e40N`.
+    - **All arms roll on the retrain-ez-fluxdiag tree (5eac09e5).** a2ce6852 (T1's tree) has no mask code, and
+      differs in preprocessor / mass_fix / z3_hypso_fix. G2 (G4D36 flag-off vs paperstyle) checks the tree.
+    - **New gates per arm:**
+      - epoch: the source ckpt carries epoch = v + 1;
+      - mask: `wrapper.preprocessor.input_mask` built through `build_wrapper_from_checkpoint` must equal the arm's
+        list, and be none for EZ. The rollout logs nothing about the mask, so this is the only proof.
+    - **The readout** uses EZ's prereg gates (RS, R1/R2 per A3, R3 per A2, R4) on every arm, then `FLUXDIAG=` /
+      `SFCDIAG=` through `grid_readout.arm_eval` with EZ as the control.
+    - Checks: self-tests `MASK_GATE_SELFTEST_OK` and `EZ_READOUT_SELFTEST_OK`. R0 on the three real training logs
+      passes.
+  - **Debug-scaling 8051081 (6 nodes) was submitted, then `qdel`'d in the queue.** It never started; the user prefers
+    one-node debug jobs run one at a time ("6 node debug-scaling jobs take a long time").
+  - **Now:**
+    - `polaris_ez_roll.pbs`: 1 debug node, `-v ROLE=<roll>`. It runs `ez_node.sh`, then `ez_readout.py` over the
+      rolls so far.
+    - `roll_driver.sh`: one tick submits the next roll when `debug` is free, in the order e40N ×3, then e15 ×3. A
+      failed roll is BLOCKED.
+    - First roll: **E-eq-hooktrain-e40N = debug 8051435** (19:11Z).
+    - The driver runs from a Haiku `/loop` session. After the sixth roll, `readout/readout.txt` holds `FLUXDIAG=` /
+      `SFCDIAG=`.
+    - The retrain-ez-fluxdiag worktree is frozen until then.
+
+- **2026-12-09 (EZ-fluxdiag / EZ-sfcdiag PREEMPTED, RESUBMITTED rerunnable as 7999762 / 7999763)** —
+  - **What happened:** 7950165 and 7950166 both started at 14:25 and the scheduler killed both at 14:32 (Exit 143,
+    "terminated by Scheduler"). Each was mid epoch 1 (step ~710/1368, ~518 ms/step) with no checkpoint. Both were
+    `Rerunable = False`, so they did not requeue (see the entry below).
+  - **Resubmitted (the user's choice):** preemptable, `-r y`, 4 nodes, 12 h, same vars as `submit_ezfd.sh` /
+    `submit_ezsd.sh`, from the frozen worktree retrain-ez-fluxdiag at 5eac09e5: **fluxmask 7999762, sfcmask 7999763**.
+    The dead run dirs (config + stats + log, no ckpt) were moved to `...seed1.preempted_<old jobid>`, and the
+    provenance files were appended.
+  - **Still waiting:** EZ, capacity 7980289, queued with "Project has reached queue capacity's running limit".
+  - **Lesson:** preemptable start-then-kill within minutes has now hit all three EZ arms. Every long preemptable
+    submission must carry `-r y`.
+
+- **2026-12-09 (EZ RESUBMITTED on capacity as 7980289, now rerunnable)** —
+  - **Why:** preemptable 7949862 was killed by the scheduler at 8.5 min on 12-08 (Exit 143, epoch 1, no checkpoint).
+    It had `Rerunable = False`: `polaris_makani_multinode_scaling.pbs` sets `#PBS -r n` (to protect the scaling CSV),
+    so the `preempt_order = RD` requeue path could never fire (`polaris_pbs_notes.md` "Preemption is self-healing").
+  - **Fix:** `submit_ez.sh`, `submit_ezfd.sh`, `submit_ezsd.sh` now pass `-r "${RERUN:-y}"` on the qsub line. The
+    command line overrides the directive, and the PBS script is unchanged. A requeue resumes from the stable `RUN_NUM`.
+    The trade-off: a requeue appends a second row to `makani_production.csv`.
+  - **Job:** capacity 7980289, 4 nodes, 12 h, `Rerunable = True`, same snapshot a8f2c0f8 (worktree retrain-e-z3diag
+    **frozen**). 7980238, submitted first without `-r y`, was qdel'd after 55 s eligible. The dead run's directory was
+    moved to `...seed1.preempted_7949862` (log only), because `submit_ez.sh` refuses to run while that directory exists.
+  - **`qalter -r y` is refused on Polaris** ("Exception in account_check hook"). Rerunability is fixed at submit time.
+  - **EZ-fluxdiag 7950165 / EZ-sfcdiag 7950166 are still `Rerunable = False`** (preemptable, `queue_tags`, about
+    84 h / 83 h eligible). Resubmitting would cost that eligible time, so the choice is the user's.
+
+- **2026-12-04 (EZ-fluxdiag 7950165 and EZ-sfcdiag 7950166 SUBMITTED on preemptable; smoke `FLUXDIAG_SMOKE_OK`)** —
+  - **Smoke:** debug 7949986 printed `FLUXDIAG_SMOKE_OK` at t+7m. Details:
+    - G0 pytest: 114 passed.
+    - Run 0 (unmasked) and run 1 (masked) both finite, with `nan_lines=0`.
+    - `INPUT_MASK_EVAL_OK input_index=[6, 7]`.
+  - **The first smoke, 7949890, printed `ERROR FLUXDIAG_SMOKE`.** The cause was a bug in the smoke script's own check at
+    line 107 (`[: 0\n0: integer expression expected`), not the mask. Both of its runs were ok=1.
+  - **Code:** commit `5eac09e5` on `retrain/ez-fluxdiag`. It holds exactly the five files the smoke hashed, re-checked
+    with sha256 before the commit. `SHA=5eac09e5` is set in both submit scripts.
+  - **The user:** "yes submit them all to preemptable".
+  - **Jobs:**
+    - EZ-fluxdiag: 7950165 (`ezfd_z3diag_fluxmask_4n_b32_e40_scratch_fp32_nf4_seed1`).
+    - EZ-sfcdiag: 7950166 (`ezsd_…_sfcmask_…`).
+    - Each is 4 nodes and 12 h, and runs alongside EZ 7949862.
+  - **The worktree is FROZEN while these are queued.**
+
+- **2026-12-04 (EZ-sfcdiag added as a third concurrent arm: TMQ, PSL, TREFHT and RHREFHT inputs masked)** —
+  - **The user:** "yes do these: TMQ, PSL, TREFHT and RHREFHT also".
+  - **A separate arm**, so that each of the two masked arms differs from EZ in one thing.
+  - **Prereg:** addendum A1 in `runs/makani_eval/ez_fluxdiag_2026-12-04/PREREG.md` (sha256 628e763c…; the pre-A1 copy
+    is kept). The verdict is `SFCDIAG=` with the same rules and the same control (EZ).
+  - **Submit:** `submit_ezsd.sh`, the same code commit as EZ-fluxdiag. No extra smoke, since the mask takes any
+    state-channel list.
+  - **Prediction:** WORSE 0.50. The probe found TMQ and PSL COSTLY and ERROR_PATH.
+
+- **2026-12-04 (Aurora feasibility: AURORA=FEASIBLE_WITH_PORT; report `runs/makani_eval/aurora_feasibility_2026-12-04/REPORT.md`)** —
+  - **Source:** a read-only agent (wf_f0177271-d36) used the user's Polaris_to_Aurora.pdf plus current ALCF docs. The
+    PDF is from 2023 and is superseded on every software point.
+  - **Gain:** Aurora capacity takes 1–16 nodes for up to 7 days, with 2 running and 5 queued per *user*. That compares
+    with Polaris capacity's `max_run 1` per *project*. Aurora has no preemptable queue.
+  - **Blockers:**
+    1. An Aurora allocation needs a Director's Discretionary request. No ALCF page says Polaris time carries over.
+    2. `/eagle` is not mounted on Aurora. The 1.4 TB pack must go to Flare by Globus, and Flare's default quota is
+       1 TB.
+    3. There is no CUDA. physicsnemo `DistributedManager`, makani's driver and trainer, and our trainer and rollout
+       pick `cuda` or `nccl` and **silently fall back to CPU and gloo** on XPU, so the port needs a device helper and
+       a hard guard.
+    4. NCCL and aws-ofi-nccl are replaced by oneCCL (`xccl`).
+    5. Results need a cross-machine equivalence check.
+  - **What helps:** SFNO's transforms are torch FFT plus einsum, so no custom CUDA kernels need porting.
+  - **Estimate (inferred):** 2–4 person-weeks plus the allocation wait.
+  - **Correction to the report:** production trained with `AMP_MODE=none` (D-eq `amp_mode none`, fp32 + TF32), not
+    bf16.
+  - **Next:** the user's call. The first step is `sbank-list-allocations -p lighthouse-uchicago -r aurora`.
+
+- **2026-12-04 (EZ-fluxdiag built: a concurrent from-scratch arm with FSNT/FSNTOA as diagnostics; smoke 7949890 on debug)** —
+  - **The user asked for a concurrent arm** rather than checkpoint probes: "fine-tuning doesn't provide enough
+    information".
+  - **Branch:** `retrain/ez-fluxdiag`, from the EZ snapshot `a8f2c0f8`, in the sparse worktree
+    `.claude/worktrees/retrain-ez-fluxdiag`. **Uncommitted until the smoke passes.**
+  - **New option, `INPUT_MASK_CHANNELS`:**
+    - Code: `models/input_mask.py` plus wiring in `PlasimPreprocessor.append_unpredicted_features`, a trainer check
+      that logs `INPUT_MASK_ACTIVE`, and the launcher passthrough.
+    - Effect: before every model call, the named state inputs are overwritten with their per-cell time mean, so the
+      channels are still predicted and scored but never read. The run config carries the option into rollouts.
+    - Tests: `test_input_mask.py`.
+  - **Prereg:** `runs/makani_eval/ez_fluxdiag_2026-12-04/PREREG.md` (sha256 4a33511d…). The verdict
+    `FLUXDIAG=BETTER|NO_WORSE|WORSE|COLLAPSE|VOID` is taken against EZ with the α grid's arm_eval, at a 0.140 bar.
+  - **Submit:** `submit_ezfd.sh`. Preemptable, 12 h; its SHA is set after the commit, and it launches only on the
+    user's go.
+  - **TMQ, PSL, TREFHT and RHREFHT are not in the design tables**, so the arm masks only FSNT and FSNTOA.
+  - **Also launched:** a read-only Aurora feasibility agent (workflow wf_f0177271-d36), at the user's request.
+
+- **2026-12-04 (EZ resubmitted on PREEMPTABLE as 7949862; capacity 7946349 was terminated in the queue, never ran)** —
+  - **What happened to 7946349:**
+    - It finished at 2026-12-03 20:27Z without ever starting: no stime, no exit status, no run directory.
+    - Its last PBS comment was "would conflict with reservation or top job and terminated", with substate 91.
+    - Who or what deleted it is unknown.
+  - **Why not capacity:** a capacity resubmit was refused with "would exceed queue capacity's per-project limit". The
+    project already had 3 jobs there (larrywang R, awikner Q, ndtrung Q).
+  - **The user chose preemptable.** 7949862: 4 nodes, 12 h, same snapshot `a8f2c0f8`. `submit_ez.sh` gained a `QUEUE=`
+    override, default capacity.
+  - **If preempted,** the run resumes from per-epoch checkpoints, but it needs a manual resubmit. `submit_ez.sh` refuses
+    an existing run directory, so the resume path is to call the launcher directly.
+
+- **2026-12-03 (EZ retrain SUBMITTED on capacity: E route, Z3_l15–17 diagnosed in training, fluxes unchanged)** —
+  - **Job 7946349:** capacity, 4 nodes, walltime 12 h (lowered from the script's 30 h because of the post-train hang
+    seen in the α-grid fine-tunes). Run `ez_z3diag_4n_b32_e40_scratch_fp32_nf4_seed1`, code `a8f2c0f8`
+    (`ez-snapshot-2026-11-30`), smoke 7903609 `Z3DIAG_SMOKE_OK`. Queued with "Not enough free nodes".
+  - **The user's decision:** E retrain from scratch, Z3 hook l15–17 in training (loss weight 0), equal weights, and the
+    flux channels as they are (FSNT/FSNTOA prognostic, PRECT the only diagnostic).
+  - **Basis:**
+    - check A = A_E_STANDS;
+    - α grid NO_ALPHA and ACE2-like NO_GAIN;
+    - flux probe FSNT/FSNTOA KEEP_STATE;
+    - the 8 design-table fluxes are not in the archive.
+  - **Prereg:** `runs/makani_eval/retrain_e_z3diag_2026-11-30/PREREG.md` (A1–A3). Next: the R1 roll of EMA v14.
+  - **Channel list:** `runs/makani_eval/CHANNELS.md` and `VARIABLES.md`, pushed to `docs/makani-knowledge` @ `cec8fd28`
+    (`makani_sfno/docs/2026-12-03_channels/`).
+
+- **2026-12-03 (ACE2-like weighting READ = lit:NO_GAIN, core:NO_GAIN; flux diagnostic probe 7911650 READ)** —
+  - **ACE2-like** (`runs/makani_eval/ace2like_weights_2026-12-02/readout.txt`; fts 7909534 / 7911538 accepted on the
+    post-train-hang rule; control D-floor0-hooktrain-e40-ft2). Both RS pass, neither reaches the ln X_fn_noU ≤ −0.140 bar.
+    - lit: ln X_fn_noU **+0.240** (worse), strat_TVRH_Z3 +0.138 and radiation +0.102 past δ, PS FD 1.15 vs 1.21.
+    - core: ln X_fn_noU **+0.153**, strat_TVRH_Z3 +0.075 past δ, QBO clause fails, PS FD 1.14 vs 1.21; mass val RMSE
+      6 h 0.908.
+    - Per the prereg, both NO_GAIN closes the weighting line for fine-tunes: ACE2-style PS/T emphasis buys nothing on
+      the long roll on top of the hook. lit's extra radiation loss vs core fits the starve-fed-back-channels story.
+  - **Flux diagnostic probe** (`runs/makani_eval/flux_diag_probe_2026-12-02/`, 7911650, `FLUX_DIAG_OK`, 16 ICs):
+    - A: **FLUX24=CLOUD_INFO** (r 1.18; FSNT U24 13.8 vs U6 11.7). The 6-h response was not a sun-phase artefact.
+    - B (2043-analog ablation, core RMSE ratio at 24 h): FSNT 1.12, FSNTOA 1.12, TMQ 1.42, PSL 1.97, ALL7 2.20, U10
+      1.015. For scale, PS itself is 1.05 and U_l10 1.46.
+    - C (truth forcing at 5 d): TMQ 0.947 and PSL 0.945 = ERROR_PATH; the fluxes are NEUTRAL (~1.02).
+    - Calls: FSNT/FSNTOA **KEEP_STATE**, U10 **DROP_CANDIDATE**, TMQ/PSL/TREFHT/RHREFHT/ALL7 MIXED.
+    - Meaning: an untrained model reads real cloud state from the fluxes, so making them output-only (step 3 of the
+      ACE plan) is not free. B is a pessimistic bound, since a retrain can reroute. Step 3 is the user's call.
+
+- **2026-12-02 (α GRID: control fine-tune trained, then hung to the wall WITH WANDB=0; accepted, driver restarted)** —
+  - **7906424** (`D-floor0-hooktrain-e40-ft2`, debug-scaling 4n) ran 01:29–02:29Z.
+    - Training was complete by 01:55: 2/2 epochs, `Total training time 1450 s`, ~491–503 ms/step, `ckpt_mp0_v1.tar`
+      written, finite loss (val 0.01848, EMA best 0.01845).
+    - It then sat in the **post-train mpiexec hang** for 34 min until the 1 h wall (exit −29), with no
+      `MAKANI_MN_SCALING_OK`.
+  - **This was WANDB=0**, so "the hang tracks WANDB=1" (n = 3, 10-15) is **no longer sufficient**: the hang also
+    happens without wandb. Mechanism still unknown.
+  - The driver stopped on BLOCKED, as designed. The user chose to accept the run. The prereg's validity rule is
+    2 epochs + finite loss, and the driver's token check was stricter.
+  - `driver.sh` `ft_ok` change: a walltime-killed run passes only if it has the epoch-2 summary, a nonzero
+    `Total training time` (0.00 s trains nothing), no nan/inf loss, and ckpt v1. Expect the other two arms to hang the
+    same way; it costs about 34 min of 4-node debug-scaling each.
+  - Restarted 04:06Z: roll floor0 = debug **7907153**, ft floor0p5 = debug-scaling **7907154**. The watcher is pid
+    857202 on polaris-login-02.
+- **2026-12-01 (α GRID RUNNING: smoke debug 7906352 + driver pid 1759493 on polaris-login-02)** —
+  `runs/makani_eval/floored_weights_2026-12-01/` (PREREG_GRID.md written before data). Names follow `NAMES.md`.
+  - **Arms:** 3 fine-tunes, `D-floor{0,0p5,1}-hooktrain-e40-ft2`.
+    - Each starts from D-eq e40's EMA weights and runs 2 epochs at constant LR 1e-4, SEED 1 (same data order in all
+      arms), with the hook in training. α = 0 is the control.
+    - Each runs 4 nodes on debug-scaling, then a hooked 30-yr roll on debug.
+  - **Verdict:** a quadratic in α picks α*, under the all-channels bar (classes, QBO, PS, and weather from validation
+    RMSE ≤ 1.03×). Output: ALPHA_FOUND / NO_ALPHA. Prediction 0.35 / 0.5 / VOID 0.15.
+  - **Built, all with passing self-tests:** emit_configs.py (`EMIT_CONFIGS_OK`; one line differs from D-eq's config),
+    polaris_ft_smoke.pbs, submit_ft_arm.sh, grid_node.sh + polaris_grid_roll.pbs (copies of the BP16 machinery),
+    read_scores.py, grid_readout.py (`GRID_READOUT_SELFTEST_OK`), driver.sh.
+  - **Driver:** it never resubmits and stops on BLOCKED. Its log is driver.log and its state jobs.txt. Kill it with
+    `pkill -f 'bash driver.sh --watch'`.
+
+- **2026-12-01 (FLOORED WEIGHTS DRAFT, nothing built into the trainer, nothing queued)** —
+  `runs/makani_eval/floored_weights_2026-12-01/` (DESIGN.md; `build_floored_weights.py`
+  `FLOORED_WEIGHTS_SELFTEST_OK`; weights_a{1,0.5,0.25}.csv).
+  - **Formula:** w = (96/99)·[(1−α)·equal + α·B′-rule], with Z3_l15–17 at 0 (diagnosed, as in EZ). α = 0 is EZ
+    exactly; every trained channel keeps ≥ (1−α) of its EZ weight.
+  - **At α 0.5:** floor ×0.50 (FSNT/PRECT), PS and Z3_l14 ×5.24, Z3_l05–12 ×2.8, T ×0.78.
+  - **Open (the user's):** α, the comparator (one arm vs T1Z40N, or with an EZ twin), the cap on Z3_l13–14, the queue.
+
+- **2026-12-01 (jesswan sign-off REMOVED as a gate, the user: "ignore jesswan, remove that")** —
+  - CLAUDE.md "Why we're here" now reads: the user decides on science and recipe changes; don't raise jesswan's sign-off.
+  - Today's SYNTHESIS, the BP16 prereg, STATS_MAP and the EZ PREREG now route to the user. Memory now carries a
+    blanket rule.
+  - Her relayed science preferences (e.g. QBO accuracy low priority) are still input.
+
+- **2026-12-01 (EZ CANCELLED by the user; CHECK A on capacity 7906052)** —
+  - The user: "cancel ez for now". `qdel 7903652`; it never ran. The `retrain/e-z3diag` worktree is no longer frozen.
+  - The prereg (with A2/A3) stays on disk for any relaunch.
+  - Check A was resubmitted on capacity as **7906052**, unchanged (`polaris_check_a.pbs` with `-q capacity`). The
+    first try was refused: the project limit is max_queued 2, and the held EZ plus ndtrung's 7905631 filled it.
+  - The preempted outputs are in `runs/makani_eval/RC{E,D}23_K56.preempted_7903804/` (25 GB each; delete once
+    7906052 succeeds).
+  - The route_check_a watcher is NOT restarted: its only action was `qrls` of EZ. Read
+    `route_check_2026-11-30/readout/check_a.txt` (`CHECK_A=`) by hand.
+
+- **2026-12-01 (BP16 HOOKED READ: `BP16H=BH_STABLE_NOGAIN`, debug 7905624, SCAN_ARM_OK, t+36m)** —
+  `bp16_hooked_2026-12-01/readout.txt`.
+  - **Survival:** hooked B′ v15 is STABLE. 8/8 complete with 0 channels past 3σ, and drift is ~0 (TMQ −0.004/decade
+    vs BP16's +16.5).
+  - **Mechanism:** the 30-yr collapse ran through the near-surface Z3 mode the hook replaces, NOT moisture starvation.
+    My prediction (collapse 0.55) and the evidence agent's lean were wrong.
+  - **Gains:** X_fn_noU ln −0.300 (16.4 vs 22.1; bar −0.140) and PS FD 1.03 vs 1.40 hPa. Classes: strat −0.083,
+    mass −0.216, troposphere −0.107, PRECT −0.041. QBO OK: 11 cycles, ACF −0.66, amplitude 17.4.
+  - **The trade:** the radiation class is +0.895 (FSNT r 1.94 vs 1.24, about 7.0 vs 4.4 W/m² annual RMSE). It is a
+    trade, so A1 makes it NOGAIN. Radiation was the channel class B′ starved most (1/197).
+  - **Reading:** weighting helped 4 of 5 classes on long rolls. A scheme that does not starve FSNT/FSNTOA is the next
+    question (the user's call).
+- **2026-12-01 (CHECK A PREEMPTED)** — 7903804 ran 21:47 on preemptable and was terminated by the scheduler (exit 143,
+  Rerunable False). No arm finished. The watcher printed BLOCKED and exited; EZ 7903652 is still held. The t1-z3hypso
+  worktree is no longer frozen by any job.
+
+- **2026-12-01 (THE USER'S GOAL → TWO AMENDMENTS, both before any data)** — the user: "the aim is always to have the best
+  possible statistics for all channels and have stable 30 year rollouts". So no channel may be down-weighted or traded.
+  - **BP16H A1** (`bp16_hooked_2026-12-01/prereg.md`): BH_GAIN also needs no channel class worse. That is ln mean r²
+    ≤ δ_class over 5 classes, δ = max(0.05, the replicate |ln|). It also needs a QBO no worse than T1D15's: ≥ 4 cycles,
+    ACF min ≤ +0.10 of T1D15's, amplitude ≥ 0.85×. New `qbo_one.py` (`QBO_ONE_CHECK_OK` on T1D15) and
+    `BP16H_SELFTEST_OK`.
+  - **EZ A3** (`retrain_e_z3diag_2026-11-30/PREREG.md`): R1 now stops only on a missing or frozen QBO (< 4 cycles).
+    R2 = the stratosphere no worse than T1Z40N (≥ 4 cycles, ACF ≤ −0.31, amplitude ≥ 15.0, |P − 23.2| ≤ 15.1). The old
+    period bands are descriptive. Dry run: T1E15N/T1E23 pass, G4D40N and S1_16 fail. R1 prediction 0.9, R2 0.7.
+    Backup `PREREG.pre-A3.md`.
+
+- **2026-12-01 (BP16 HOOKED SUBMITTED: debug 7905624, 1 node, ~35 min)** — `runs/makani_eval/bp16_hooked_2026-12-01/`
+  (prereg.md, bp16h_node.sh = scan_node.sh + 1 arm line, polaris_bp16h_arm.pbs, bp16h_readout.py
+  `BP16H_SELFTEST_OK`).
+  - Arm T1B16 = B′ EMA v15, hooked, standard dates; the comparator is T1D15.
+  - **Rules:** RS fail → BH_COLLAPSE (drop the (σ/δ)² family). RS pass and ln X_fn_noU ≤ −0.140 and PS FD ≤ 1.05× →
+    BH_GAIN. Otherwise BH_STABLE_NOGAIN.
+  - **Prediction:** 0.55 / 0.15 / 0.30.
+  - **Read:** `SCAN_ARM_OK arm=T1B16` in the `.OU`, then `python3 bp16h_readout.py` → `BP16H=`.
+  - The t1-z3hypso worktree is frozen until 7905624 (and check A 7903804) end.
+
+- **2026-12-01 (CHANNEL WEIGHTING: not worth a retrain now; one cheap check decides)** —
+  `runs/makani_eval/channel_weighting_2026-12-01/SYNTHESIS.md`. Two independent read-only agents, mechanism and
+  evidence (`wf_16f572ce-370`; both Opus, because Fable had no credits). The main session re-checked the citations.
+  - **Adjudicated:** W1 not worth it 0.35, W5 experiment decides 0.33, W2 narrow 0.19, W3 systematic 0.09, W4
+    ACE2-style 0.04.
+  - **Equal weights are very uneven:** PS 0.0095% of the loss, all Z3 0.19%, RELHUM + UV 80%.
+  - **B′ was a short-range trade** (PS ×0.38, tropospheric ×1.06, FSNT ×1.22) that starved the moist and radiative
+    channels 37–200×, then failed in training and at 30 yr.
+  - **ACE2's gain comes from residual normalisation, not its hand weights.** On our terrain-following Z3 the scheme
+    hands Z3_l17 99.6% of the loss.
+  - **Little long-roll room is left after the hook:** T1Z40 PS 0.83 hPa, median channel 1.06× the floor.
+  - **Next (the user's call):** a hooked 30-yr roll of BP16, ~2 node-h, inference only. It needs an addendum and waits
+    for check A (the t1-z3hypso worktree is frozen).
+  - **Correction to the evidence agent:** constant-weight T1D23 fails RS (2/8), so "no constant arm fails" is wrong.
+  - **Addendum (the user: "we're removing Z3_l15-17"):** with l15-17 at 0, (σ/δ)² puts 51% of the weight on Z3_l00-12 and
+    still starves the moist and radiative channels 29–157×. So a stage-0 FAIL only kills that family. The baseline is EZ;
+    the candidate is EZ + a narrow PS/T up-weight, after EZ. W2 rises to 0.25. SYNTHESIS §6.
+
+- **2026-12-01 (jesswan, relayed by the user: "don't care so much about getting QBO super accurate")** —
+  - The QBO's period and regularity are no longer a primary target. Flag a missing or frozen QBO only.
+  - EZ prereg R1 (it qdels the training if the period is > 30 mo) and R2 still gate on QBO accuracy. Amending them
+    is the user's call, and nothing is applied.
+  - The E route was chosen for its QBO. Elsewhere E vs D is a non-significant tie (X_fn_noU +0.10 to +0.12 vs
+    δ 0.140).
+  - **Per-channel loss weighting has been tried once:** B′ 7846558 (capped (σ/δ)², PS + Z3_l13–17 at the cap with
+    45.7% of the weight). It diverged at the e24 restart 3/3 times, and BP16 collapsed at 30 yr. B″ (the same
+    weighting with Z3 diagnosed) was never run. Every other makani arm, including EZ, uses constant 1/99; EZ only
+    zeroes Z3_l15–17.
+
+- **2026-12-01 (PER-CHANNEL STATISTICS MAP; X_fn read split)** — `runs/makani_eval/channel_stats_2026-12-01/STATS_MAP.md`.
+  CPU only, from existing results files.
+  - **X_fn has a nonzero null.** E3SM scored against itself gets 3.2 (2035–39 vs the 2040–49 floor) or 9.9 (2045–49
+    vs a 2035–44 floor, mostly the strat T/RELHUM GHG trend). `xfn_null.py`.
+  - **The strat-U term of X_fn is a QBO-regularity proxy.** E_U correlates with the QBO ACF minimum at r 0.80 over
+    13 arms, and rises with period among cycling arms.
+  - **E's X_fn lead over D is only its QBO.** Without U_l00–04, E is worse at matched epochs: ln +0.120 (e15) and
+    +0.101 (e23), inside the noise δ_noU 0.140 (full δ 0.222). `xfn_split.txt`. The E-EPOCH "X_fn ln −0.17" was a
+    QBO number. Don't write "E has lower total error".
+  - **EZ amendment A2 APPLIED (the user, 12-01, before any EZ data):** R3 = ln X_fn_noU(EZ40N/T1Z40N) ≤ +0.140,
+    with full X_fn as context. Code: `channel_stats_2026-12-01/xfn_split.py --r3` (`XFN_SPLIT_SELFTEST_OK`). Dry run:
+    T1E23 would FAIL the new R3 (+0.203) but passes the old one (+0.076). That dry run is epoch-mismatched; the
+    gate is ~1.3 noise units (rms of 4 replicate diffs 0.108), the same stringency as before: P(PASS) 0.90 if EZ
+    equals T1Z40N elsewhere, 0.64 at the matched-epoch E gap. R3 prediction 0.6. Backup: `PREREG.pre-A2.md`.
+  - Watcher (`bench/route_check_a/watch.log`) still WAITING at 15:10 UTC; check A 7903804 still Q, EZ 7903652 H.
+
+- **2026-11-30 (ROUTE CHECK A SUBMITTED: preemptable 7903804, 2 h, per the user)** —
+  - RCE23_K56 (G4E v22, hooked, dry-air fix forced on) vs RCD23_K56 (G4D v22, hooked), K56 with 24 ICs.
+  - Read `route_check_2026-11-30/readout/check_a.txt` (`CHECK_A=`).
+  - **Combined rule:** switch to D iff `A_FAVOURS_D` (B already `B_E_STANDS`); otherwise `qrls 7903652`.
+  - The t1-z3hypso worktree is frozen until 7903804 ends.
+
+- **2026-11-30 (ROUTE CHECK B READ: `B_E_STANDS`; check A prepared, needs preemptable)** —
+  - Prereg: `runs/makani_eval/route_check_2026-11-30/prereg.md`, both checks and the combined rule, written before
+    either ran.
+  - **Check B** (debug 7903795, `readout/check_b.txt`): the protocol A (2045-47) recomputed from the 30-yr annual maps.
+    - **Validation exact:** G4E15fix 1.146 and G4D16 1.131, both equal to the published values.
+    - **Hooked:** T1E15 0.871, T1E23 0.824, T1D15 0.826, T1D23 0.817.
+    - E - D = +0.044 at e15 and +0.008 at e23 (mean +0.026 < 0.05), and E improves from e15 to e23.
+    - So the unhooked 5-yr D advantage and E's late-epoch decline were mostly the near-surface drift mode the hook
+      removes.
+  - **Check A** (K56 G4E v22 vs G4D v22, hooked, E's dry-air fix forced on through `eval_inference_hook_rc.py`):
+    scripts ready (`polaris_check_a.pbs`, `rc_arm.sh`, `rc_readout.py`, self-test OK). It takes about 75 min, which is
+    over debug's 1 h, so it is written for preemptable and waits for the user.
+
+- **2026-11-30 (ROUTE REVIEW READ: both blind reviewers say E, at low confidence: p 0.58 / 0.57)** —
+  - `runs/makani_eval/retrain_e_z3diag_2026-11-30/route_review/SUMMARY.md`; raw output in `reviewers.json`.
+  - **Agreed:**
+    - E is slightly better on matched-epoch 30-yr X_fn (within seed noise), and all of that advantage is strat U;
+    - D is better on the 5-yr unhooked A;
+    - weather RMSE is unknown (no E K56 exists);
+    - E is unmeasured past e23.
+  - **Cheap checks proposed:** (A) a K56 G4E v22 vs G4D v22 hooked sweep, about 1 node-h; (B) a CPU rescoring of the
+    hooked rolls' 2045-49 window with the 5-yr A.
+  - **Not yet smoked:** a D + Z3 training combination.
+  - **Training 7903652 stays on hold** until the user decides.
+
+- **2026-11-30 (EZ smoke PASSED; training HELD for a D-vs-E route review)** —
+  - **Smoke 7903609: `Z3DIAG_SMOKE_OK`.**
+    - G0: 101 passed.
+    - Run 0 (knobs off): no hook line.
+    - Run 1: `Z3_HYPSO_TRAIN_ACTIVE levels=[15, 16, 17]`; Z3_l15-17 weight 0, the other 96 keep 0.01010101 (1/99);
+      loss finite.
+  - **The user:** "use 2 opus reviewers to determine which one to choose, based on that we want 30 year rollouts to be
+    stable and low rmse and high accuracy".
+    - Capacity 7903652 was eligible ("Not enough free nodes"). It is `qhold`-ed so an E run cannot start before the
+      decision; `qrls` reverses it.
+    - Workflow wf_657234f3-b71: two blind Opus reviewers, facts-only brief
+      `runs/makani_eval/retrain_e_z3diag_2026-11-30/route_review/FACTS_route.md`.
+
+- **2026-11-30 (EZ PREREG AMENDMENT A1: 30-yr survival is a hard requirement; before any EZ data)** —
+  - **The user:** "we also want to make sure we have stable 30 year rollouts". The RS rule is now pass/fail: 8/8
+    complete and survive at v14 (standard) and v39 (N). A FAIL at v14 stops training.
+  - **Facts restated:**
+    - every hooked comparator survives 8/8 (T1Z40/N, T1E15/N, T1E23); T1D23 is the only hooked failure;
+    - the E-route total-error cost is T1E15 29.1 and T1E23 20.9 against T1Z40 18.7;
+    - G4D16 was the 10-19 5-yr pick but was superseded at 30 yr (G4D36, then T1Z40);
+    - the inference dry-air fix is required for E (unfixed G4E failed the 5-yr gate 9/9) but does not touch the Z3→QBO
+      leak (7903300) or the 12-15 hPa PS pattern drift, which the hook fixes.
+
+- **2026-11-30 (EZ TRAINING QUEUED on capacity: 7903652, afterok the smoke 7903609; code committed and pushed)** —
+  - **The user:** "commit and push, we approve, use the capacity queue". This is read as approval of the arm and
+    the prereg, including the sign-off for a change to what the model computes.
+  - **Code:** `retrain/e-z3diag` @ a8f2c0f8 (pushed), tag `ez-snapshot-2026-11-30`.
+    - Committed while the smoke was still queued, at the user's request; the commit message says so.
+  - **Training:** `runs/makani_eval/retrain_e_z3diag_2026-11-30/submit_ez.sh 7903609` → **capacity 7903652**.
+    - 4 nodes, 30 h wall, `-W depend=afterok:7903609`. The smoke exits 0 only on `Z3DIAG_SMOKE_OK`, so untested code
+      can't train.
+    - Run `ez_z3diag_4n_b32_e40_scratch_fp32_nf4_seed1`: G4E's exact VARS + Z3_HYPSO_LEVELS / LOSS_ZERO_CHANNELS +
+      EPOCHS 40, SEED 1, the adopted step, WANDB 0.
+    - The config `polaris/e3sm_alldata_nosoil.yaml` is identical to G4E's (no diff since 9018ec79).
+    - Provenance: `runs/makani_mn_scaling/ez_z3diag_…_seed1.provenance.txt`.
+  - **⚠ The `retrain-e-z3diag` worktree is frozen until 7903652 ends.**
+  - **Next:** when v14 exists, the R1 roll (standard dates, hooked, `--dry-air-fix on`, `--z3-hypso-levels 15,16,17`)
+    while training continues.
+
+- **2026-11-30 (EZ arm: one branch, the training hook with zero loss weight, smoke 7903609 QUEUED, single-arm prereg written)** —
+  - **The user:** "give them 0 weight… test it… fix it [prereg]… merge the optimization and this tree first, so we work
+    only on one branch".
+  - **One branch:** `perf/train-step-tier1` already contains the hook tree (`eval/t1-z3hypso` @ a2ce6852 is an
+    ancestor), and the launcher defaults are committed at afb83095 (pushed).
+    - New branch `retrain/e-z3diag` from afb83095, in a sparse worktree `.claude/worktrees/retrain-e-z3diag`
+      (makani_sfno + root files).
+  - **Code (uncommitted until the smoke passes):**
+    - `PlasimTrainer._resolve_z3_hypso_training`: `z3_hypso_levels` in training; level pressures from the pack, the
+      same reader as the rollouts.
+    - `_apply_loss_zero_channels`: weight 0, the others keep 1/99; it refuses a non-constant scheme.
+    - A `Z3_HYPSO_TRAIN_ACTIVE` check on the training wrapper.
+    - Launcher knobs `Z3_HYPSO_LEVELS=15:16:17` and `LOSS_ZERO_CHANNELS=Z3_l15:Z3_l16:Z3_l17`.
+    - `tests/sfno_training/test_z3_hypso_training.py`: 10 tests, including exact gradient equality (with zero weight
+      the hook adds no gradient to T) and a guard that makani's `_forward_train` still calls the hook slot.
+    - Verified in source: makani `MultiStepWrapper._forward_train` sends every step through
+      `history_denormalize(target=True)`, the slot of the trained-in dry-air fix.
+  - **Smoke 7903609** (debug; `runs/makani_eval/retrain_e_z3diag_2026-11-30/`): G0 pytest; run 0 = G4E yaml, knobs off;
+    run 1 = knobs on, 60 steps. PASS = `Z3DIAG_SMOKE_OK`.
+  - **Single-arm prereg:** `retrain_e_z3diag_2026-11-30/PREREG.md`.
+    - G4E's exact recipe (`submit_g1_nf4_scratch.sh plain`) + the two knobs; EPOCHS 40, SEED 1, adopted step.
+    - R1 gate at v14 (standard dates), then R2 QBO / R3 X_fn vs T1Z40N / R4 PS at v39 on the N dates.
+    - Needs jesswan; queue choice surfaced to the user.
+
+- **2026-11-30 (RETRAIN ARM APPROVED by the user: E route + Z3 l15-17 diagnosed in training, from scratch)** —
+  - After 7903300 (DIRECT_YES + SPECIFIC), the user approved the §5c rule's arm.
+  - **Order before launch:**
+    1. the training hook check: the 5-step loss passes through the preprocessor hook slot; config render; test + smoke;
+    2. a single-arm prereg;
+    3. the snapshot freeze, with that code;
+    4. jesswan.
+  - **Open choice for the prereg:** zero loss weight on Z3_l15-17 (purely diagnostic; recommended) vs scoring the
+    hooked values (couples T to D1's PS-free formula).
+  - HANDOFF_2026-11-30.md §5d-§5e.
+
+- **2026-11-30 (HOOK→QBO STEPS 1+2 READ: IMPL_OK; DIRECT_YES + SPECIFIC on D40, S1_36 and E15; FIX_NEUTRAL)** —
+  - **Job:** 7903300, debug, 1:02 node-h. `hook_qbo_theory/step_response/job_7903300/results.txt`.
+  - **Implementation control:** the identity hook is bitwise identical to no hook (120 steps × 3 checkpoints);
+    `EMA_EXTRACT_MATCH`.
+    - The first readout said `IMPL_FAIL` because of my IC-alignment bug in the readout. Fixed; v1 kept as
+      `results_v1_icalign_bug.*`; no rule changed.
+  - **Direct response:** a near-surface Z3 offset moves the equatorial strat U by 0.15-0.23 m/s in one step (50-75×
+    the 0.003 bar, 20-50 SE). An equal-norm RELHUM placebo gives 7-12% of that. Linear for S1_36 and E15, nonlinear
+    for D40.
+  - **Dry-air fix:** no role (the fix-off ratio is 1.0 at every lead). The prereg's lead-1 FIX rule was vacuous by
+    construction; the later leads were read descriptively.
+  - **Matches theorist A's H3 prediction exactly.** H1/H2/H4/H6/H7/H5/H8/H10 are refuted on their stated predictions.
+  - **Proposed one-arm rule (HANDOFF §5c):** DIRECT_YES + SPECIFIC → train E + Z3 l15-17 diagnosed. That is the user's
+    call, and it needs jesswan.
+- **2026-11-30 (RETRAIN = ONE ARM, FROM SCRATCH; the arm is chosen after 7903300; the user)** —
+  - **The user:** "we would only train one arm…" and "we decide after, but I still lean towards training from
+    scratch". E-s0 (the resume) is dropped.
+  - **Candidates:** PLAN's E-s1; E + Z3 l15-17 diagnosed in training; D + Z3 diagnosed. Proposed rule: DIRECT_YES +
+    SPECIFIC → E + Z3 diagnosed; otherwise E-s1.
+  - **Owed before launch:** a single-arm prereg (PLAN's R2 needs two seeds), jesswan for a Z3-diagnosed arm, and a
+    check that the training loss passes through the hook slot.
+  - HANDOFF_2026-11-30.md §5c.
+
+- **2026-11-30 (HOOK→QBO: third view from inkling-2-small, Minerva xhigh)** —
+  - The same question plus a channel-role question. Facts only were sent; the theorists' registers were withheld.
+  - Answer: `hook_qbo_theory/inkling_minerva_xhigh_2026-11-30.md`. Summary: SYNTHESIS.md §6.
+  - **New points:**
+    - the 18-36-month band inflates ρ for slow arms, a critique of the 7903106 stage-2 metric;
+    - the truth is transient SSP245 while the rolls are perpetual-2049, so is the 23.2-month target era-dependent?
+  - **Conflicts with theorist B:** inkling wants more strat levels; B says E3SM on 18 levels has a clean QBO.
+  - One model's opinion, not a source.
+
+- **2026-11-30 (MAKANI CHECKPOINTS: "stick with the plan")** —
+  - **The user** asked whether to skip inline inference and save every checkpoint (or start saving at e15).
+  - **Findings:** makani already saves every epoch (2.37 GB per version, `checkpoint_num_versions: 250`) and runs only
+    a short validation, with no long inline rollout.
+  - **Decision (the user):** keep saving every epoch from e0, and select by PLAN's pre-fixed rule (v39 / v14, N dates,
+    seed geomean, no epoch scans).
+  - Recorded in `scratch_redesign_2026-11-24/HANDOFF_2026-11-30.md` §5b. EMA-only slimming is deferred until space is
+    needed.
+
+- **2026-11-30 (HOOK→QBO STEPS 1+2 SUBMITTED: debug 7903300; `thermal_wind_2026-11-30/hook_qbo_theory/step_response/`)** —
+  - **The user:** "okay do the proposed steps first". Diagnostic only; no channel, training or production change.
+  - **Prereg** (`prereg.md`, written before the job):
+    - Implementation control: an identity hook vs no hook (≤ 1e-6 relative), plus a bitwise check that the EMA
+      extraction gives the same weights twice.
+    - Paired response to a persistent near-surface Z3 offset dZ (each pair's final-decade unhooked − hooked map):
+      conditions +dZ, −dZ, an equal-norm RELHUM_l13-14 placebo, +dZ with the dry-air fix off, and the controls.
+    - 3 checkpoints (D40, S1_36, E15) × 64 held-out 2045-47 truth ICs × 120 steps. Rollout loop
+      `stream_rollout` unchanged; conditions enter only through the preprocessor's hook slots and the IC.
+    - Bars: 0.003 m/s at lead 1 (10% of the QBO tendency), 0.36 m/s by day 30.
+    - Tokens: `STEP_RESP …`, `HOOK_STEP_DONE`.
+  - Submitted from `t1-z3hypso/makani_sfno` (a2ce6852). That worktree is frozen until the job ends.
+
+- **2026-11-30 (HOOK→QBO THEORY: 2 blind Opus theorists; `runs/makani_eval/thermal_wind_2026-11-30/hook_qbo_theory/SYNTHESIS.md`)** —
+  - **The user:** "why does the hook affect QBO, use 2 opus theory agents… avoid hypothesis collapse, and avoid circular
+    checks". Workflow wf_c8600388-70e, 2 agents with a facts-only brief (FACTS.md), blind to each other, different
+    starting lenses, 9-class coverage, probability cap 0.45, per-hypothesis predictions for every test.
+  - **Both, independently:**
+    - The D ep40 effect is real: it replicates on the N dates and the member ranges don't overlap. But it is mostly
+      stalls removed and regularity raised, not a clean period shift.
+    - The E and seed-1 shifts are small or uncertain.
+    - The robust pattern: every hooked arm converges to 28-41 months.
+  - **Top weight, both:** a learned, non-physical channel from near-surface Z3 into the strat-U tendency, plus
+    mean-state drift. A: H3+H4 0.33. B: 0.38.
+  - **Decisive new fact (A):** unhooked G4E15fix has the same near-surface drift mode (PS 14.8 hPa, Z3_l17 144 m) yet the
+    best QBO.
+  - **Brief corrected (appended):**
+    - the hooked-D range is 28.4-41.1;
+    - G4D36, G4D43 and T1Z36 have no monthly files;
+    - weight equality is not bitwise-verified;
+    - the long rolls use perpetual-2049 forcing.
+  - **Against my earlier suggestion (B):** adding strat levels is not the fix, since E3SM on the same 18 levels has a
+    clean QBO.
+  - **First steps:** A wants a one-step paired-response test (0.5 node-h). B wants a slow/fast hook split (about 1.2
+    node-h). Both want a 0.1 node-h implementation control (identity hook + bitwise weights) first. **Nothing
+    submitted; the user's call.**
+
+- **2026-11-30 (QBO REGULARITY FOLLOW-UP: G4D's "IRREGULAR" QBO is mostly a TOO-SLOW QBO, ~35 vs 23 months)** —
+  - **Job:** debug 7903169 (`thermal_wind_2026-11-30/prereg_period.md`, descriptive, written before the job). Readout:
+    `readout/period.txt` and `readout/fig_qbo_time_height.png`. Equatorial U at l03 (28.8 hPa).
+  - **E3SM:** period 23.2 months, cycle CV 0.07, ACF min −0.79, l01→l04 descent lag 13 months, amplitude 15.7 m/s.
+  - **Hooked D arms:** a coherent but slow QBO. T1Z40 period 34.6 (peak 36), CV 0.28, ACF min −0.37, amplitude 17.3.
+    T1Z32, T1Z35 and T1D15 are as regular as CV 0.13-0.15 (ACF about −0.6), but at 34-36 months. The regime
+    classifier (annual lag-1 ≤ −0.5) fails a ~3-yr QBO by construction, so most of "IRREGULAR" is the wrong
+    period. My prediction (jitter: CV ≥ 0.3 or ACF weaker than −0.3) MISSED.
+  - **E arms:** T1E15 27.5 months (CV 0.24), T1E23 29.9. Unhooked G4E15fix: **24.0 months, CV 0.11, ACF −0.87** (nearly
+    E3SM's), but the amplitude is 20.5 m/s (+30%).
+  - **Unhooked D:** G4D40 period ~62 months, CV 0.47, ACF ≈ 0 (genuinely irregular). S1_16 is frozen (a permanent
+    easterly at 20-30 hPa from year 2).
+  - **Descriptive, not preregistered:** the Z3 hook moves the period toward ~30 months from both sides: D 62 → 35
+    (G4D40 → T1Z40), E 24.0 → 27.5 (G4E15fix → T1E15).
+  - **Limitation:** the descent lag hits the 18-month search cap in most D arms, so it is censored. It is consistent
+    with slower descent, but not measured.
+  - **Reading:** the 11-30 "timing random-walks" explanation is superseded. The D QBO is mostly a systematic bias in
+    the learned wave driving (period ∝ 1/forcing strength), not noise. R2's classifier effectively asks "period near
+    24 months".
+
+- **2026-11-30 (THERMAL-WIND QBO CHECK READ: STAGE1=HOLDS, CONTROL=OK, STAGE2=BOTH_KEPT; the hook route is closed)** —
+  - **Job:** 7903106, 0.13 node-h. Every gate passed: self-test, month map, units (U_l17 2035 rel 4.4e-8). Readout:
+    `runs/makani_eval/thermal_wind_2026-11-30/readout/results.txt`.
+  - **Stage 1:** E3SM's QBO is in equatorial thermal-wind balance at our levels. All 5 primary layers pass, r 0.89-0.99.
+    The slopes are 1.17-1.65: the T-predicted shear underestimates the U shear, which I infer comes from the ±10°
+    curvature fit and the coarse layers.
+  - **Stage 2:** T1Z40 has ρ_T 0.87 and ρ_U 0.91. Its T and U each keep about 90% of E3SM's 18-36-month variability,
+    and they stay balanced with each other (internal r 0.97). Control T1E15: 1.01 / 1.06. **My prediction (BOTH_LOST)
+    MISSED.**
+  - **Reading:**
+    - A thermal-wind hook would change almost nothing, because the incumbent's U already agrees with its T.
+    - G4D's deficit is not missing 2-year-band energy, and not a T/U inconsistency. It is the oscillation's regularity:
+      the regime classifier already reads T1Z40 IRREGULAR with FROZEN_m 0/8.
+    - The period comes from the wave driving, which no diagnostic relation supplies.
+  - **Descriptive, not preregistered:**
+    - Only the unhooked e16 arms lose the band: S1_16 0.17 / 0.19 (FROZEN), BP16 0.36 / 0.29.
+    - Same weights, hook off vs on (seed 0, e40): G4D40 0.50 / 0.55 vs T1Z40 0.87 / 0.91, and G4D40N 0.51 / 0.56 vs
+      T1Z40N 0.95 / 0.98. Seed 1 does not show it: S1_36 0.71 / 0.78 vs T1S36 0.69 / 0.77.
+
+- **2026-11-30 (THERMAL-WIND QBO CHECK SUBMITTED: debug 7903106; `runs/makani_eval/thermal_wind_2026-11-30/`)** —
+  - **The user:** "okay do the thermal wind check first". The question: does the emulator's T still carry the QBO
+    while its U has lost it? Only then could a Z3-style inference hook (U shear from T, by equatorial thermal-wind
+    balance) restore it.
+  - **Prereg** (`prereg.md`, written before any number):
+    - Stage 1 tests the balance on E3SM truth 2015-2049 (monthly zonal means, l00-l07, 18-36-month band). A primary
+      layer passes iff r ≥ 0.7 and the slope is in [0.5, 2]. HOLDS needs ≥ 3 of 5 layers.
+    - Stage 2 computes amplitude ratios ρ_T and ρ_U against truth for every arm's existing `monthly/zonal_*.npz`.
+      Primary arm T1Z40, positive control T1E15.
+    - Predictions: HOLDS ~0.65; T1Z40 BOTH_LOST ~0.7.
+  - **Checks run before submission:** self-test OK on the login node (balanced synthetic slope 1.000, frozen ratio
+    0.0008). The job also gates the units and channels against `truth_series_2035` U_l17, and the month map against
+    `climate_driver.month_of_frame`.
+  - Submitted from `eval-protocol/makani_sfno` (it imports `climate_driver` from there). Don't edit that worktree until
+    the job ends.
+  - **Also 11-30:** defaults smoke 7903073 PASSED (`MAKANI_MN_SCALING_OK`; `TRAIN_STEP_DEFAULTS` all 1; 1-node step
+    837.6 ms over 40 steps). The retrain snapshot freeze (HANDOFF_2026-11-30.md §2) is unblocked; it waits on the
+    user.
+
+- **2026-11-30 (RETRAIN HANDOFF folded: optimisation done; `runs/makani_eval/scratch_redesign_2026-11-24/HANDOFF_2026-11-30.md`)** —
+  - **The user:** "the optimization loop is finished … fold it into a new handoff". The new handoff replaces HANDOFF.md
+    §0/§3; PLAN.md and HANDOFF.md carry a pointer banner.
+  - **Step 1 of the 11-25 order is done:** T1–T5 all stopped; T5's `LOADER_STATE_SLICE=1 FAST_TRAIN_STEP=1
+    NO_HOST_SYNC_FWD=1` (cum_s 1.6565, ~700 → ~447 ms/step on 4 nodes) is what the retrain runs with.
+  - **Step 2 (freeze) is pending** on debug smoke 7903073 (launcher defaults, staged uncommitted in `perf-train-step`).
+    Recipe: commit → tag → dedicated snapshot worktree → venv record → explicit knobs per submission.
+  - **Corrections to the retrain docs:**
+    - the adopted step is within-noise, not bitwise. HANDOFF.md's "bitwise-gated, so the G4D seeds stay valid" is restated
+      under the user's 11-26 rule.
+    - PLAN's "paired by seed" was a pairing of labels. `cfgS1`'s `seed: 1` was never read by the a2ce6852 trainer, and
+      7900799 measured makani's init as unseeded. On the snapshot, `-v SEED=1` does seed E-s1; recommended.
+  - **Cost (inferred):** full path ≈ 87 → ≈ 44–56 node-h; E-s1 ≈ 7–9 h on 4 nodes. Measure it on E-s1's first epoch.
+  - **Trap:** the launcher now defaults the knobs ON. E-s0 (resuming G4E v22, a stock-step run) needs an explicit,
+    recorded step choice.
+  - **Step 3 unchanged:** NOT LAUNCHED; E-EPOCH VOID; the launch is the user's call, with jesswan for the science items.
+
+- **2026-11-30 (LOADER-THEN-GRAPHS LOOP STOPPED: Track D by rule (D-c), Track G by rule (G-a); cum_s 1.6565)** —
+  - **The ask (user, 11-30):** "create a ralph-loop for both the dataloadeer and implementing the cuda graphs". Rules,
+    ledger, research and final summary: `runs/makani_eval/perf_loader_graphs_2026-11-30/LOOP.md`. 8.06 of 12 node-h.
+  - **Adopted (opt-in, gate WITHIN_NOISE, not bitwise):** `LOADER_STATE_SLICE=1 FAST_TRAIN_STEP=1 NO_HOST_SYNC_FWD=1`.
+    4-node confirmations: state_slice S 1.5695 (7902227), sync-free fast step S 1.0554 (7902320); product 1.6565
+    (steps 101-300, 4 nodes: 696-738 -> ~447 ms/step).
+  - **The loader fix:** the 1-node screen was loader-bound (D0 7902039: wait share 0.19-0.38, read share 0.97). The cost
+    was the fancy channel index on `/fields_state`: reading the whole frame and picking channels in numpy takes a sample
+    from 2227 to 294 ms on HDF5 2.0.0, bitwise the same on 34 real-pack indices (W 7493571a, b2d6a1af).
+  - **CUDA graphs:** now capture and train on the real model, but gain only ~1.4% (G_TRAIN_STREAM S 1.0139, 7902471;
+    G_LOSS_IN_GRAPH S 1.0131, 7902528), both NO_GAIN. Two facts made capture work: capture on the trainer's own stream
+    (the backward OOM was a stream fork in the graph pool; W 3abc0bd1) and trimming NCCL buffers. ~8 GB per GPU sat outside
+    PyTorch in ~12 four-rank NCCL communicators; `NCCL_BUFFSIZE=1048576 NCCL_MAX_NCHANNELS=8` cut it to 2.3 GB.
+  - **Refuted:** cross-thread capture invalidation was not what blocked the real model (G2 7902396: the forward captured
+    16/16 in every mode/pin cell).
+  - **For the user:** whether the retrain uses the adopted state; W branch `perf/train-step-tier1` (HEAD 46069e9c) is
+    committed, not pushed.
+- **2026-11-30 (FORWARD-LAUNCH-GAP LOOP STOPPED, rule (b) after research round 2; nothing adopted)** —
+  - **The ask (user, 11-29):** "recreate the loop to try to fix the python launch gaps in forward; the ralph loop can use
+    webfetch and multiple subagents". Rules, ledger, research and final summary:
+    `runs/makani_eval/perf_fwdlaunch_2026-11-29/LOOP.md`. 1.529 node-h of the 10 cap; 2 research workflows (8 agents).
+  - **Levers (all within the gate where they ran):**
+    - `NO_HOST_SYNC_FWD` removes ~60 host syncs per step (torch_harmonics `irfft` mask setitem; `DryAirFix` CPU weights).
+      It was NO_GAIN at S 1.012 over 100 steps, though it is 1.14-1.32x faster in steps 11-40.
+    - CUDA graphs were dropped after 2 attempts: the capture fails with `CUFFT_EXEC_FAILED` at the real FFT sizes.
+    - `GC_STEP_CONTROL` was NO_GAIN at S 0.975; GC is not the cause.
+  - **Main finding, for the user:** past ~step 40 the 1-node screen is data-loader-bound in both arms (600-850 ms/step;
+    the faster arm drains the 32-batch prefetch ~10 steps sooner). The 100-step screen metric is mostly data throughput.
+    Measuring the loader rate and choosing the screen window is the user's call.
+  - **Left in W** (`perf/train-step-tier1`, opt-in, not pushed): e4c5958d, 99a36a50, 916b358f, 87d8d5d0, 2ecd700e.
+
+- **2026-11-29 (IDLE-ATTRIBUTION LOOP STOPPED, rule (b): lever queue empty; nothing adopted)** —
+  - **The ask (user, 11-28):** "look into the 10% with the same ralph-loop". Rules, ledger and final summary:
+    `runs/makani_eval/perf_idle_2026-11-28/LOOP.md`. 1.678 node-h of the 8 cap.
+  - **Where the idle goes:** stock step idle/W 0.106, almost all MAIN (0.094: in-step gaps ended by a main-thread
+    launch); BWD 0.012, DATA 0. On the fast step with NVTX detail (7900777) idle/W 0.081, MAIN 0.066 = **FWD 0.065**,
+    OPT 0.001. The host is in Python between forward launches, not in a sync.
+  - **GATE_K:** unseeded A/A (7900799) gave NONE, because makani's init is unseeded (the runs were 1.403 apart at step 0).
+    The user approved an opt-in `seed`; seeded A/A (7901020) gave GATE_K = 100. Tier 1's "uncorrelated after 100 steps"
+    was the unseeded init.
+  - **L-graph (CUDA graphs) DROPPED after two failed attempts:** attempt 1 failed on AccumulateGrad nodes on the legacy
+    stream; attempt 2 (dedicated stream) passed all G0 tests but the real model's forward cannot be captured:
+    torch_harmonics `irfft` does `imag_scale[0] = 0.0` (an H2D scalar copy) in every SHT inverse (7901154).
+  - **Left in W** (`perf/train-step-tier1`, opt-in, default byte-identical, not pushed): `nvtx_detail` 4ca2c049,
+    `seed` 86304006, `cuda_graphs` 4ec4771f + 4e4bb360. The retrain uses the stock step.
+  - **Open, the user's call:** a capture-safe `irfft` shim (identical arithmetic) would unblock a CUDA-graph retry.
+
+- **2026-11-28 (TIER-2 CUDA-GRAPH LOOP STOPPED at stage 0 by stop rule (a); Tier 2 SKIPPED)** —
+  - **Measured** (nsys diagnostic 7894158, debug-scaling, 4 nodes, the stock step on G4D's yaml, steps 30–40, all
+    16 ranks): W = 500.1 ms/step; K/W = 0.894; **idle/W = 0.106** (max 0.112); exposed NCCL = 0.081 of W; copy+fill
+    = 0.241 of K; GEMM = 0.235 of K.
+  - **Rule:** R3 = CANNOT_FIRE. All GPU idle time is 10.6% of the step, below the 20% bound, so idle inside
+    forward/backward cannot reach 20%. CUDA graphs are not worth building. The registered prediction (idle/W 5–15%)
+    held.
+  - **Other rules, recorded and not acted on:** R1 = UNRESOLVED (total idle is just over its 10% bound); R2 = NO;
+    R4 = NO (24.1% vs 25%, the closest); R5 = NO; R6 = NO (only because R1 is unresolved).
+  - **Adopted: none.** The retrain uses the stock step. 0.29 node-h. W was not edited.
+  - Final summary: `runs/makani_eval/perf_tier2_2026-11-27/LOOP.md`.
+  - (Inserted 2026-11-30 from `perf_tier2_2026-11-27/CHANGELOG_entry_2026-11-28.md`; the worktree guard had blocked it.)
+
+- **2026-11-27 (TIER-1 OPTIMISATION LOOP STOPPED by the user; nothing adopted; Tier 2 started)** —
+  - **The user:** "so it seems overall there is little improvement…", then "start Tier two, create a ralph loop for
+    it, and write the final summary for tier 1". No LOOP.md stop rule held, so the loop was cancelled; the
+    `LOOP_STOPPED` promise was never emitted.
+  - **Results** (`runs/makani_eval/perf_train_step_2026-11-25/LOOP.md`, final summary):
+    - Tier 1 is NO_GAIN: S = 1.0018 at 4 nodes (7887868). Removing host stalls buys nothing, because the GPU isn't
+      waiting on the host.
+    - `GPU_ORDER=reverse` is NO_GAIN: S = 1.0283, then 1.0157 at 1 node (7889066, 7891026).
+    - **Adopted: none.** The retrain uses the stock step.
+    - 2.65 node-h in total.
+  - **Learned:**
+    - The stock step is NOT bitwise reproducible run to run, at either 1 or 4 nodes.
+    - The user ruled on 11-26 that equivalence need not be bitwise: C ≤ 2·F on the weight and EMA distances.
+    - At 100 steps every run pair sits at d ≈ √2 (uncorrelated), so the distance gate must be measured at a small
+      step k (A/A calibration, `GATE_K`; still unmeasured, since 7893833 died on a test bug fixed in 49fb7485).
+  - **Code:** `perf/train-step-tier1`, local and unpushed: b48fc49c, eb521985, 74e6aa86 and 49fb7485, all opt-in.
+  - **Next:** the Tier-2 loop in `runs/makani_eval/perf_tier2_2026-11-27/`. It starts with the pre-registered nsys
+    diagnostic from speed_research SYNTHESIS rules 1–6. CUDA graphs only if rule 3 can fire.
+  - **Open:** whether the retrain waits for Tier 2 (the 11-25 entry below tied it to the Tier-1 loop). That is the
+    user's call.
+
+- **2026-11-25 (RETRAIN WAITS FOR THE OPTIMISATION LOOP; the user's decision)** —
+  - "Wait for optimizations to finish and loop those in before starting retraining."
+  - The order (HANDOFF.md §0):
+    1. the bounded Ralph loop runs to `LOOP_STOPPED`;
+    2. freeze its adopted commit plus flags as ONE snapshot for every arm;
+    3. then the human launch decision and PLAN.md from G-S1.
+  - The Ralph loop is already running in a separate session: STATE.md, iteration 1, was waiting on 7887868.
+
+- **2026-11-25 (SESSION CLOSE: retrain handoff written, `runs/makani_eval/scratch_redesign_2026-11-24/HANDOFF.md`)** —
+  - It folds in everything after PLAN.md was signed:
+    - E-EPOCH VOID (the user: record VOID, plan holds, launch is the user's / jesswan's call);
+    - DEEP7 PARTIAL, so the stitch is closed;
+    - TF32 on in every run (my retraction);
+    - the fp32 rule;
+    - Tier-1 code (b48fc49c), to be used only on `TIER1=ADOPT`;
+    - the bounded Ralph loop.
+  - The first launch step, if approved, is G-S1 (T1S40N, 0.6 node-h).
+  - **Still running:** the Tier-1 A/B, 7887868 (debug-scaling, queued). The perf-train-step worktree is frozen until
+    it ends.
+  - **Not committed:** this CHANGELOG and the 11-24/25 entries. Branches `eval/stitch-g4e` and
+    `perf/train-step-tier1` are local only.
+
+- **2026-11-25 (RALPH LOOP SET UP for the bounded optimisation loop: plugin `ralph-loop@claude-plugins-official` 1.0.0 installed, user scope; loop files in `perf_train_step_2026-11-25/`)** —
+  - **The user asked for it:** "then install the ralph-loop skill", and not the built-in loop skill.
+  - **How the plugin works:**
+    - `/ralph-loop "<prompt>" --max-iterations N --completion-promise '<text>'` writes
+      `.claude/ralph-loop.local.md` in the cwd.
+    - Its Stop hook re-feeds the same prompt until `<promise>text</promise>` or N iterations. `/cancel-ralph` stops
+      it.
+    - It is user-invoked and loads at session start, so it runs in a NEW session.
+  - **Loop design:**
+    - `RALPH_PROMPT.md` is a one-step-per-iteration state machine over `STATE.md`, with LOOP.md's fixed rules and
+      ledger. It covers the bitwise gate, fp32, one debug / debug-scaling job each, no worktree edits while a job is
+      queued, `sleep 540` while waiting, and a check of each job's state at most once per iteration.
+    - `polaris_step_ab.pbs` is generalised for rounds: `-v ROUND, SHA_PIN, A_ENV, B_ENV, AB_STEPS`, and the node
+      count comes from `-l select`. Its defaults reproduce round 0, and 7887868 already holds its own copy.
+    - The cap of 300 is the user's number. LOOP.md's stop rules (≥ 1.20, two rounds below 1.02, 10 node-h, or the
+      list exhausted) should end it far sooner. Waiting iterations count toward the cap.
+
+- **2026-11-25 (E-EPOCH READ = VOID, recorded as VOID on the user's call; optimisation loop bounded, rules in `perf_train_step_2026-11-25/LOOP.md`)** —
+  - **E-EPOCH** (readout 7887869, `eepoch_2026-11-24/readout/`): **`EEPOCH=VOID`.** The comparator T1D23 (G4D v22,
+    hooked) fails the "survives" rule: 8/8 members complete, but members 00 and 05 each have one channel past 3σ
+    (`cheap_readout.survives`). All other arms survive.
+    - Descriptive (not a verdict): every other clause would PASS.
+      - ln E_U(T1E15/T1D15) −0.74 and ln E_U(T1E23/T1D23) −0.73, against a bar of −0.404.
+      - Both E arms E3SM_LIKE.
+      - ln X_fn(T1E23/T1D23) −0.17, against a bar of ≤ +0.222.
+      - T1E23 X_fn 20.9 against T1Z40's 18.7 (ln +0.113, within δ).
+      - r24 on 2045-49 reads −0.22 for T1E23, while its 30-yr regime is E3SM_LIKE. The 5-yr statistic and the
+        30-yr classifier disagree here.
+    - Prediction FAIL_XFN: MISS.
+    - The prereg's "re-run once" for VOID is moot, because the rollouts are deterministic.
+    - **The user chose "Record VOID, plan holds".** The scratch-retrain plan does not auto-launch; the user or jesswan
+      decide launch on these numbers. No rule was reinterpreted.
+  - **Optimisation loop.** The user asked for a 300-iteration Ralph loop. I advised against it: about 75–900 node-h
+    of measurements against at most about 40–60 node-h of savings, weeks of wall clock, and nothing measured yet.
+    - **The user chose a bounded loop after Tier 1:** one bitwise-gated change per round, a 1-node screen
+      (about 0.25 node-h), and a 4-node confirmation (about 3 node-h).
+    - Stop at cumulative ≥ 1.20, two rounds below 1.02, 10 node-h spent, or the candidate list exhausted.
+    - The candidate order is fixed in LOOP.md.
+
+- **2026-11-25 (TIER-1 STEP SPEEDUP SUBMITTED: A/B debug-scaling 7887868, code `perf/train-step-tier1` b48fc49caa79; DEEP7 READ = PARTIAL; E-EPOCH arms complete, readout debug 7887869)** —
+  - **The user's go:** "yes" to Tier 1 plus a measurement, with Tier 2 (CUDA graphs) held until the measurement.
+  - **Host stalls found in our training step:**
+    - a blocking H2D copy at makani `deterministic_trainer.py:471` (a sync even though the loader pins memory);
+    - `loss.item()` (`:509`) and `grad_norm.item()` (`:518`) every step on every rank;
+    - a per-parameter `grad.mul_` loop in makani `clip_grads` (`training_helpers.py:109-113`);
+    - a per-parameter Python EMA loop (`ema.py:154-167`, run by an optimizer post-step hook);
+    - makani 0.2.0's `cuda_graphs` flag is never used, so there are no CUDA graphs.
+  - **Code (opt-in `fast_train_step`, default off):** PlasimTrainer.train_one_epoch dispatches to
+    `_train_one_epoch_fast`, which is makani's loop minus those stalls, plus `EMAModel.use_foreach`.
+    - `param_hash` prints weight and EMA sha256s after every epoch.
+    - Harness: `-v FAST_TRAIN_STEP`, `-v PARAM_HASH`, and an absolute `-v CONFIG_YAML`.
+    - Precision unchanged (fp32 + TF32). NVTX names and CSV columns unchanged.
+    - Base a2ce6852 matches G4D's training code: G4D trained at faf610d2, and a2ce6852 adds only the inference hook.
+  - **Tests** (`test_fast_train_step.py`, bitwise against the replaced code on CPU and CUDA): EMA, clip, and the
+    whole epoch loop on a stand-in trainer. They run as the job's G0 with the GPU visible.
+  - **The job** (`runs/makani_eval/perf_train_step_2026-11-25/`, prereg first):
+    - G4D's exact rendered yaml, 4 nodes, batch 2 per GPU, nf4, fp32;
+    - BASE/FAST × 3, alternating, 100 steps each, SAVE_CKPT none, checkpoints deleted after each run (Eagle quota);
+    - `TIER1_EQUIV` = BITWISE / NOT_EQUIVALENT / UNDETERMINED (base not reproducible);
+    - `TIER1=ADOPT` iff BITWISE, S ≥ 1.02 and every pair faster.
+    - Prediction: BITWISE, S 1.03–1.10.
+  - **DEEP7, rerun 7886639** (the first submission, 7885457, failed: I had submitted it from the repo root, so
+    polaris_env.sh was not found): G1 exact, r24 median −0.14, FROZEN_m 4/8 → **PARTIAL**. Prereg branch 3: the
+    two-way seam family is closed. Prediction FROZEN: MISS.
+  - **E-EPOCH:** T1D23 7885471 was preempted at 44 s. Its partial output is in `eepoch_2026-11-24/killed_7885471_T1D23/`,
+    and it was rerun on debug as 7886638 (SCAN_ARM_OK). All 4 arms now have results.
+    - The readout runs as debug 7887869, because login python3.6 can't import the scorers.
+
+- **2026-11-24 (SPEED RESEARCH DONE: `runs/makani_eval/speed_research_2026-11-24/SYNTHESIS.md`; workflow wf_4d7a6693-eb3, 5/5 agents)** —
+  - **Inputs:** 3 web researchers (SFNO/makani/torch-harmonics; SHT/FFT kernels; physics-simulation HPC codes), a
+    reader of the user's paper, and a guarded fp32-only synthesizer. The paper is Zhang & Wang, "Modernizing Hercules
+    for GPU-Accelerated Earthquake Ground Motion Simulation", SC26 Workshops; the PDF was fetched via `gh` from
+    docs/makani-knowledge.
+  - **Verified by me:**
+    - the retrain's step is a median of 922 ms (`f_nosoil_…_dryair_nf4/out.log`, 63 lines);
+    - the DDP bucket flag is wired (`train_plasim.py:257`);
+    - TF32 is on (`:294-295`).
+  - **Answer:**
+    - Not at the limit, but the fp32-preserving headroom is about 5–25% (INFERRED). A 15% gain saves about 37 node-h
+      over 4 seeds, which is under one seed.
+    - Bottleneck register (none measured on this config): launch gaps 0.28, NCCL/stragglers 0.20, copies 0.15, IO
+      0.15, TF32 GEMM 0.08, other ≤ 0.05 each.
+    - **Next:** one nsys + NVTX capture of the exact config (about 3 node-h, debug-scaling, 4 nodes), with its
+      decision rule written in advance.
+    - Before the first seed, adopt only the flag levers the rule selects (`GPU_ORDER=reverse`, multi-bucket DDP,
+      loader prefetch).
+    - Code-level work (CUDA graphs, SHT copy cleanup, dhconv layout) waits until after the campaign.
+    - All arms run one frozen source/venv snapshot.
+  - **Rejected for precision (the user's fp32 rule):** bf16/fp16, FP8, TF32 in rollouts, 3xTF32, reduced-precision
+    SHT.
+  - **The paper:** only patterns transfer (check GDRDMA, remove host syncs, reuse buffers). Its numbers don't (GB200,
+    one ablation, single runs).
+  - **The synthesizer caught two of the researchers' errors:** they built on the retracted "TF32 off" premise, and
+    they cited a vendor ecTrans number as if it were measured.
+
+- **2026-11-24 (SCRATCH-RETRAIN PLAN DONE: `runs/makani_eval/scratch_redesign_2026-11-24/PLAN.md`, Fable 5.1 PI sign-off; not launched)** —
+  - **Workflow wf_ed9049db-422:** Opus designer → Opus critic → Fable 5.1 PI, 3/3 OK. Fable ran on the new account
+    (the compute-node CLI had refused it earlier for lack of credits).
+  - **The plan, in short:**
+    - No channel change: nothing measured supports one, and bundling is a rule.
+    - The hook stays inference-only.
+    - **The only scratch question with evidence behind it is the mass-conservation route.** D (trained-in dry air,
+      2 seeds on disk) against E (no dry air plus the inference fix, 2 seeds).
+    - Matched epoch e40, N dates decisive, fp32.
+    - Order: G-S1 (T1S40N, 0.6 node-h), then E-s1 scratch (about 59), then R1 at v14 (0.6), then E-s0 resume
+      (about 25), then the rolls. Total about 87 node-h.
+    - Rules: R2 regime, both E seeds E3SM_LIKE; R3 L_X ≤ +0.222 incl. the seed-1 pair; R4 weather ≤ 1.03.
+  - **The PI's hypothesis register for "dry air removes the QBO":** route 0.40, epoch/schedule 0.25, seed 0.20,
+    other ≤ 0.15. The design separates these three.
+  - **The PI's new facts:**
+    - the regime classifier is a periodicity test;
+    - the standard date set is a single QBO phase;
+    - a hooked T1S40 has never been rolled.
+  - **Verified by me:** the regime definition, the D-family IRREGULAR rows, the N confirmation, G4E's e15 → e23
+    worsening, and the soil retraction.
+  - **Gate:** launch only on E-EPOCH = PASS. **FAIL_XFN, which I predicted, means no launch** until jesswan rules the
+    QBO in scope.
+
+- **2026-11-24 (SPEED: ~~our trainer runs fp32 matmuls WITHOUT TF32~~ RETRACTED, TF32 has been ON since 9ec6c382, 2026-07-14; speed-research workflow wf_4d7a6693-eb3; retrain design resumed as wf_ed9049db-422 with a Fable PI)** —
+  - **RETRACTION (same day):** `makani_sfno/src/sfno_training/train_plasim.py:302-303` sets matmul and cudnn
+    `allow_tf32 = True` in `main()`. It was added in 9ec6c382 (2026-07-14), before every G4D/G4E run.
+    - My search skipped every path containing "/." and so missed the whole `.claude/worktrees` tree.
+    - A speed-research agent caught it.
+    - The TF32 lever is already spent, and every arm trained with TF32.
+    - The paragraph below is kept for the record and is WRONG.
+  - **TF32 finding (WRONG, see the retraction)** (code reading, not a measurement):
+    - The G4D-family runs train via `sfno_training.train_plasim` (`polaris_makani_multinode_scaling.pbs:664-666`).
+      Nothing in `makani_sfno/` sets `allow_tf32` or `set_float32_matmul_precision`.
+    - makani sets TF32 only in `makani/train.py`'s `__main__` (lines 80-81), which we don't import.
+    - So, by PyTorch's default, fp32-recipe GEMMs run on the non-tensor-core path.
+    - Untested: whether GEMM then dominates the step. The only kernel profile (§5m, 7591822) was the bf16 101-channel
+      config: copies 34.9% of compute, kernel 264 of 472 ms.
+    - Enabling TF32 changes numerics, so it is a recipe change. Every retrain arm must share the setting, which matters
+      because the plan reuses existing non-TF32 G4D seeds.
+  - **Retrain design** (the user's ask): the critic hit the session limit. It was resumed from cache (designer
+    replayed) with a **Fable 5.1 PI** added. The PI gets a hypothesis register for every causal claim (probability
+    cap 0.6), outcome matrices, and circularity and decision-value audits.
+  - **Speed research** (the user's ask, run as a Workflow because the pids were free, 84/256): 3 web researchers
+    (SFNO/makani/torch-harmonics; SHT/FFT kernels; physics-simulation HPC codes), then a synthesizer.
+    - On the user's request the synthesizer brief now carries anti-collapse / anti-circularity guards:
+      - the bottleneck is a hypothesis register with 7 rivals, including fp32-without-TF32;
+      - the researchers' shared-profile agreement is not evidence;
+      - no estimate is validated on its own source profile;
+      - the first step is an nsys+NVTX capture of the exact retrain config, with its decision rule written in advance.
+    - The running instance used the old brief; it will be re-run from cache with the new one.
+
+- **2026-11-24 (E-EPOCH SUBMITTED: T1E23 7885469, T1D15 7885470, T1D23 7885471 on preemptable; scratch-retrain design workflow wf_ed9049db-422 started)** —
+  - **The user's go:** "queue e-epoch, and use 2 opus subagents to write the plan for the scratch-redesign, beware of
+    circular loops and checks that don't actually move the science, justify each decision with citations".
+  - **E-EPOCH** (`runs/makani_eval/eepoch_2026-11-24/`, prereg first):
+    - the rule is copied unchanged from final-plan item 1.9;
+    - three arm lines in `scan_node.sh` (T1E23 = G4E v22 + dry fix; T1D15 / T1D23 = G4D v14 / v22, all hooked);
+    - `polaris_eepoch_arm.pbs` (the tier-1 arm script with roles and directory changed);
+    - `eepoch_readout.py` (self-test passes), to be run on CPU once all three arms exist.
+    - Preemptable because debug is held by DEEP7.
+    - Prediction: FAIL_XFN.
+    - **t1-z3hypso is frozen** until the three arms end.
+  - **The retrain design runs as a Workflow on the login node** (2 sequential read-only Opus agents; pids 94/256 at
+    launch).
+    - A designer cites a result for every decision.
+    - A critic audits citations, circularity and decision value, and returns the revised plan.
+    - The context is facts only, with the pending DEEP7 / E-EPOCH branches to be written in advance.
+
+- **2026-11-24 (DEEP7 SUBMITTED: STITCH40D7 stage 0, debug 7885457; `stitch_2026-11-24/prereg_D7.md` first)** —
+  - **The user's go:** "yes do DEEP7".
+  - **What it is:** G4E v14 supplies l00–07 (40 channels). Same commit, 83d1a95f3b9e. Run-script edits only:
+    an arm line, the STITCH-line check derived from the arm's levels, a stage/role whitelist (D7 stage 1 barred),
+    `stitch_readout.py --stage0d7` (self-test passes; on STITCH40's data it reads FROZEN 8/8).
+  - **C0 composite gate, computed after the prereg was written** (`d7_composite.txt`):
+    - against T1Z40 (18.70 / U 7.08 / non-U 11.62), with T1E15 as donor:
+      - l00–04: total ln −0.141, non-U +0.034, **FEASIBLE**;
+      - l00–07: total −0.008, non-U **+0.209**, **INFEASIBLE**. G4E's l05–07 are worse: U_l03 +1.19,
+        RELHUM_l06/07 +0.38 each, Z3_l07 +0.36.
+    - With G4E15fix as donor, both depths are INFEASIBLE.
+    - So a DEEP7 QBO would be prereg branch 2 ("restored, cannot pass stage 1"). DEEP7 is now diagnostic only.
+  - **Calibration:** FROZEN_m is 0/8 for each of T1Z40, T1E15, G4E15fix and G4D40.
+  - **Prediction:** FROZEN.
+  - **Read:** `STITCH_D7_STAGE0=` in `stitch_2026-11-24/7885457*.OU`.
+
+- **2026-11-24 (STITCH REVIEW wave 2 READ: debug 7885316, `STITCH_REVIEW_OK wave=2`, 25 min, 0 agents cited wave 1; `stitch_review_2026-11-24/wave2/RESULT.md`)** —
+  - **The adversary ran on Opus, not Fable 5.1.** The Fable preflight answered "Usage credits are required for this
+    model", so the job fell back as designed. Model-family diversity was not achieved.
+  - **No collapse.** Six causes stay uncontradicted (RL 0.17, FR 0.13, WV 0.12, SC 0.10, SH 0.10, MS-strat 0.09), with
+    0.24 left for "other". Contradicted: a mechanics bug, a mean-state seam inconsistency, a metric artefact, and
+    "the stitch inherits G4D".
+  - **Verified by me against the primary files:**
+    - FAIL_QBO is robust, but the stitch is FROZEN in its 2045 start phase, not G4D-like: U_l01 < 0 and U_l04 > 0 in
+      40/40 member-years.
+    - r24's null for a non-oscillating 60-month deseasonalized series is −0.25·36/60 = −0.15, which equals the
+      stitch's −0.16 (algebra re-derived).
+    - Precedent: G4D16 also froze in its 2045 start phase for 29 years, with the same equatorial T anomaly signs
+      (`strat_u_2026-11-16/investigations.json`, `disposition.md:21-23`).
+    - X_fn excludes Z3_l13–17, and the MODE group is as stated (`cheap_readout.py:40-43`).
+  - **Recommended next test (not submitted; the user's call):** DEEP7 stage 0. G4E supplies l00–07 (40 channels),
+    debug about 0.4 node-h. It needs run-script edits only, at the existing commit 83d1a95f3b9e, plus a new prereg.
+    - A kept QBO eliminates WV/MS-sfc/FR (about 0.30); a freeze eliminates RL/SC/SH/MS-strat (about 0.46).
+    - Pre-step: a CPU composite X_fn.
+    - Pre-committed branches: no other seam depth in any branch; a freeze leads to one RANDOM-SIGN run, then
+      E-EPOCH/1b.
+    - Alternative: go straight to E-EPOCH if a 2.25×-cost two-network product would not be adopted.
+
+- **2026-11-24 (STITCH REVIEW wave 1 = hypothesis collapse; de-anchored wave 2 submitted, debug 7885316)** —
+  - **Wave 1** (7885059, `STITCH_REVIEW_OK`, 21 min) worked from a context that stated the main session's hypothesis
+    (arrested descent at the seam). Every agent stayed inside that family.
+    - The adversary's useful corrections:
+      - the stitch's donor is UNHOOKED G4E, so G4E15fix (X_fn 515.5, E_U 2.03, E3SM_LIKE) is the donor-alone
+        reference, not T1E15;
+      - the donor's dry-air fix is inert (PS is never copied);
+      - T1Z40's members lose phase after about 2047.
+    - Its test (a deeper seam) and the adjudicator's "leading explanation" did not discriminate outside that
+      family. The user flagged the risk.
+  - **Wave 2** (`stitch_review_2026-11-24/wave2/`):
+    - a facts-only context (`context_v2.md`), with wave 1 excluded;
+    - new neutral `diagnostics_part2.md`;
+    - ≥ 3 hypotheses per analyst;
+    - an anti-collapse adversary on Fable 5.1 (with an Opus fallback): register, class coverage, steelman, outcome
+      matrices;
+    - a probability-spread adjudicator.
+  - **The new diagnostics leave several classes live:**
+    - At l00–l02 the stitch stays within a few m/s of all three references through about month 9. It departs when
+      the references switch phase (U_l01 to westerly and U_l03 to easterly, months 10–12), and it doesn't follow.
+    - U_l05 lags U_l04 by about 1 month in every reference.
+    - The G4D-supplied inputs G4E reads differ from G4E's own climate by 0.3–1.0 σ_E (PS, TMQ and TREFHT about
+      1 σ against G4E15fix).
+  - **Lesson:** a review context must carry facts only. Put the main session's hypotheses in a separate file the
+    agents never see.
+
+- **2026-11-24 (STITCH REVIEW SUBMITTED: 5 read-only Opus agents, debug 7885059; `runs/makani_eval/stitch_review_2026-11-24/`)** —
+  - **The user's ask:** "5 subagents in theory, statistical, and math mode" on why STITCH failed and how to improve
+    it, "like last time", with no usage-window pacing.
+  - **Layout:** the 11-22 wave machinery. TH_theory, ST_statistics and MA_math run in parallel, then R_adversary, then
+    J_adjudicator. The result goes to `wave1/RESULT.md`. The dry run passed.
+  - **Pre-computed `diagnostics.md`** (from the stage-0 zonal series and those of the two parents, same ICs):
+    - The stitch tracks G4E for about 5 months (U_l01, Jan–Apr 2045: −5.1/−12.0/−14.6/−23.3, against G4E's
+      −4.6/−12.3/−14.7/−23.5).
+    - From 2046 it locks into a steady state: U_l01 −24.5 to −27.2, U_l02 about −24 and U_l04 +11.7 m/s, with an
+      l04 deseasonalized std of 1.5 against 7–9 in the parents. Both parents alternate phase every year.
+    - The global-mean hypsometric ratio at the seam is unchanged (0.9987 against 0.9988 / 0.9989).
+    - Equatorial T is +1.0–1.4 K at l00–01 and −1.9 to −2.1 K at l02–03 against the parents.
+    - Main-session hypothesis, to be tested: the QBO's downward propagation is arrested at the l04|l05 seam.
+  - **Read:** `STITCH_REVIEW_OK` in `stitch_review_2026-11-24/7885059*.OU`. Verify the load-bearing claims before
+    acting on them.
+
+- **2026-11-24 (STITCH STAGE 0 READ: `STITCH_STAGE0=FAIL_QBO`, `STITCH_STAGE0_QBO=PRIMARY_LIKE`, debug 7884986; stage 1 7884988 qdel'd unstarted)** —
+  - **Mechanics all green:**
+    - G0 69/69, and every CPU self-test passes.
+    - G1: EQ and SPLICE are both bitwise (eq_rel 0, splice_rel 0, rest_rel 0); LIVE donor_vs_primary_rel 0.090.
+    - The smoke passes, all 8 members complete 5 yr, and no hand-off is mismatched.
+    - Cost: 0.090 s/step with 2 members per GPU, vs ~0.040 for one model.
+  - **Science gate failed.** Member r24 is −0.31 … −0.05, median −0.16, inside the G4D family (−0.43 … +0.01).
+    G4E's arms read +0.39 / +0.38.
+  - **It is worse than either parent (descriptive).**
+    - Equatorial U_l01 sits at a 5-yr mean of −24.0 m/s, against −1.6 (G4E) and −2.2 (G4D).
+    - Its deseasonalized std is 7.2 m/s, against 18.5 / 18.8.
+    - It does not track either parent from the same ICs: corr −0.08 with G4E and −0.17 with G4D, while the parents
+      correlate +0.61 with each other.
+    - So splicing at l04|l05 produces a near-frozen easterly, not G4E's QBO.
+    - Reading (INFERRED, not tested): the seam is at 50 hPa (l04) / 70 hPa (l05), inside the QBO's vertical extent,
+      so each model sees a column the other wrote.
+  - **Per the prereg, stage 1 does not run.** No rule was changed after seeing the data.
+  - **Next is the user's call.** Per final plan §5, a failed STITCH sends the U block to the QBO nudge or GHG, and
+    E-EPOCH/1b stays alive (T1E15N passed).
+    - A deeper seam (e.g. l00–06, down to ~100 hPa) would be a new arm with its own prereg, not a re-run.
+  - **Unfrozen:** stitch-g4e.
+
+- **2026-11-24 (STITCH SUBMITTED: stage 0 debug 7884986 → stage 1 preemptable 7884988 afterok; code `eval/stitch-g4e` 83d1a95f3b9e; `runs/makani_eval/stitch_2026-11-24/`, prereg first)** —
+  - **Second attempt:** 7884790 passed G0 (69/69) but failed G1 with STITCH_INCOMPATIBLE.
+    - `check_compatible` compared the stats paths. `load_eval_params` repoints them to each run dir's own copy, so
+      the paths always differ; the files are bitwise identical (and equal to the pack's).
+    - 83d1a95f3b9e compares contents instead. Both refusals (set for one run only, contents differ) are tested.
+    - **Lesson:** an eval_params path is the run dir's copy, not the config's dataset path.
+  - **First attempt:** 7882923 failed G0 (1 failed / 68 passed), so 7882927 never ran.
+    - My test asserted that the hook's l15–17 weights on T_l15–17 are all nonzero. They are upper-triangular: the
+      trapezoid runs from level j down to the surface.
+    - The clause the stitch relies on (zero weight on T_l00–04) passed.
+    - 43f22f76d588 fixes the test only. The prereg records the deviation.
+  - **The user's go:** "do it", after the tier-1 readout (STITCH=GO).
+  - **What it is:** every step, G4E v14 supplies T/U/V/Z3/RELHUM at l00–04 (25 channels), and G4D v39 + the Z3
+    hook supplies the other 74. Both models read the stitched state.
+    - It is a diagnostic arm. Adopting it changes what the model computes, which needs jesswan.
+  - **Checked before coding:**
+    - The two configs differ only in `conserve_dry_air` and bookkeeping (same channels, stats, fp32, no history).
+    - The hook's l15–17 weights on T_l00–04 are exactly 0, so hooking inside G4D and then splicing equals splicing
+      and then hooking.
+    - The dry-air fix touches only PS and TMQ.
+  - **Code** (in the `stitch-g4e` worktree):
+    - `src/sfno_inference/stitch.py`: StitchWrapper, plus a TwinPreprocessor that mirrors the forcing cache and
+      append_history into the donor and checks them equal every call.
+    - `climate_rollout.py --donor-*` flags, off by default.
+    - `scripts/stitch_selftest.py`: GPU EQ/SPLICE/LIVE gates, tolerance 1e-6, bitwise as info.
+    - `tests/sfno_inference/test_stitch.py`: the real stream_rollout; each guard is shown red.
+    - Tests run as the job's G0 (no torch on the login node). Run scripts: `stitch_node.sh` (`scan_node.sh` +
+      donor + stage switch), `polaris_stitch.pbs`, and `stitch_readout.py` (self-test passes on CPU).
+  - **Stage-0 QBO statistic, calibrated on existing arms before any stitched run:** the lag-24-month
+    autocorrelation of the deseasonalized equatorial U_l01, 2045–49, member median.
+    - G4E arms: +0.39 / +0.38. G4D arms: −0.43 to +0.01.
+    - Monthly std and zero-crossings do not separate the families at 5 yr.
+    - DONOR_LIKE ≥ +0.20, PRIMARY_LIKE ≤ +0.05.
+  - **Stage 1 rules**, from final-plan item 1.4 with X2's fixes:
+    - primary: ln U part < −0.105 vs T1Z40;
+    - guards: total ≤ 0, non-U ≤ +0.05, E3SM_LIKE, and RELHUM_l00–03 / Z3_l02–06 not HIGHER beyond the P0 floor.
+    - Stage 2 (N dates + a stitched K56 weather score) is not submitted.
+  - **Predictions:** stage 0 PASS / DONOR_LIKE; stage 1 PASS.
+  - **Frozen:** `stitch-g4e` until 7882927 ends.
+  - **Read:** `STITCH_STAGE0=` and `STITCH_STAGE1=` in `stitch_2026-11-24/<jobid>*.OU`.
+
+- **2026-11-24 (TIER-1 READ: `TIER1_DONE TIER1_STITCH=GO TIER1_KH43=TIER3 WX_DELTA_W=6h:0.0072,24h:0.0086 WX_L56=NO_WIN WX_K56=NO_WIN WX_HOOK43=W_PASS`, readout 7880446; all 5 predictions HIT)** —
+  - **Runs:** all arms completed with 8/8 members surviving, gates passing and no missing arms.
+    - G4D40 7880442 was killed at 15 min (exit 143, preemptable). Its partial output was moved to
+      `tier1_2026-11-23/killed_7880442_G4D40/` and it was rerun clean on debug as 7882138 (33 min).
+    - The readout was re-chained with `qalter -A lighthouse-uchicago -W depend=...`. Without `-A`, the
+      account_check hook throws.
+    - G4D40/G4D40N print "ERROR T1_HOOK_FAIL". That is expected for an unhooked arm (`HOOK_GATE_OK hooked=0`).
+  - **§1.1 STITCH=GO:** T1E15N's QBO is E3SM_LIKE on the new dates too. E_U is 4.93 vs T1Z40N's 6.21
+    (ln −0.230, bar −0.105). X_fn is 30.1 vs T1Z40N's 19.4, so G4E is worse overall and better only on
+    stratospheric U. This supports the stitch.
+  - **§1.3 KH43=TIER3:** the v39 hook harms 0 channels. Hooked vs unhooked is LOWER on 79–84 of 99 channels in the
+    final decade, and the hook removes 96% of X_fn (G4D40 495 → T1Z40 18.7). Training the hook in is not needed.
+  - **§1.2 weather:** δ_W(6 h) is 0.0072, so the bar stays at 0.97.
+    - L56: 0.9857 at 6 h vs G4D40, but 0.9985 vs G4D56, so NO_WIN.
+    - K56: 0.9777 / 0.9896, also NO_WIN.
+    - So the LR-schedule weather gain is mostly "more epochs", not the schedule.
+    - The hook is weather-neutral at e43 (T1C43/C43 = 1.0000 at 6 h, 1.0004 at 24 h).
+  - **Unfrozen:** t1-z3hypso. **Next** is the user's call: build the stitch (G4E v14 l00–04 + G4D v39 + hook).
+  - **Tables:** `tier1_2026-11-23/readout/`.
+
+- **2026-11-23 (TIER-1 SUBMITTED: T1E15N debug 7880441; G4D40 7880442 + G4D40N 7880443, WX-A 7880444, WX-B 7880445 on preemptable; readout 7880446 held afterany; `runs/makani_eval/tier1_2026-11-23/`, prereg first)** —
+  - **The user's go:** "do all the 3 jobs mentioned before and the G4D40 unhooked roll". These are items 1.1,
+    1.2 and 1.3 of the 11-22 campaign's final plan, including preemptable.
+  - **Rules** (`prereg.md`, written before any run):
+    - **§1.1:** `TIER1_STITCH=GO` iff T1E15N's U_l01 regime is E3SM_LIKE and ln(E_U / T1Z40N's 6.21) < −0.105.
+      E_U's seed noise is 0.404, so this is a falsification gate only.
+    - **§1.3:** v39 hook harms are channels HIGHER in both T1Z40 vs G4D40 and T1Z40N vs G4D40N, with change above
+      the P0 floor from T1C43 vs T1Z43, Z3_l15–17 excluded. More than 3 → `TIER1_KH43=KEEP_TIER2`, otherwise TIER3.
+    - **§1.2:** δ_W from S1_40/G4D40 and C43/G4D43. `WX_L56`/`WX_K56` = WIN iff median ≤ min(0.97, e^−2δ_W)
+      and ≥ 66/99 channels better at 6 h and 24 h, against both G4D40 and G4D56. `WX_HOOK43` is the W gate on
+      T1C43 vs C43.
+    - **Predictions:** GO, TIER3, δ_W(6) < 0.015, both NO_WIN, W_PASS.
+  - **Code:**
+    - One arm line in `scan_2026-11-19/scan_node.sh` (`G4D40` = v39 unhooked); `N` arms are handled by the
+      existing suffix rule.
+    - New: `polaris_tier1_arm.pbs` (polaris_lr_arm.pbs with the role list changed; diff checked),
+      `wx_arm.sh` (k56h_arm.sh with RUN as an argument), `polaris_wx_yard.pbs`, `wx_readout.py` and
+      `tier1_readout.py` (both self-tests pass), and `polaris_tier1_readout.pbs`.
+  - **Frozen:** the t1-z3hypso worktree (a2ce6852c2ba), until 7880446 ends.
+  - **Read:** `TIER1_DONE` in `tier1_2026-11-23/7880446*.OU`; tables in `tier1_2026-11-23/readout/`.
+
+- **2026-11-23 (IMPROVEMENT CAMPAIGN DONE: 5/5 waves `IMPROVE_WAVE_OK`, debug 7875502 / 7876441 / 7877097 / 7877550 / 7878232, 22/22 agents; final plan `improve_campaign_2026-11-22/wave5/RESULT.md`)** —
+  - **Driver.** A Haiku workflow poller (wf_e753f512-fff, 80 polls) submitted waves 2–5 at 09:15Z, 14:25Z and
+    19:36Z, then 00:46Z on 11-23. Each wave took 14–21 min of its 1 h.
+  - **Headline (the agents' claims).**
+    - *Weather:* the 6-h gap to model A is recipe (depth 0.78, length 0.37 share at 6 h), not architecture.
+    - *30-yr:* the largest block of T1Z40's excess is stratospheric U (38/24/38). G4E v14 is the only arm
+      with an E3SM_LIKE QBO.
+    - *Noise:* no change measured so far beats hooked seed noise, so noise floors come first.
+  - **First three submissions proposed:**
+    - (1) T1E15N on debug, 0.6 node-h. It gates a STITCH wrapper (G4E v14 for l00–04, G4D v39 for the
+      rest, then the hook).
+    - (2) WX-YARD on preemptable, about 2.2 node-h: a weather noise floor, plus the L56/K56 weather scores.
+    - (3) G4D40 unhooked 30-yr on debug, 0.6 node-h. It gates KH43, training the hook in.
+    - Tier-0 CPU items, with the P0 noise floor first. None of this is submitted; it is the user's call.
+  - **Checked by me against the primary files:**
+    - These match: confirm.txt (T1Z40N 19.4, 27 LOWER / 1 HIGHER, CONFIRMED); T1E15 E_U 4.22 E3SM_LIKE with
+      X_fn 29.1; T1C43 19.6 against T1Z43 19.9; cheap-rolls "rep 0.114"; depth_vs_length 0.78/0.37 at 6 h;
+      G4Efix e15 1.146 → e23 1.350; the K56 hook readout; T1E15N and an unhooked G4D40 30-yr roll do not exist.
+    - **One correction.** The plan says model A and G4D differ "only in n_future". The ARCHITECTURE is
+      identical (embed 384, 8 layers, sf 3, equiangular, pos_embed none, instance_norm), but the recipe also
+      differs:
+      - amp bf16 (A) against none (G4D);
+      - EMA off against 0.9995;
+      - conserve_dry_air None against True;
+      - 101 against 99 output channels (soil dropped);
+      - 243 against 43 epochs.
+      The depth_vs_length "recipe" share (−0.15 at 6 h) already covers these, so "not architecture" holds.
+    - |ln(T1Z43/T1C43)| is 0.015, not 0.014.
+
+- **2026-11-22 (IMPROVEMENT CAMPAIGN STARTED: 5 waves of read-only Opus agents, one debug job each, ~5 h apart; wave 1 = debug 7875502; `runs/makani_eval/improve_campaign_2026-11-22/`)** —
+  - **Ask (the user):** use debug jobs to run Opus agents that find other levers for weather RMSE and 30-yr
+    error. Each set needs at least one adversarial reviewer, and the waves are spread over about a day
+    because of the 5-h usage windows.
+  - **Layout:** four sets of 3 analysts + 1 adversary + 1 adjudicator:
+    - W1: the 30-yr residual after T1Z40;
+    - W2: short-range RMSE (6 h–14 d);
+    - W3: training-time changes for 30-yr;
+    - W4: architecture and the ACE2 gap.
+    W5 is a synthesiser, then two adversaries (feasibility, statistics), then a final PI plan. 22 agents in total.
+  - **Machinery:**
+    - `polaris_improve_wave.pbs` is generic (`-v WAVE=N`), with the pattern of 7707317: preflight, then
+      stages 1→2→3, each agent ending `AGENT_OK <name>`.
+    - `DRYRUN=1` assembles the prompts with stub agents; waves 1 and 5 passed it.
+    - `driver.sh` submits wave N+1 only after `WAVE_OK`, ≥ 5 h after wave N started, with the debug lane
+      free. It is meant for a Haiku `/loop` session.
+  - **PASS:** `IMPROVE_WAVE_OK wave=N` and `waveN/RESULT.md`. The final plan is `wave5/RESULT.md`. Agent
+    claims get re-checked against primary files before anything is submitted.
+
+- **2026-11-22 (WEATHER CHECK ON THE HOOK READ: capacity 7873357 DONE 11-21 16:17Z, `K56H_R0=PASS`, `K56H_W36=W_PASS`, `K56H_W40=W_PASS`, `K56H_DONE sweeps=4/4 scores=4/4`)** —
+  - Resubmit of preempted 7872087; ran 15:02–16:17Z (74 min of 2.5 h). Readout: `runs/makani_eval/k56_hook_2026-11-21/readout/readout.txt`.
+  - **R0:** G4D36h0 reproduces G4D36_K56 bitwise (max rel 0).
+  - **W (median over 99 channels of RMSE hooked/off, gate ≤ 1.03 at 6 h and 24 h):**
+    - W36 (T1Z36/G4D36h0): 6 h 1.0000, 24 h 1.0003, 120 h 1.0000, 336 h 1.0001. One channel > 1.05 at 24 h.
+    - W40 (T1Z40/G4D40): 6 h 1.0000, 24 h 1.0004, 120 h 0.9998, 336 h 1.0012. One channel > 1.05 at 24 h.
+    - The one channel is PS at 24 h: 1.071 (W36) and 1.073 (W40). It is back to 1.013–1.014 by 120 h.
+    - Replaced Z3_l15–17 improve sharply (6 h 0.50/0.27/0.005 on W36). Guard channels stay within 1.000 ± 0.002
+      through 120 h and ≤ 1.014 at 336 h.
+  - **2045–49 vs E3SM truth (descriptive, `K56H_TRUTH45=median=0.918 worse5=15`):**
+    - Median over 99 channels, T1Z36/G4D36 0.918; T1Z40/G4D36 0.850.
+    - PS 19.25 → 1.92 (T1Z36) → 1.71 (T1Z40) RMSE/F_paper.
+    - 15 channels are > 5% worse with the hook, led by RELHUM_l03 1.650, RELHUM_l02 1.360 and Z3_l04–06 1.12–1.18.
+  - **Meaning:** this clears the 11-17 review's weather precondition. T1Z40 stays the incumbent, after T1Z43 came out
+    INCONCLUSIVE and LR_K/LR_L came out NS. The t1-z3hypso worktree is unfrozen. Taking the hook to jesswan is the user's call.
+    The 15 worse mid-level RELHUM/Z3 channels at 2045–49 should travel with it.
+
+- **2026-11-21 (LR-SCHEDULE LEVER, HOOKED, SUBMITTED: T1K43/T1L43/T1K56/T1L56/T1Z56 = preemptable 7872110–14 + lr_driver.sh; prereg_addendum_2026-11-21b.md)** —
+  - **Why.** This is the review's untested lever: a constant-LR tail instead of cosine restarts.
+    - Arms K (constant 5.467e-4) and L (constant 1e-4), resumed from G4D e36 on 11-04, had no 30-yr score.
+    - Now rolled with T1's hook at e43 (v7) and e56 (v20), plus the cosine reference T1Z56 (G4D v55, cycle 3).
+  - **Rule (pre-committed), δ = 0.222.**
+    - Per arm vs cosine at the same epoch (T1Z43 / T1Z56): BETTER, WORSE or NS.
+    - Per schedule: HELPS / HURTS if consistent at both epochs, NS otherwise. Tokens `LR_K=`, `LR_L=`.
+    - BEATS_INCUMBENT vs T1Z40 is descriptive only.
+    - Replicate flag: |ln T1C43/T1Z43| vs δ.
+    - Gate: the EMA epoch from `ema_extract.log` must equal the table's.
+    - Predictions: K NS, L NS, nothing beats T1Z40.
+  - **Machinery,** in `longroll_2026-11-11/lr_tail_2026-11-21/`:
+    - `polaris_lr_arm.pbs` (= polaris_scan_arm.pbs with this role list), `polaris_lr_tail.pbs`, `lr_readout.py`
+      (self-test OK on the login node), and `lr_driver.sh`.
+    - The driver is the scan driver, re-pointed, with a 15-min tick, on polaris-login-02, pid in `lr_tail_2026-11-21/pid`.
+      It moves the queued arms to debug when our slot frees, then submits the tail.
+  - `scan_node.sh` gained five arm lines, written atomically (a new inode) because T1Z43 was executing it.
+    sha256 657724f4… → 494adc36….
+  - Read `LR_TAIL_DONE` / `LR_K=` / `LR_L=` in the tail's .OU (TAIL row of `state.tsv`), or `lr_tail_2026-11-21/readout/readout.txt`.
+  - **The t1-z3hypso worktree stays frozen until the driver logs LR_DRIVER_DONE and the tail ends.**
+
+- **2026-11-21 (WEATHER CHECK ON THE HOOK SUBMITTED: preemptable 7872087; `runs/makani_eval/k56_hook_2026-11-21/`, prereg first)** —
+  - **Why.** This is review item 3: no result yet measures the hook's effect on forecast skill or against E3SM truth.
+  - **One node, four K=56 sweeps** (24 ICs, monthly, one GPU each), then scoring with `polaris_score_k56.pbs`
+    (unchanged), then the readout:
+    - T1Z36_K56 (v35 hooked) and G4D36h0_K56 (v35 off);
+    - T1Z40_K56 (v39 hooked) and G4D40_K56 (v39 off).
+  - **Hook in the NWP path:** `eval_inference_hook.py`, outside git.
+    - It wraps `sfno_inference.load_eval_params` to set `z3_hypso_levels`/`lev_hpa`, exactly as `climate_rollout.py`
+      does, and refuses unless the built wrapper's fix matches the request.
+    - `eval_inference.py` is unchanged, and the t1-z3hypso tree is not edited.
+    - The NWP rollout uses the same `wrapper(inpt)` step as the climate driver, and the hook lives in it
+      (`history_denormalize(target=True)`).
+  - **Gates:**
+    - R0: G4D36h0 reproduces `G4D36_K56` (7808453) at ≤ 1e-4 relative.
+    - HOOK_SEEN: Z3_l15–17 differ at 6 h.
+    - **W (the review's rule): the median over 99 channels of RMSE hooked/off ≤ 1.03 at both 6 h and 24 h.**
+    - The guards, the replaced channels and the PS-route channels are listed at 6/24/120/336 h.
+  - **2045–49 vs E3SM truth** (descriptive, CPU, from the kept annual maps): G4D36, T1Z36 and T1Z40, as RMSE /
+    F_paper, with T1Z36/G4D36 per channel.
+  - Tokens: `K56H_R0=`, `K56H_W36=`, `K56H_W40=`, `K56H_TRUTH45=`, `K56H_DONE`. Readout in `k56_hook_2026-11-21/readout/`.
+    NetCDFs are deleted after K56_SCORE_OK.
+  - Preemptable (2.5 h), because sweep plus scoring is about 75 min and debug held T1Z43. Comment at submit:
+    queue_tags. **The t1-z3hypso worktree is frozen until 7872087 ends.** T1Z43 7872030 started at 07:07Z.
+  - **LR note from the review** (`workflow_result.json`, loss-agent lever list):
+    - The review listed "late-cycle LR schedule + weight averaging (no warm restart after cycle 1, or a constant
+      tail = arms C/K/L, plus EMA/SWA across e30–e43)" as a training lever. It was not in the ranked plan, because
+      the C/K/L arms had no 30-yr score.
+    - Measured, unhooked: G4D43 vs G4D36 is HIGHER on 77/99 channels (PS +8.9%). So annealing hurt unhooked climate,
+      which cuts against T1Z43's prediction.
+    - Arms K (constant 5.467e-4) and L (constant 1e-4) from e36 to e56 exist, with 23 checkpoints each, never
+      scored at 30 yr. Hooked 30-yr rolls of them would test the schedule lever cheaply, with no training.
+
+- **2026-11-21 (T1Z43 SUBMITTED: debug 7872030, hooked G4D v42 = end of LR cycle 2; prereg_addendum_2026-11-21.md)** —
+  - **Why.** The scan's X_fn ordering follows G4D's cosine LR: T_0 = 20, restarts at e24/e44, confirmed by the
+    training-loss jumps in `out.log`. Approximate LR by epoch: e32 1.3e-3 → 33.6; e35–37 8e-4 to 5.5e-4 → 22–23;
+    e40 1.9e-4 → 18.7. The gain sits in MODE (7.2 → 4.6) and REST (9.4 → 7.0); U is flat.
+    - Hypothesis: annealing, not epoch 40, is what helps. v42 (e43, the cycle bottom) was not scanned.
+  - **Rule (pre-committed), δ = 0.222:**
+    - REFUTED if ln(X43/X40) > +δ;
+    - SUPPORTED if ln(X43/X36) < −δ and not REFUTED;
+    - INCONCLUSIVE otherwise; VOID if a gate fails.
+    - Prediction: SUPPORTED, X_fn 16–20.
+    - The incumbent stays T1Z40 regardless. Replacing it needs T1Z43N on the new dates.
+  - **Machinery:**
+    - `scan_node.sh` gained one arm line (T1Z43 → v42); sha256 f1d08b7e… → 657724f4….
+    - New `scan_2026-11-19/polaris_t1z43.pbs`: G0, then the arm, then compares vs T1Z40 and vs G4D43 (the same
+      weights unhooked), then the rule.
+    - Tokens: `T1Z43_CLASS=` and `T1Z43_DONE`; the readout is also copied to `T1Z43/t1z43_readout.txt`.
+  - At submit time the comment was "Insufficient amount of resource: queue_tags", meaning debug has no free nodes.
+    Not resubmitted (rule #12). **The t1-z3hypso worktree is frozen until 7872030 ends.**
+
+- **2026-11-21 (SCAN + SEED CHECK + CONFIRM READ: `SCAN_2D=GENERALIZES`, `SCAN_WINNER=T1Z40`, `SCAN_CONFIRM=CONFIRMED`; T2c MIXED, below)** —
+  - **Clean.** The driver logged `DRIVER_DONE arms_done=9/9 failed=0`. Tail 7871346: `SCAN_DONE arms_ok=9/9`, R0 PASS
+    (363.1 / 23.4), 8/8 eligible, no missing arms. Confirm 7871370: exit 0, `SCAN_ARM_OK arm=T1Z40N`.
+  - **§A seed check, prediction HIT.** T1S36 vs S1_36 (same seed-1 weights) is CAUSAL_IMPROVE: PS −88.8%, X_fn
+    removal 0.925 (T1 on G4D36 was 0.936; the bar is 0.80) → GENERALIZES. T1's hook is not a seed-0 artifact.
+    - The cross-seed comparison is descriptive: T1S36 has PS +6.9% vs T1Z36, X_fn 29.2 vs 23.4. The seed log ratio,
+      0.222, is the dominant noise term; the start-date term is 0.063.
+  - **§B scan, winner prediction MISS (predicted T1E15).**
+    - X_fn: T1Z40 18.7, T1C43 19.6, T1Z37 22.1, T1Z35 22.4, T1Z36 23.4, T1E15 29.1, T1S36 29.2, T1Z32 33.6.
+    - T1Z40 is G4D v39 (epoch 40) with T1's hook. Its descriptive comparison vs T1Z36: PS −5.8% LOWER; 36 channels
+      LOWER, 63 NS.
+    - T1E15 (dry-air fix + hook) is the only E3SM-like QBO arm, but is worse overall: X_fn 29.1, 61 channels HIGHER.
+  - **§B5 confirmation, CONFIRMED (prediction MISS).** On the 8 new dates, T1Z40N 19.4 vs T1Z36N 24.9 gives
+    ln = −0.250 against noise 0.222.
+    - FD paired PS −7.3% [−12.5, −2.1] LOWER; 27 channels LOWER, 1 HIGHER.
+    - ⚠ The margin is thin (0.250 vs 0.222, df = 1). The noise is a single seed ratio.
+  - **Meaning.** Under the prereg rule, the new incumbent is **T1Z40** (G4D v39 + T1 hook). Adopting it is the
+    user's call.
+  - Files: `scan_2026-11-19/readout/{readout,confirm}.txt`, `T2cD36/readout.txt`.
+  - **The t1-z3hypso and t2c-z3mixed worktrees are now unfrozen:** no job is queued from them.
+
+- **2026-11-20 (the 11-19 scan job SPLIT into 1-node jobs: T2c = debug 7870513; 9 arms = preemptable 7870514–22; tail 7870523 held afterok on all 9; confirm 7870524 held afterok on the tail)** —
+  - **Why.** 7862525 (10 nodes, debug-scaling) had waited 38 h 52 m, all of it eligible time, with the comment
+    "Not enough free nodes available".
+    - `debug-scaling` caps a job at 10 nodes (`resources_max.nodect = 10`, `max_queued 1/user`), and its jobs run
+      on prod nodes. Seven other 10-node jobs were queued ahead; 6 nodes were busy.
+    - No role needs more than one node. Each is an independent 30-year roll, about 35–45 min (T2b took 38 min on
+      1-node debug). The 10 nodes only existed to fit all ten roles into one 1 h job.
+    - The held confirm 7862526 also occupied the user's only `debug` slot (max_queued 1, held jobs count).
+  - **The user chose the split.** 7862525 and 7862526 were qdel'd before either started; no arm had any output.
+  - **New wrappers, outside git, in `scan_2026-11-19/`.** The existing scripts are unchanged; their sha256 values
+    match 11-19.
+    - `polaris_scan_arm.pbs`: one role per 1-node job (`-v ROLE=`). It runs G0 and then `scan_node.sh` or
+      `t2c_node.sh`, and ends with `SCAN_ARM_JOB_DONE role=… token='…'`.
+    - `polaris_scan_tail.pbs`: the old tail, run once — the §A compare, then `scan_readout.py`, then `SCAN_DONE`.
+    - Running the readout per arm was rejected. It would print a provisional `SCAN_WINNER=` from a partial pool,
+      and nine jobs would race on `readout/selection.json`.
+  - **Recorded as a logistics-only deviation:** prereg_addendum_2026-11-19.md §G (appended). One consequence:
+    T2cD36 enters the scan readout as context only if it finishes before the tail runs.
+  - **A preempted arm is killed** (`-r n`). The tail's afterok then fails and PBS deletes the tail and the confirm.
+    Re-run that arm, then resubmit the tail and the confirm.
+  - **Read:**
+    - T2c: `T2C_NODE_OK class=…` in 7870513's `.OU`, and `T2cD36/readout.txt`.
+    - Scan: `SCAN_DONE arms_ok=n/9 …`, `SCAN_2D=` and `SCAN_WINNER=` in 7870523's `.OU`.
+    - Then `SCAN_CONFIRM=` in 7870524's.
+  - **At submit time** even T2c's 1-node debug job showed "Not enough free nodes available": debug had 16 queued and
+    11 running.
+  - **The t1-z3hypso and t2c-z3mixed worktrees stay frozen until the driver logs DRIVER_DONE and the confirm ends.**
+  - **Superseded the same evening (user): the arms move to debug.** The held tail 7870523 and confirm 7870524 were
+    qdel'd, because deleting any preemptable arm would have cascade-deleted them anyway.
+    - A driver, `scan_2026-11-19/driver/scan_driver.sh` (nohup, pid in `driver/pid`), wakes every 30 min.
+    - Whenever our debug slot is free, it qdels the next arm still queued on preemptable and resubmits it to debug.
+      Preemptable arms that start in the meantime run there.
+    - A killed attempt with no results.json is re-run on debug, at most 3 attempts, with the partial dir moved to
+      `<arm>.attempt_<job>`.
+    - Once all 9 arms are done, it submits the tail on debug, then the confirm on debug, logs `DRIVER_DONE`, and
+      exits.
+    - Log: `driver/driver.log`. State: `driver/state.tsv`. Job IDs are there, not here.
+  - **T2c READ (7870513, debug, 39 min): `T2C_NODE_OK class=MIXED secondary=MIXED`.**
+    - Gates pass: G2 0.0, HOOK_ACTIVE, I1 1.6e-7, C0. Survival 8/8.
+    - Final decade vs T1Z36: PS −2.4% [−5.7, +1.0] NS. 90 of 94 channels NS, 4 LOWER. The prediction was MIXED with
+      PS ≈ −4%.
+    - Secondary vs T2D36: final decade all NS. In 2045–49, PS is +8.5% and PSL +10.0% (HIGHER).
+    - So the mixed hook adds nothing measurable over T1. Full table: `T2cD36/readout.txt`.
+  - **Driver progress at 11-21 02:14Z.** T1S36 (35 min) and S1_36 (33 min) are SCAN_ARM_OK on debug; T1Z32 is running.
+    Each arm takes ~35 min, but the 30-min tick makes the cadence about 1 h per arm.
+    At 02:23Z the user had the driver restarted with TICK=900 (15 min). It resumed from state.tsv as pid 1863643.
+
+- **2026-11-19 (ALL THREE SUBMITTED. Seed check + hooked checkpoint scan + T2c = debug-scaling 7862525, 10 nodes; the scan's confirmation = debug 7862526, held afterok)** —
+  - **Why.** The user said "do all 3" to the 11-18 recommendations: a hooked seed check, a checkpoint scan with
+    confirmation on new start dates, and T2c.
+  - **Prereg first:** `longroll_2026-11-11/prereg_addendum_2026-11-19.md`, written before submission. Its sha256 is
+    logged by the jobs.
+  - **§A, seed check.**
+    - Arms: T1S36 (S1 v35 with T1's hook) and S1_36 (the same weights, no hook).
+    - The class is T1's table on the same-weights pair, plus the X_fn removal ρ.
+    - GENERALIZES = CAUSAL_IMPROVE with ρ ≥ 0.80. T1's own ρ was 0.936.
+  - **§B, scan.**
+    - Candidates, all hooked (T1's code a2ce6852c2ba): G4D v31/34/36/39 (T1Z32/35/37/40), T1C43, T1E15 (G4E15fix +
+      inference dry-air fix), T1S36, and the incumbent T1Z36.
+    - The winner is the lowest X_fn among eligible candidates.
+    - T1Z36N is the incumbent on 8 NEW start dates: the 15th of every third month, Oct 2042 to Jul 2044, about one
+      QBO cycle.
+    - 7862526 then rolls the winner on the same dates. CONFIRMED needs ln X_fn(WN)/X_fn(T1Z36N) < −δ, with δ the
+      larger of the hooked seed and start-date log ratios.
+    - **Log ratios fix the 11-18 2a flaw**, where a decrease could never clear a noise above 1.
+  - **§C, T2c.** D2 at l13–14 and D1 at l15–17 on G4D36. Primary vs T1Z36, secondary vs T2D36, T2's class table.
+    - New code: branch `eval/t2c-z3mixed` @ 38185deb97db, worktree `.claude/worktrees/t2c-z3mixed`, from T2's 5ac96be.
+    - `Z3HypsoFix(d2_levels=)` gives mode D1+D2. Without it, the D2 path is T2's, pinned bitwise by a test.
+    - The flag is `--z3-hypso-d2-levels`. There are 8 new tests, and `t2c_parity.py` checks against d2_6h's 231
+      true-state frames.
+    - Self-review is in prereg §F; no independent reviewer ran.
+    - The tests have not run yet; the T2c rank's G0 runs them and gates only that rank.
+  - **Machinery**, all outside git:
+    - `longroll_2026-11-11/scan_2026-11-19/`: polaris_scan.pbs, polaris_scan_confirm.pbs, scan_node.sh, t2c_node.sh,
+      scan_rank.sh and scan_readout.py.
+    - `longroll_2026-11-11/`: t2c_analyze.py and t2c_parity.py.
+    - The design is the cheap rolls' one rank per node. Every rank exits 0, results travel by token, and the monthly
+      keep (B6) is included.
+  - **Read:**
+    - 7862525's `.OU`: `SCAN_DONE arms_ok=n/9 readout=… t2c='T2C_NODE_OK class=… secondary=…'`, plus the `SCAN_2D=`
+      and `SCAN_WINNER=` lines.
+    - Readout in `scan_2026-11-19/readout/readout.txt`; T2c in `T2cD36/readout.txt`.
+    - Then 7862526: `SCAN_CONFIRM=<class>`.
+  - **Predictions:** 2d GENERALIZES; winner T1E15; no switch after confirmation; T2c MIXED (PS ≈ −4%).
+  - **Cost:** ≤ 10 + 1 node-h.
+  - **The t1-z3hypso and t2c-z3mixed worktrees are frozen until both jobs end.**
+
+- **2026-11-18 (cheap rolls 7859333 READ: 2a PARTIAL, 2b NOT_IDENTICAL (53/99), 2c COLLAPSE (BP16 drifts at 30 yr); T2b 7859334 READ: `T2B_OK class=MIXED secondary=MIXED`)** —
+  - **Both jobs are clean.** 7859333: `CHEAP_LONGROLL_OK` ×4, `CHEAP_READOUT_OK`, `CHEAP_ROLLS_DONE l_ok=4/4`, R0 PASS
+    (max rel 0.0; X_fn 363.1 / 23.4), every G2A anchor at 0.0, I1 ≤ 1.8e-7, C0 PASS. 7859334: T2_G0_OK (67 pytest
+    passed), T2B_HOOK_ACTIVE (gap ≤ 4.5e-4 m; l14 sanity 40.2 m), T2_G2_PASS, T2_I1_PASS (1.6e-7), C0 PASS.
+    Readouts: `longroll_2026-11-11/cheap_rolls_2026-11-18/readout/readout.txt` and `T2bD36/readout.txt`.
+  - **2a, G4E15fix vs G4D16: PARTIAL** (predicted DRYAIR_DRIVES_U, a MISS).
+    - E_U (U_l00–03) is 2.03 against 18.14, so the ratio is 0.11. U_l00 −53%, U_l01 −17% and U_l02 −59% are LOWER;
+      U_l03 is +64%, HIGHER. PS −6.3% [−6.6, −6.0]. X_fn 515.5 against 580.9, with the mode still at 94%.
+    - It misses DRYAIR_DRIVES_U only on the noise clause. δ_noise(E_U) = 1.232, the seed draw (S1_16 at 40.49 vs
+      G4D16 at 18.14), and a decrease can never satisfy |ratio − 1| > 1.232. **The clause could not be met with this
+      seed draw.** This is a flaw in the addendum's design. The class stays PARTIAL, not reclassified.
+    - It is the only arm whose equatorial U_l01 regime is **E3SM_LIKE** (sign-change fraction 1.0, lag1 −0.93,
+      std 15.4 against E3SM's 12.2). G4D16 and S1_16 are FROZEN; the rest are IRREGULAR. n = 1, and the regime is
+      checkpoint-dependent (§E).
+  - **2b, C43 vs G4D43: NOT_IDENTICAL, with 53 of 99 channels HIGHER and 0 LOWER** (predicted, a HIT). PS +3.9%
+    [+3.1, +4.7].
+    - δ_rep: X_fn 0.114, X_loss 0.426, E_U 0.372.
+    - **Pre-set reading:** the member-paired CI is not a training-noise CI, so every cross-checkpoint class count
+      (e.g. G4D36 vs G4D16's 67/99) is read against 53/99.
+    - This does not touch same-weights comparisons (T1/T2/T2b against their base), where the paired CI is the right
+      one.
+  - **2c, BP16: COLLAPSE** (it fails S; predicted RW_NO_MODE_GAIN, a MISS). All 8 members complete, but 11 channels
+    end past 3σ (0 past 10×).
+    - It drifts without bound: TREFHT +1.85 K/decade, TMQ +16.5 kg/m²/decade, PS +1.6 hPa/decade.
+    - The PS annual RMSE (member median) runs 6.9 hPa in 2045, 62 in 2057, 206 in 2060, then ≈ 276–280 from 2063 on.
+      X_fn is 218,463.
+    - The 5-yr screen had BP16 healthy, so **5 yr does not screen 30-yr stability for B′-style reweighting**.
+    - P1/P2/H are reported but not read (§C3).
+  - **Seed reference, S1_16 vs G4D16:** PS −15.9% [−16.3, −15.5]; HIGHER 62 / LOWER 20 / NS 17; X_fn −20%, X_loss
+    +119%, E_U +123%; U_l03 +378%. One seed moves the 30-yr loss-unit budget by more than 2×.
+  - **T2b (D2 at l15–l17 only), primary T2bD36 vs T1Z36: MIXED.** PS −0.6% [−6.5, +5.3]. The CI is slightly wider
+    than ±5%, so the class is not EQUIVALENT. Every headline is NS and 8/8 survive.
+    - Over the 96 non-replaced channels, HIGHER 3: Z3_l03 +4.3%, Z3_l04 +4.8%, Z3_l05 +4.3%. The replaced Z3_l15–17
+      are also HIGHER, by 7.6–8.3%. **D2 is no better than D1 at l15–l17, and slightly worse on Z3.**
+    - **Secondary, T2D36 vs T2bD36 (adding D2 at l13–l14): MIXED.** PS −4.4% [−8.2, −0.5] LOWER, and the 2045–49 window
+      is −5.1%; all else NS. **T2's PS gain over T1 comes from l13–l14, not from swapping D1 for D2.**
+      It is below IMPROVE's CI_hi ≤ −5%.
+    - Implied best hook: D1 at l15–17 plus D2 at l13–14, which is the T2c configuration. §A reserved T2c for T2 =
+      COLLAPSE, so running it needs a new addendum and per-level `Z3HypsoFix` code. The expected gain is ~4% PS on
+      top of T1's −90%.
+  - **What's next is the user's call.** The open items are 2d (S1 v35 hooked vs T1Z36, the seed reference for the
+    hooked configuration), step 3 (hooked K=56 W gate), step 5 (checkpoint scan with held-out starts, now motivated
+    by 2b's 53/99), and an optional T2c addendum. B″ design input: reweighting at e16 is not 30-yr stable. Training
+    and channel-role items need jesswan.
+  - The eval-protocol and t2-z3d2 worktrees are unfrozen.
+
+- **2026-11-18 (T2 READ: `T2_OK class=MIXED`; prereg addendum written first; cheap rolls G4E15fix / C43 / BP16 / S1_16: G0 7859245 failed on a self-test bug, fixed, RESUBMITTED as A 7859333; T2b = 7859334)** —
+  - **Order.** The user said to continue from the review's step 1 and 2.
+    - I wrote `runs/makani_eval/longroll_2026-11-11/prereg_addendum_2026-11-18.md` (sha256[:16] `d05ef77e79eedba7`)
+      **before opening T2's readout**.
+    - T2 had already finished at 00:16, so its files existed. Whether the user had read them is unknown.
+    - The addendum fixes three things:
+      - §A: T2b (D2 at l15–l17 only) for any non-COLLAPSE class, or T2c (D1 l15–17 + D2 l13–14) on COLLAPSE.
+      - §B: a standing scoring addendum.
+        - Both budgets: floor-normalised X_fn, which levers are ranked on, and loss-unit X_loss, over 94 channels,
+          with U/MODE/REST shares.
+        - Gate R0: the dstrat ratios, plus the README totals 363.1 / 23.4.
+        - Top-level guard endpoints and the equatorial U_l01 regime.
+        - A final-decade monthly climatology plus monthly zonal means, kept from now on; their scoring is in a later
+          addendum.
+      - §C: the four cheap rolls, with classes and predictions (below).
+  - **T2 (7858306, all gates passed): MIXED.** T2D36 vs T1Z36, final decade, 8/8 survive, 0 channels past 3σ.
+    - PS −5.1% [−9.7, −0.5] LOWER, which misses IMPROVE's CI_hi ≤ −5%.
+    - PSL −2.2%, T_l17 −0.3%, TREFHT −0.7%, U_l17 −1.2%, PRECT −2.1% and Z3_l12 +0.9%, all NS.
+    - Over the 94 non-replaced channels: 6 LOWER, 88 NS, 0 HIGHER.
+    - Against G4D36 it is −90.1% on PS, the same picture as T1.
+    - **Reading:** the user decides. Under §A, T2b follows.
+  - **Cheap rolls (§C), one arm per node, existing checkpoints, unhooked, eval-protocol @ 5848643de503:**
+    - G4E15fix (nf4 v14, `--dry-air-fix on`) vs G4D16. Item 2a: is trained-in dry air behind the U_l00–03 bias?
+    - C43 (`g4d_lr_C_e43_from_e36` v7) vs G4D43. Item 2b: replicate noise.
+    - BP16 and S1_16 (v15) vs G4D16. Item 2c: reweighting, read with addendum 3's P1/P2/H at e16 only.
+    - Machinery: B′ addendum 3 §B unchanged (G1 smoke, 8 members, G2A anchor, I1, z3_hypso, longroll_compare).
+    - New code, all outside git in `longroll_2026-11-11/cheap_rolls_2026-11-18/`:
+      - `cheap_eval.py`: bprime_eval with 2 more arm names;
+      - `monthly_keep.py`;
+      - `cheap_readout.py`: §B and §C4;
+      - `cheap_longroll_node.sh` and `cheap_rank.sh`;
+      - `polaris_cheap_rolls.pbs`.
+    - **Self-tests not yet run** (no venv Python on login nodes): they are G0's job.
+    - No code review was run; offer one if wanted.
+    - **G0 = debug 7859245** (1 node): all self-tests, the readout on the existing arms (R0 on real data), and a
+      200-step smoke per arm. PASS token `CHEAP_G0_OK`.
+    - **A = debug-scaling 7859246** (4 nodes, ≤ 1 h, held `afterok` on G0). PASS tokens `CHEAP_LONGROLL_OK arm=…`
+      ×4 and `CHEAP_READOUT_OK`, with readings in the `CHEAP_2A=` / `CHEAP_2B=` / `CHEAP_2C=` lines and in
+      `cheap_rolls_2026-11-18/readout/readout.txt`.
+    - Cost ≤ ~5 node-h. **The eval-protocol worktree is frozen until both end.**
+  - **UPDATE, same day: G0 7859245 FAILED in its own self-test, so A 7859246 was dropped (afterok) and nothing rolled.**
+    - Cause: `cheap_readout --selftest` raised KeyError 'U_l01'. The group sums assumed all of U_l00–04, but the
+      synthetic test has 5 channels. This is a test-only bug: real data has all 99 channels and run() checks the order.
+    - Fixed: the groups are now summed over the channels present. The other 6 self-tests passed, including
+      cheap_eval and monthly_keep.
+    - **Resubmitted without a separate G0 job,** so both queue slots are used at once:
+      - **A = debug-scaling 7859333.** Its built-in self-tests and per-arm G1 smokes gate it. R0 on real data now
+        runs only at its tail; if the readout fails there, re-run it alone.
+      - **T2b = debug 7859334**, from the t2-z3d2 worktree.
+    - **Both the eval-protocol and t2-z3d2 worktrees are frozen until these end.**
+    - **2d** (S1 v35 + T1 hook vs T1Z36) can use the existing t1-z3hypso worktree (a2ce6852, T1Z36's own code). No
+      new worktree is needed; the constraint is the per-user queue slot. It needs an addendum entry first.
+  - **T2b is built** (submitted later as 7859334, above). Files: `polaris_t2b.pbs` (polaris_t2.pbs with levels 15,16,17 and the sanity check
+    moved to l14) and `t2b_analyze.py` (t2_analyze with LEVELS/SANITY_LEVEL set, plus the secondary comparison T2D36
+    vs T2bD36).
+    - qsub refused it: debug and debug-scaling allow one job per user, and G0 and A hold those slots.
+    - Submit once G0 has left the debug queue:
+      `mkdir -p $S/T2bD36 && cd .claude/worktrees/t2-z3d2/makani_sfno && qsub -o "$S/T2bD36/" "$S/polaris_t2b.pbs"`
+      (debug, 1 node, ≤ 1 h).
+    - Read `T2B_OK class=… secondary=…`. The t2-z3d2 worktree is frozen while T2b is queued.
+
+- **2026-11-17 (30-yr error/bias minimisation review, workflow wf_5f083924-0e6: SOUND_AFTER_FIXES; T1 removes 94% of G4D36's floor-normalised excess; the remainder splits U 29% / mode remnant 31% / diffuse 40%)** —
+  - **Run.** Two Opus analysts (atlas and loss linkage), a Fable 5.1 principal scientist, an Opus verifier and an
+    adversarial Opus critic. Read-only on the login node, pids ≤ 101.
+    - Verifier: 17/18 CONFIRMED; 1 stale.
+    - Record: `runs/makani_eval/longroll_2026-11-11/error_minimization_review_2026-11-17/`
+      (README.md, workflow_result.json).
+  - **Re-derived in the main session.**
+    - Floor-normalised excess Σmax(r² − 1, 0), from the dstrat `final_decade_over_annual_floor`, 94 channels
+      without Z3_l13–17: G4D36 363.1 (near-surface mode 93.3%, U_l00–04 1.8%) → T1Z36 23.4 (U 29.0%, mode remnant
+      30.7%, rest 40.3%).
+    - PS σ 93.5 hPa; PS loss share 0.0095%.
+    - T1Z36's only GROWING channel is RELHUM_l10.
+    - Trained-in dry air raises U_l01 error 2–3× (CHANGELOG 2026-10-19; measured).
+  - **Readings.**
+    - The loss weights the full z-scored state by the global σ, so the channels that dominate the 30-yr error get
+      almost no weight on their real dynamics.
+    - Reweighting is the wrong lever: B′ diverged, and the Z3_l13–17 terms are the cliff. Computing Z3 (T1) is the
+      lever.
+    - The PI's "QBO = 77–79% of the residual" is a σ-weighted figure. On the goal metric U is 29%.
+  - **Revised order** (the critic's, adopted; README §Revised plan):
+    1. Before T2 reads out, a prereg addendum: pre-commit T2b/T2c, plus a scoring addendum (both budgets, decade bias
+       against E3SM's sampling distribution, monthly climatology, top-level guards, a detrended top-level floor).
+    2. Cheap existing-checkpoint 30-yr rolls: G4E15fix vs G4D16 (dry air as the cause of the U bias); C43 vs G4D43;
+       BP16 and S1 v15 vs G4D16; S1 v35 hooked.
+    3. Hooked K=56 W gate, and T1Z36 against E3SM truth, before the hook goes to jesswan.
+    4. T2b/c.
+    5. Checkpoint scan with held-out confirmation.
+    6. Hook trained in (K-LR fine-tune).
+    7. QBO nudge, only as an attribution diagnostic (its first design was circular).
+    8. CO2 channel, B″ with all of Z3_l13–17 diagnosed, architecture.
+  - Nothing submitted. Every training, channel-role and nudge item needs jesswan; the user decides when.
+
+- **2026-11-17 (T2 SUBMITTED, debug-scaling 7858306: D2 at Z3_l13–l17 in the loop on G4D36, 30 yr, scored against T1; plus a data-only 6-h persistence job, debug 7858238)** —
+  - **Why.** The user asked to keep Z3_l00–l12 prognostic and compute l13–l17 ("do inference first", before B″).
+    At 6 h only D2 beats the network at l13–l14 (5.18 / 4.45 vs 6.77 / 7.36 m). D1 loses there. D2 had never run
+    in a rollout, and it couples Z3 to the predicted PS.
+  - **Prereg.** `runs/makani_eval/longroll_2026-11-11/prereg_T2_2026-11-17.md`, written before submission.
+    - Primary comparison: T2D36 vs **T1Z36**, paired.
+    - Classes: COLLAPSE / IMPROVE (PS CI_hi ≤ −5%, no endpoint CI_lo > +5%) / HARMFUL / EQUIVALENT (PS CI within
+      ±5%) / MIXED.
+    - G4D36 is descriptive context only.
+    - Caveat: T2 changes two things against T1 at once (adds l13–l14, and D2 replaces D1 at l15–l17).
+  - **Code.** Branch `eval/t2-z3d2` at **`5ac96be04b74`**, worktree `.claude/worktrees/t2-z3d2`, from T1's
+    `a2ce6852`.
+    - `Z3HypsoFix` gains a D2 mode: `--z3-hypso-d2-stats <npz>`, fed `z3_shortcuts_2026-11-17/out/d2_train_stats.npz`
+      (sha256[:16] `e225be5c0e264f39`). The D1 path is unchanged.
+    - 10 new unit tests. Not run on the login node (operator ruling); they are the job's G0.
+    - No code review was run (T1 had two reviewers). The job's PARITY_REAL and per-step HOOK_ACTIVE gates check the
+      hook against the study's own numpy D2.
+  - **Job.** `polaris_t2.pbs`, 1 node, 1 h, outputs in `<study>/T2D36/`. It mirrors T1:
+    - G0: pytest, the self-tests, and `t2_parity.py`. PARITY_REAL requires the hook on d2_6h's 231 true frames to
+      equal `d2_6h.assemble` to ≤ 1e-6 m and to reproduce `D2_true` to ≤ 1e-6 relative.
+    - G1: a smoke with a snapshot every 20 steps. HOOK_ACTIVE requires snapshot Z3_l13–17 = D2(snapshot fields) to
+      ≤ 0.01 m, with the Z3_l12 gap > 1 m as the sanity check.
+    - Then 8 hook-on members plus the flag-off G2 member, I1, and two `longroll_compare` runs.
+    - Read the token `T2_OK class=…` in `T2D36/readout.txt`.
+    - **The t2-z3d2 worktree is frozen until 7858306 ends.**
+  - **Persistence job 7858238** (`z3_shortcuts_2026-11-17/persistence_6h.py`) computes Z3's 6-h persistence error
+    on the same 231 ICs, from the data, replacing E2's 96-IC numbers that I quoted in chat.
+    - Gates: it must reproduce `signal_m` to ≤ 1e-6 relative, and n must be 231.
+    - **DONE 20:57 (13 s): `PERSIST6_OK`.** G1 passed with max rel 0.0, and G2 passed with n = 231.
+    - Global persistence error at l12–l17: 18.30 / 13.27 / 9.69 / 5.48 / 3.12 / 0.09 m. E2's 96-IC values were
+      18.26 / 13.24 / 9.68 / 5.51 / 3.14 / 0.094, all within 0.6% except l17's rounding.
+    - Network ÷ persistence at l12–l17: 0.32 / 0.51 / 0.76 / **1.37 / 2.66 / 78.1**. The network is worse than
+      persistence from l15 down.
+    - The network beats persistence 2–4× at l00–l12 (ratio 0.25–0.45).
+    - D2 (model inputs) ÷ persistence is ≤ 0.92 at every level, and 0.32–0.58 at l12–l17.
+    - Output: `out/persistence_6h_results.{txt,json}`.
+
+- **2026-11-17 (D1/D2 on G4D36's own 6-h forecasts, debug 7857815, 5 min: from the MODEL's inputs, D2 beats the network per step at l13–l17; D1 (= T1's hook) at l15–l17)** —
+  - **Setup.** Plan `z3_shortcuts_2026-11-17/plan_d2_6h_2026-11-17.md` (sha a8bee1ba14d32a75), written before the run.
+    Code `d2_6h.py`. G4D36 EMA of v35 re-extracted, sha `655e0eff78bf7bab` (= the long roll's).
+    - Path: `stream_rollout` from the eval-protocol worktree at `5848643de503`, dry-air fix on.
+    - 231 one-step forecasts from E2-f's frames, scored at +6 h.
+    - Tokens: `D2SIX_SELFTEST_OK`, `D2SIX_TRAIN_OK` (f refit = part 1, rel 0.0), `D2SIX_OK`.
+    - Output: `out/d2_6h_results.{json,txt}`.
+    - Sanity: the network's Z3 RMSE matches K=56 to ≤ 1.5% per level.
+  - **Global 6-h Z3 RMSE (m): network / D1 from model T / D2 from model T, RELHUM, PS:**
+    - l12 5.82 / 16.00 / 6.53
+    - l13 6.77 / 10.88 / **5.18**
+    - l14 7.36 / 7.68 / **4.45**
+    - l15 7.51 / 3.75 / **2.51**
+    - l16 8.31 / 2.22 / **1.80**
+    - l17 7.32 / 0.04 / **0.03**
+    - The network wins at l00–l12.
+  - D1 from model T equals T1's 6-h output at l15–l17: **2.0× / 3.7× / 180× better than the network** there. It sits
+    under the earlier worst-case bounds (6.2 / 3.4 / 0.06 m).
+  - **Regions.**
+    - D2 beats the network over ocean and polar at l13–l17.
+    - Over high terrain the network still wins at l12–l13 (8.67 vs 9.82 m at l13).
+    - Over land the network wins at l12.
+  - **Context** (G4D36's own 6-h RMSE): T_l12–l17 0.49–0.65 K, RELHUM 3.5–7.0%, PS 1.31 hPa.
+  - **Not tested:** per-step skill is not long-run stability. D2 in the loop couples Z3 to the predicted PS (D1 uses
+    T only). Only D1 at l15–l17 (T1) has a 30-yr result.
+
+- **2026-11-17 (Z3 shortcut study DONE, debug 7857776, 43 s: D1's 6-h error is mostly the surface-pressure term it leaves out, then moisture; a corrected D2 beats G4D36 per step at l12–l17 on true inputs)** —
+  - **Setup.** Plan `runs/makani_eval/z3_shortcuts_2026-11-17/plan_z3_shortcuts_2026-11-17.md` (sha d79343898f7dcb75),
+    written before any number. Code `z3_shortcuts.py`.
+    - Fit on 2310 train frames (2015–44, stride 19); scored on E2-f's 231 frames (2045–47).
+    - Tokens: `Z3SC_SELFTEST_OK`, `Z3SC_GATE_E2 PASS` (V0 = E2-f floors, max rel 2.4e-16), `Z3SC_OK`.
+    - Outputs `out/results.{json,txt}`, `out/shares.txt`.
+  - **Source facts (from the CDF-5 header, read with a stdlib parser).** jesswan's `sigma_data/*_Combined_EAM_ELM.nc`
+    are already the 18-level subset (`EAM_Lev_Subset`), regridded ne30pg2 → 1° (`ncremap` aave). They have no Q or
+    hyam/hybm. The E3SM `git_version` is `4412b3a229`; its `geopotential.F90` and `dp_coupling.F90` are identical
+    to v3.0.0.
+  - **Global out-of-sample floor (m), D1 → +PS term (V2) → +moisture (V3p) → free linear (V4), against G4D36 6-h:**
+    - l09 38.95 → 11.84 → 9.94 → 8.22 (model 7.17)
+    - l12 15.67 → 7.40 → 5.36 → 4.60 (5.76)
+    - l13 10.59 → 6.08 → 4.34 → 3.66 (6.67)
+    - l14 7.48 → 5.17 → 3.96 → 3.36 (7.33)
+    - l15 3.41 → 2.60 → 1.90 → 1.36 (7.56)
+    - l16 2.03 → 1.75 → 1.55 → 1.09 (8.29)
+    - l00 63.04 → 31.02 → 30.66 → 28.34 (20.14)
+  - **Share of D1's squared error, sequential (PS / moisture / other linear / left):** l09 91/3/2/4%, l13
+    67/16/5/12%, l15 42/27/15/16%.
+  - **Fitted effective hybrid fraction f_j:**
+    - 0.82–0.83 at l00–l07, falling 0.56 (l09), 0.21 (l12), 0.13 (l13), 0.08 (l14), 0.03 (l15), 0.00 (l17).
+    - It is monotone, and every plan prediction held.
+    - **l13–l14 are hybrid levels, not σ.** The 11-13 label "Z3_l13–l17 = hydrostatic (σ)" holds only for l15–l17.
+  - **Moisture coefficient c_j:** 0.86–0.96 at l08–l17 (physics: 1). V3p, which uses moisture physics with no fit,
+    matches V3 to ≤ 0.03 m.
+  - **What's left (V4)** is largest over high terrain (l13 6.7 m vs ocean 3.4 m). In-sample matches out-of-sample
+    (8.18 / 8.22 at l09), so there is no overfit.
+  - **Caveat.** All of these use E3SM's TRUE T, RELHUM and PS. A rollout D2 would feed the model's own PS, the
+    variable carrying the error mode T1 suppresses, into Z3. Whether that reopens the feedback needs a T1-style
+    30-yr test. Not run.
+
+- **2026-11-17 (D1 / Z3HypsoFix re-verified analytically: the production `thickness_weights` implements the hydrostatic integral; a B″ should diagnose l15–l17, not l13–l17)** —
+  - The check: a stdlib + numpy script on the login node, about 1 s. It runs `thickness_weights` verbatim from
+    `t1-z3hypso/.../z3_hypso_fix.py` against closed-form ∫T d ln σ on the pack's level table:
+    - isothermal T and a uniform +1 K anomaly are exact (≤ 2e-12 m);
+    - T linear in ln σ is off by −1.3e-3 m, the surface node's T_l17 shortcut;
+    - the 6.5 K/km standard atmosphere has a static error of ≤ 0.25 m at l13–l17 and 1.2 m at l09, which D1's offset
+      removes;
+    - a boundary-layer 1 K anomaly (e-folding 0.1 in ln σ) is off by 0.07–0.25 m at l13–l16, against a 1.6–2.9 m
+      signal;
+    - the anomaly form cancels the static part exactly (200 random profiles, 9e-13 m).
+  - So discretization is not what limits D1. E2's truth floors (`e2/results.txt` §f: l15 3.41 m, l14 7.48, l13 10.6)
+    are set by the physics it leaves out: virtual T, the hybrid PS term, and the 18-level column.
+  - **Source-checked: E3SM's Z3 is itself this integral** (E3SM tag v3.0.0, `components/eam/src/`, fetched from
+    GitHub):
+    - `physics/cam/cam_diagnostics.F90:1062` sets `z3 = state%zm + state%phis*rga`. It is written in
+      `diag_phys_writeout` from the same `state` as `T` and `PS` (lines 1026–1027).
+    - `zm` comes from `geopotential_t` (`physics/cam/geopotential.F90:205–210`). It integrates bottom-up with
+      Tv = T(1 + zvir·q) and the model's actual pdel/pmid, adding a half-layer at the midpoint.
+    - It is called in `dynamics/se/dp_coupling.F90:567` and `physics_types.F90:403` (`physics_update_main`).
+      Neither has a non-hydrostatic branch.
+    - So in the data, Z3 is a diagnostic of T, q, PS and PHIS. D1's shortcuts (dry T, σ = lev/1000, 18 levels) are
+      the only gap.
+    - `theta_hydrostatic_mode` defaults to `.true.` (`bld/namelist_files/namelist_defaults_eam.xml:1397`). The run's
+      own setting is not in the data dir, but it doesn't affect Z3.
+    - Not checked: the run's exact code commit. `geopotential.F90` is inherited CAM code.
+  - **Correction to the earlier B″ sketch** (same day, chat): per step, D1 is worse than G4D36 at l13 (10.6 vs
+    6.67 m) and ties at l14 (7.48 vs 7.33). The 11-13 review already said this (correction 4). A B″ that diagnoses
+    l13–l17 would cost 6-h Z3 skill at l13–l14; l15–l17 matches T1.
+
+- **2026-11-17 (B′ probes DONE: `BPRIME_PROBE_DECISION h=H_INVALID r=STATE_DRIVEN`. B′ cannot be continued from `v22` on its recipe)** —
+  - **J2 7854891** (debug-scaling, rc 0): `bprime` R2 = RECUR_NEAR, `s1` R1 = NO_EVENT (max gnorm 1.76).
+    - R2's first event is step 309: all 16 ranks blew up together (rank loss 4.8e3–5.4e3 vs a running median of
+      0.013; gnorm 3.24e6). The step-308 update passed the guard (gnorm < 100), so the weights were already over the
+      edge. The guard then tripped on all 1060 remaining steps.
+    - The top unweighted terms at the event (FSNT, V_l13, V_l03, FSNTOA at lead 4) come from the whole rollout
+      exploding. They show the symptom, not the cause.
+  - **Aggregate** (`probes_2026-11-16/aggregate_2026-11-17.log`, stdlib, on the 4 summaries): **r = STATE_DRIVEN**
+    (both B′ replicates have events; G4D and S1 have none). **h = H_INVALID** (every arm fails the linearity gate).
+    - B′ has now died at 3 of 3 e24 restarts: the original at step 447, R1 at 39 and R2 at 309. The controls survived
+      2 of 2 from their own `v22`. So the cause is not chance. RECUR_NEAR is the label because events persist into
+      400–500. The decision needs only ≥ 1 event, so it stands.
+  - **Resume mechanics are fine.** B′'s step 1 reproduces e23 (loss 0.00137, gnorm 0.0027), and G4D/S1 resumed
+    cleanly through the identical restart. The lethal thing is B′'s state under its own loss at LR 2e-3, not the
+    checkpoint path.
+  - **Descriptive, not a verdict (H is invalid):**
+    - λ_pre is B′ 1.37e6 / G4D 4.8e5 / S1 4.6e5 (ρ ≈ 2.8–3.0 on both batches).
+    - The linearity ratio is B′ 7.7e5 / 6.4e5, against 0.44–0.47 for G4D and S1. Taking B′'s probe perturbation from
+      1e-5 to 1e-4 RMS changes the curvature by ~10⁶; for G4D and S1 the change is ~0.5×.
+    - With HZ (z3low_off is 1.33/1.44, the only near-quadratic variant), this points at the Z3_l13–17 terms (38% of
+      B′'s weight) as the cliff. That is post-hoc.
+    - R1's gnorm climbed 0.29 → 45 over steps 1–30, while G4D and S1 decayed to 0.10.
+  - **What it means:**
+    - Re-running B′ from `v22` on the original schedule is dead.
+    - B′ from scratch on the same recipe and seed replays G4D's init and data order. It would reach the same e24
+      restart in the same kind of state (inference, untested).
+    - A ramp is untested against R2's failure mode: a guard-passing step at full LR. It would also need new G4D and
+      S1 controls (disposition §4).
+    - `BP16` (`v15`) is pre-divergence and matched to G4D16. Next step is the user's.
+  - The `probe-bprime-div` and `probe-bprime-z3` worktrees are no longer read-only.
+
+- **2026-11-17 (B′ probe J1 7854890 DONE: B′ R1 = RECUR_NEAR, G4D R1 = NO_EVENT; J2 7854891 `qmove`d to debug-scaling)** —
+  - **J1** (debug-scaling, 25 min, rc 0). Outputs: `bprime_2026-11-14/probes_2026-11-16/{bprime,g4d}_R1_7854890.*`.
+    - `bprime` R1 = RECUR_NEAR. It has 1330 events, one contiguous run from step 39 to 1368 (101 of them in 400–500),
+      and step 39 has gnorm 5.95e4.
+    - `g4d` R1 = NO_EVENT: max gnorm 1.94, median 0.108.
+  - **Post-hoc observation, not a verdict:** the replicate went bad near step 39, not at the original's step 447.
+    - Its pre-clip gnorm climbed during steps 1–38: 10.5 at step 17 and 45.1 at step 30. The original's restart
+      transient peaked at 8.39.
+    - The guard is working as designed. A skipped step leaves the weights unchanged, so once the step-38 weights are
+      bad, every later batch trips τ again.
+    - The rank-0 loss goes NaN later, and loss events start at step 101, the first step with a 100-step history.
+    - The prereg has no replicate-fidelity rule, so R1 counts as written. The prereg decision waits on J2 (B′ R2 + S1)
+      and `bprime_probe_summary.py aggregate`. J1's H block has not been read.
+  - **Queue:** J1 left debug-scaling, so J2 7854891 was `qmove`d there on the user's request (8 nodes, 58 min; "Not
+    enough free nodes" at the move). The `probe-bprime-z3` worktree stays read-only until J2 ends.
+
+- **2026-11-17 (D-STRAT 7854747 READ: `DSTRAT_OK`; the stratospheric U error is tropical zonal-mean, G4D16 is frozen in an easterly regime, the other arms switch irregularly; B′ probe HZ 7854892 = `HZ_INVALID`; J1 moved to debug-scaling)** —
+  - **D-STRAT** (ran 11-16 21:43 on preemptable, 2.5 min; selftest OK). Outputs:
+    `runs/makani_eval/strat_u_2026-11-16/dstrat_7854747/`. The readout follows the prereg rules:
+    - R1 = TROPICAL_ZONAL: 96–98% of the U_l00–l03 excess is tropical zonal-mean and ≤ 0.9% is poleward of 60°.
+    - R2: E3SM is E3SM_LIKE (it flips sign every year; lag-1 −0.88). G4D16 is FROZEN (8/8 members, U_l01 mean
+      −20.0 m/s, 5% flips). G4D36, G4D43 and T1Z36 are IRREGULAR, with flip fractions 0.54/0.41/0.61 and lag-1
+      −0.10/+0.19/−0.28.
+    - R3: G4D16 is DAMPED (0.49 at l01, 0.12 at l03). The others are SIMILAR (1.30–1.48, near the 1.5 AMPLIFIED edge).
+    - R4 = NO_TOP_BIAS. R5 = NO_POLAR_DEFECT.
+  - **Descriptive (not rules):**
+    - Members are incoherent (ρ ≈ 0 for the G4D arms, 0.18 for T1Z36).
+    - Thermal wind r(U_l03, T_l02) runs from −0.52 (G4D16) to −0.97.
+    - gm T_l00 sits at +0.04 to +0.14 K vs C in the arms, against E3SM at −1.37 K by 2049: the expected missing
+      CO2 cooling.
+    - Final decade ÷ annual floor: PS 12–16× in the G4D arms and 1.2× in T1Z36. In T1Z36 the largest ratio is
+      U_l02 at 2.2×. Ignore the Z3_l17 ratios (7,600–9,700×): its floor is 0.015.
+    - Correction (11-17): PS is not at the top of the G4D list. Z3_l12–l16 rank above it (10–183×). They are the
+      same near-surface Z3 error that T1 targets: in T1Z36 they are 1.1–1.2×. U_l00–l03 is 0.8–3.6× in every arm.
+  - **HZ 7854892** (preemptable, 5 min, rc 0): `BPRIME_PROBE_HZ_DECISION hz=HZ_INVALID`.
+    - Every variant failed the linearity gate (`bprime_probe.py:290`, 0.7 ≤ λ@10×rms ÷ λ ≤ 1.3); snr and conv passed.
+    - lin, steps 1/447: full 7.8e5/6.3e5; z3low_only 1.2e5/2.0e5; ps_off 4.6e5/5.1e5; z3low_off 1.33/1.44.
+    - Post-hoc observation, not a verdict: only the variants containing the Z3-low terms are far from quadratic.
+    - J1/J2 apply the same gate to B′'s full-loss H, so expect their H to be NOT_VALID; R is unaffected.
+    - `ERROR NO_STEP_TIMING` in its launcher.out is the scaling wrapper (H_ONLY does not train).
+  - **Queue:** G0 7854889 finished, so the afterok dependents were released. On the user's request, J1 7854890 was
+    `qmove`d to debug-scaling, keeping its eligible time. J2 7854891 stays on preemptable: `qmove` refused it
+    (debug-scaling is max_queued 1 per user, counting running jobs), and `debug` is ≤ 2 nodes. Move J2 after J1 ends.
+
+- **2026-11-16 (B′ probes, 2nd attempt: G0 7854478 FAILED again, OOM in the e24 step-11 backward after H; my closure leak; FIXED at `0cef9dd90276` and RESUBMITTED: G0 7854889 (debug), then J1 7854890, J2 7854891, HZ 7854892 (preemptable, `afterok`))** —
+  - **What worked:**
+    - H ran and restored the weights exactly at one sample per rank.
+    - The skip guard fired (τ was forced to 0.01 for the smoke).
+    - R recorded 11 steps.
+  - **Cause:** `_make_grad_fn` stored its last loss on `grad_fn` itself, a self-reference cycle. Refcounting never
+    frees it, so H's batch tensors stayed on the GPU into training, and the 1-node smoke (NCCL/CUDA ~7.9 GB
+    non-PyTorch) ran out at step 11.
+  - **Fix:**
+    - the loss now lives in a holder dict;
+    - `gc.collect()` + `empty_cache()` run after H;
+    - `BPRIME_PROBE_MEM` logs allocated memory before and after H, and the G0 smoke fails if the leak exceeds 64 MB;
+    - a new test checks the closure frees its batch with gc disabled.
+  - The probe design is unchanged, so no prereg amendment is needed.
+- **2026-11-16 (D-STRAT SUBMITTED, preemptable 7854747: a CPU diagnostic of the stratospheric U error from the 30-yr annual maps)** —
+  - **The user:** "yes build it"; the queue was preemptable (AskUserQuestion), because the debug slot was held by
+    probe G0 7854478.
+  - **Prereg, before any number:** `runs/makani_eval/strat_u_2026-11-16/prereg_dstrat_2026-11-16.md`.
+    - R1, location: TROPICAL_ZONAL / POLAR_INVOLVED / MIXED, on the excess over E3SM's own squared deviation.
+    - R2, regime per arm on the 5S–5N U_l01 index: E3SM_LIKE / FROZEN / IRREGULAR.
+    - R3, amplitude against E3SM.
+    - R4, top-level westerly bias.
+    - R5, polar defect.
+    - Descriptive: member coherence (N_eff), thermal wind, global-mean T_l00 (CO2 relaxation), and every channel's
+      final decade ÷ E3SM's annual floor.
+  - **Code:** `strat_u_diag.py` (numpy; `--selftest` checks the exact budget split, equality with
+    score_window_protocol's pattern_rmse, and the regime/amplitude/coherence rules) and `polaris_dstrat.pbs`
+    (env verbatim from polaris_gmbias.pbs). It was submitted from the eval-protocol worktree, which it only reads.
+  - **Inputs:** the G4D16/G4D36/G4D43/T1Z36 annual maps (8 members each) and E3SM 2035–49.
+  - **Outputs:** `strat_u_2026-11-16/dstrat_7854747/` (results.json/.txt, zm_strat.npz, fig_qbo_index.png,
+    fig_zonal_mean_U.png, fig_excess_budget.png). PASS = `DSTRAT_OK`.
+  - **Limit:** annual sampling only; there are no monthly stratospheric fields for the arms or the truth, so the
+    QBO period itself is unresolved.
+- **2026-11-16 (stratospheric U error INVESTIGATED by 2 Opus + 1 Fable 5.1 (`wf_1fe6962c-dce`): the emulator does not reproduce E3SM's ~24-month QBO; the "U is 32-55% of the 30-yr loss-unit error" figure I gave the same day is WITHDRAWN as mostly natural QBO variability; the error is separate from PS)** —
+  - **The user:** "use 2 opus reviewers and one fable principal scientist to investigate about the error". Record:
+    `runs/makani_eval/strat_u_2026-11-16/` (`brief.md`, `investigations.json`, `disposition.md`).
+  - **Verified by the main session (stdlib, E3SM truth annual means):**
+    - E3SM's equatorial annual U_l01 anomaly flips sign every year (2040-49: +10.8 −12.9 +13.6 −3.8 +12.8 −8.8 +15.3
+      −13.4 +15.1 −9.4 m/s). It is a QBO locked to the calendar.
+    - A perfect emulator (E3SM's own annual deviations from C) scores U = 47.7% of the loss-unit share.
+    - The annual floor at U_l00-l04 is 3.62/5.58/2.79/3.74/2.79 m/s, 3-8× the 5-yr `F_clim`.
+    - T1Z36 vs G4D36, final decade: PS −89.6%; U_l00-l04 all NS.
+  - **Real defect (reviewers):** no QBO. G4D16 freezes in one regime; G4D36/43 switch irregularly; T1Z36 has a ~3-yr
+    cycle. It is equatorial, zonal-mean and thermal-wind-balanced, with onset in months 8-12.
+    - The excess over the annual floor is modest: G4D16 1.6-3.6× at l00-l02, against PS 12-15×.
+    - There is also a top-level westerly / warm drift. It is likely the missing CO2 cooling: the long-roll prereg's
+      "no forced trend" is false for stratospheric T/Z3.
+  - **Corrections:**
+    - The top levels l00-l06 are effectively isobaric, not terrain-following.
+    - The loss-share README carries a correction note.
+  - **Next (recommended by all three):**
+    - D-STRAT, a CPU diagnostic from the annual maps (≤1 node-h, prereg first);
+    - an annual-floor scoring addendum;
+    - keep monthly zonal means in future long rolls.
+    - Scope questions for jesswan: QBO in scope? l00-l03 kept, coarsened or dropped? a CO2 forcing channel?
+  - **Probes, unchanged:** G0 7854478 → J1 7854479, J2 7854480, HZ 7854481 are still queued.
+
+- **2026-11-16 (B′ probes: G0 7854392 FAILED with a GPU OOM in H, so J1/J2/HZ were dropped unrun; FIXED and RESUBMITTED from `probe-bprime-z3` @ `8815eca91043`: G0 7854478 (debug), then J1 7854479, J2 7854480, HZ 7854481 (preemptable, `afterok`))** —
+  - **What failed:**
+    - G0's 21 tests and probe M passed. `probes_2026-11-16/m_scores.json` holds 149 metric files of B′/S1/G4D;
+      it is kept, not regenerated.
+    - The smoke ran out of memory inside H on all 4 ranks: 31.4 GiB PyTorch + ~7.6 GiB non-PyTorch (CUDA/NCCL)
+      on the 39.5 GiB A100.
+    - My memory budget had counted the probe's ~3 GB of vectors against PyTorch's peak only.
+  - **Fix:** H and HZ use one sample per rank, a global batch of 16, now `BPRIME_PROBE_H_SAMPLES_PER_RANK`.
+    R is unchanged. Declared as amendment 1 in both probe preregs, before any number. Includes a test.
+  - **Superseded:** the base worktree `probe-bprime-div` is no longer used. All jobs run from `probe-bprime-z3`,
+    which is READ-ONLY until 7854478–7854481 end.
+- **2026-11-16 (follow-up probe HZ SUBMITTED, preemptable 7854431, `afterok:7854392`: is B′'s preconditioned sharpness carried by its Z3_l13–l17 loss terms?)** —
+  - **The user:** "yes create a follow up". This is the training-free test of the Fable reviewer's
+    "drop + diagnose Z3_l13–17" suggestion. It does NOT test a model trained without them; that would be a
+    channel-role change.
+  - **Prereg addendum** (before any number):
+    `runs/makani_eval/bprime_2026-11-14/prereg_probes_divergence_addendum1_2026-11-16.md`.
+    - λ_max(D H D) at B′ v22 on e24 batches 1 and 447, with ONE Adam preconditioner (B′'s) for four loss-weight
+      variants: full, z3low_off (Z3_l13–17 → 0), z3low_only, ps_off. Since H_full = H_off + H_only exactly, this
+      isolates the curvature of each part.
+    - Z3_DRIVES_SHARPNESS iff f = λ(off)/λ(full) ≤ 0.5 and g = λ(only)/λ(full) ≥ 0.5 on both batches;
+      Z3_NOT_DRIVER iff f ≥ 0.8; else PARTIAL. The naive weight-share expectation is f ≈ 0.62.
+  - **Code:** branch `probe/bprime-z3-attribution`, worktree `.claude/worktrees/probe-bprime-z3` @ `0eb04083d93d`
+    (1 commit on `b4488c5bbb45`), READ-ONLY until 7854431 ends.
+    - Loss variants are set by swapping `LossHandler.channel_weights` in place, with an exact restore that is
+      checked.
+    - `BPRIME_PROBE_H_ONLY=1` trains nothing.
+    - The job runs `tests/probes` on its head node before the launcher.
+    - 4 nodes, ≤ 45 min.
+  - **Read:** `BPRIME_PROBE_HZ_OK … hz=<decision>` in 7854431's `.o`. Then re-run
+    `bprime_probe_summary.py hz <probes_2026-11-16/bprime_HZ_7854431/h_results.json> <g4d_R1_7854393.summary.json>`
+    once J1 has finished, for the ratio against G4D.
+- **2026-11-16 (B′ divergence probes SUBMITTED on preemptable: G0 7854392, then J1 7854393 and J2 7854394 with `afterok:7854392`)** —
+  - The per-user Q limit in debug/debug-scaling was held by SQG's 7854381/7854382. The user chose preemptable
+    (AskUserQuestion: "Use preemptable now"). The worktree `probe-bprime-div` is READ-ONLY until all three end.
+  - **The user** (after the review): "okay do all 3", i.e. the three probes in
+    `review_divergence_2026-11-16/disposition.md` §5.
+  - **Prereg, before any code or number:** `runs/makani_eval/bprime_2026-11-14/prereg_probes_divergence_2026-11-16.md`.
+    It decides between weighting-driven fragility, a state-dependent rollout instability, chance and a fault.
+    - **M:** per-epoch validation metrics of B′/S1/G4D. Descriptive.
+    - **H:** λ_max(D H D) (Adam-preconditioned) at each arm's v22, on its e24 batches 1 and 447.
+      SUPPORTED iff B′ ≥ 2× both G4D and S1 on both batches; REFUTED iff ≤ 1.25×.
+    - **R:** replicate e24 from v22 on the original schedule: B′ ×2, G4D, S1, with τ = 100 skip guard and
+      per-step per-channel per-lead terms. STATE_DRIVEN / CHANCE_OR_FAULT_FAVOURED / MIXED.
+  - **Code:** branch `probe/bprime-divergence`, worktree `.claude/worktrees/probe-bprime-div`, HEAD `b4488c5bbb45`
+    (3 commits on `arm/bprime` 9bceec1f, local only).
+    - `sfno_training/probes/bprime_probe.py` is a no-op unless `BPRIME_PROBE_DIR` is set.
+      - H: a finite-difference HVP power iteration through the DDP model, with an exact restore.
+      - R: a forward hook on the loss module, a wrapped `clip_grads`, and a guarded `optimizer.step` (a skip
+        also skips the EMA post-step hook).
+    - Tests on toy problems with known answers, `tests/probes/`.
+    - Jobs:
+      - `polaris_bprime_probe_g0.pbs` (debug, 1 node: tests, probe M, a 12-step smoke resuming B′ v22);
+      - `polaris_bprime_probe_pair.pbs` (debug-scaling, 8 nodes: two 4-node arms side by side);
+      - `bprime_probe_summary.py` (`run` and `aggregate`, the prereg's rules).
+    - Resumes use symlinks to the source v0/v22 with `SAVE_CKPT=none`, so nothing is copied or written.
+      makani resumes only when `ckpt_mp0_v0.tar` exists, and picks the newest version by mtime.
+  - **Not yet tested on a compute node:** the probe tests and G0 have not run.
+  - **Next:** read `BPRIME_PROBE_G0_OK` in G0's `.o` and `BPRIME_PROBE_PAIR_OK` in J1's and J2's. Then run the
+    aggregate over the four `<study>/probes_2026-11-16/*_7854393.summary.json` / `*_7854394.summary.json`.
+    If G0 fails, afterok drops J1 and J2: diagnose, fix, resubmit.
+  - **The original plan, for reference** (from `.claude/worktrees/probe-bprime-div/makani_sfno`):
+    1. `qsub polaris/polaris_bprime_probe_g0.pbs`. Wait for `BPRIME_PROBE_G0_OK`.
+    2. `qsub -v PAIR=bprime:R1+g4d:R1,WORKTREE_SHA=b4488c5bbb45 polaris/polaris_bprime_probe_pair.pbs` (J1).
+    3. When J1 ends: the same with `PAIR=bprime:R2+s1:R1` (J2).
+    4. `python3 polaris/bprime_probe_summary.py aggregate <4 summary.json>`.
+    - About 0.5 + 2 × ~6 node-h.
+
+- **2026-11-16 (B′ DIVERGED in training at its first LR warm restart; eval G0 7853403 caught it as `ERROR BPRIME_EVAL_G0`; job A not submitted)** —
+  - **Result:**
+    - B′ 7846558 was healthy to e23 (train 0.00128).
+    - At e24, step 447, the loss went to 2.72e6 (grad norm 5.47e8), and the grad norm was `inf` by step 455.
+    - From e24 on the weights are frozen: validation loss 1,625,393.0 at every epoch.
+    - BP36 and BP43 (v35/v42) measure that failure, not the loss weighting. BP16 (v15) and v0–v22 are healthy.
+    - S1 7846562 crossed the same restart and recovered.
+    - Under prereg §5 this is COLLAPSE, but that class was written for a rollout instability.
+  - **Cause, after review by 2 Opus + 1 Fable 5.1** (`wf_7644dfb2-d41`; record
+    `runs/makani_eval/bprime_2026-11-14/review_divergence_2026-11-16/disposition.md`):
+    - **Trigger, certain.** The e24 warm restart: stored LR 1.33e-5 → 2.0e-3, a 150× jump in one step.
+    - **The batch was ordinary.** The data order is shared with G4D (sampler seed 0, `set_epoch(23)`), and G4D's
+      grad norm at that step was 0.11.
+    - **Freeze mechanism, certain.**
+      - Step 447 was a forward rollout blow-up.
+      - Then came six clipped spikes in eight steps; Adam momentum carried them, and at step 455 the fp32 norm
+        overflowed to `inf`.
+      - The clip factor 32/inf zeroed every gradient, and with weight decay 0 the weights froze.
+    - **The weighting made B′ fragile: likely, ~60–75%.** After the restart, B′'s loss sat at 3.1× its own e4
+      loss at the same LR for ~400 steps; S1's sat at 0.53×.
+    - **Refuted by the review** (claims I made earlier the same day):
+      - that B′ "never settled": its grad norm returned to its e4 level by step ~60;
+      - that the 28× grad-norm ratio shows anything: it is an artefact of the annealed e23 denominator;
+      - that B′'s stable step size is below 2e-3: it trained at 2e-3 in e4–e8;
+      - that a tighter clip cannot help: per bench §7e it delays the collapse.
+    - **Not excluded:** chance (n = 1), and a transient rank-0 fault.
+    - **Ruled out:** the dry-air fix as an amplifier, a weights bug, a resume, and the code version.
+  - **Decision (the user's):**
+    - re-run e24–e43 from v22 (~28 node-h), or from scratch (~63 node-h);
+    - either is a recipe change and needs an addendum. As reviewed, the fix is:
+      - a **per-step** restart ramp (a per-epoch ramp leaves a 34× jump);
+      - a per-step stop or skip guard (τ ~100–500 would have skipped only steps 447–448);
+      - a G4D control on the same schedule, which replaces the pre-registered G4D36/43 bases;
+      - an S1 re-run, or P2 declared void.
+    - Cheaper first steps:
+      - replicate from v22 (~1–1.5 node-h each);
+      - preconditioned-sharpness measurement at v22 (<1 h);
+      - e16-only evaluation.
+    - Science call (the user's): B′ puts 77.8% of its weight on Z3 and 7.6% on PS (ACE2's own PS share is 47.7%).
+    - Detail: `runs/makani_eval/bprime_2026-11-14/diagnosis_bprime_divergence_2026-11-16.md`.
+
+- **2026-11-14 (B′ SUBMITTED: G4D's recipe retrained with capped (σ/δ)² loss weights, 7846558, plus a seed control, 7846562, both on preemptable; reviewed by 2 Opus code reviewers + 1 Fable principal scientist, gated by G0 and G0b)** —
+  - **The user** (after T1): "okay start it and do it in preemptible or debug, but use 2 opus code reviewers and one
+    fable principal scientist to make sure the climate science and engineering is correct".
+  - **Arms**, both G4D's exact recipe (`submit_g1_nf4_scratch.sh dryair`, `faf610d2`) from scratch to e43:
+    - **B′, 7846558**, run `f_nosoil_4n_b32_e43_scratch_fp32_dryair_nf4_bprime`. The loss channel weights are
+      clip((σ/δ)², 1, W_max)/Σ, with σ = `global_stds.npy`, δ = `time_diff_stds.npy`, and W_max = PS's own
+      1490.24. Six channels sit at the cap (PS, Z3_l13–l17), holding 45.7% of the weight; FSNT/FSNTOA sit at the
+      floor; PRECT is 1.07. Seed unset, so B′ shares G4D's initial weights and data order.
+    - **S1 (the seed control), 7846562**, run `..._seed1`: G4D's own config with SEED=1.
+    - Declared differences from G4D: 43 epochs in one run (the schedule is per-epoch; G4D's stored LR at
+      v15/v35/v42 is matched), WANDB 0, a fresh scaling CSV.
+    - Cost: ~63 node-h each, 4 nodes × 24 h wall, `-r y`. ~100 GB of checkpoints each; quota had ~4.8 TiB free.
+  - **Code:** branch `arm/bprime` in the pinned worktree `.claude/worktrees/arm-bprime`, head **`9bceec1f`**
+    (9 commits on `faf610d2`, local only):
+    - `make_capped_weights.py --power 2 --cap-channel PS --emit-config` writes the config with exactly two lines
+      changed from G4D's (root key, `channel_weights`).
+    - An opt-in training `seed`: unset makes no RNG call.
+    - `PlasimTrainer` records the weights makani built in `<run>/loss_channel_weights.json`.
+    - The preemptable wrapper `polaris_bprime_train.pbs` and its stdlib checker `bprime_ckpt_check.py`. At every
+      start the wrapper hashes 317 pinned files against HEAD and quarantines a damaged newest checkpoint. Its
+      verdict checks v15/v35/v42 against G4D (epoch, iters, stored LR, EMA), config.json against G4D's, the built
+      weights, and EMA/resume continuity across starts.
+    - ⚠ **The worktree is FROZEN until both arms end.** A restart re-imports its `src/`, and any commit or edit
+      stops the arm at its next start (`WORKTREE_MOVED` / `WORKTREE_DRIFT`).
+  - **Gates:**
+    - **G0, debug 7846086, `BPRIME_G0_OK`:**
+      - 70 tests;
+      - the weights generated from the real pack;
+      - a 20-step B′ smoke whose built weights equal float32(the config list) exactly (sha256_f32
+        `5015ec3342bffe73`);
+      - a SEED=1 smoke: `TRAINING_SEED 1`, constant weights `92db88d01ad3819c`.
+    - **G0b, debug 7846527, `BPRIME_G0B_OK` at `9bceec1f`:**
+      - tests with no skips;
+      - the checker self-test under `/usr/bin/python3` on a compute node;
+      - the wrapper preamble for both arms;
+      - the wrapper's real verdict code on fabricated finished runs: both arms pass, a config drift fails.
+  - **Review:**
+    - Round 1, `wf_cf59f8eb-8fe`: training path READY_AFTER_FIXES; weights/G0 READY; principal scientist READY
+      with addenda.
+    - Round 2, `wf_b1f6ad1c-a33`: the Opus re-check found the continuity rule would fail a good run whose first
+      start is preempted before any save; Fable READY.
+    - All findings are fixed or declared. Record: `<study>/review_2026-11-14/`, study =
+      `runs/makani_eval/bprime_2026-11-14/`.
+    - The major engineering finding, verified in the source: makani saves checkpoints in place, and the fork
+      rewrites each one to add the EMA. A preemption inside that ~19 s window leaves a truncated or EMA-less newest
+      checkpoint, which a restart would load. That made the quarantine and the continuity checks necessary.
+  - **A G0b run caught a bug in the wrapper** (7846452): it verified against G4D's run directory instead of
+    `training_checkpoints/`, so a finished arm would have failed its own verdict.
+    - That run also launched makani on a fabricated run linked to G4D's checkpoints. Nothing was saved and G4D's
+      65 files are unmodified (checked by mtime and size).
+    - It appended three empty job-7846452 rows to `bench/makani_multinode_scaling.csv`, which I removed (the
+      header and the 7630639 row were kept).
+    - The test was rebuilt to link nothing to G4D and to use a stub launcher.
+  - **Science (prereg + 2 addenda, written before any number):**
+    - `prereg_bprime.md` `3798f180964f3be4`, `prereg_bprime_addendum1_2026-11-14.md` `bcfb6a056c3a2292`,
+      `prereg_bprime_addendum2_2026-11-14.md` `3c62b6dd676328eb`.
+    - Primary: final-decade 30-yr PS paired change vs G4D, CI_hi ≤ −20% at ≥2 of e16/e36/e43 (P1), and the same
+      against S1 (P2). Gates: survival, weather (6/24 h median RMSE ratio ≤ 1.03), headline guard, and the median
+      channel within seed noise. A second-seed rule is pre-committed.
+    - The loss-value shares at G4D36's errors, recomputed in the main session, are the key fact behind the
+      predictions. PS + Z3_l13–17 go from 0.04% to 5.9% of the loss, T from 3.5% to 23%, PRECT from 17% to 1.7%, V
+      from 26% to 14%. Prediction: PS −40 to −80%; V and PRECT bear the weather cost; U and T improve.
+    - The clip may engage in B′'s first steps: smoke grad norm 29.2 against the clip of 32.
+  - **Next:**
+    - Read `BPRIME_TRAIN_OK` in each arm's `runs/makani_mn_scaling/<run>.pbs.o`.
+    - Then build and review the evaluation jobs: 30-yr protocol and K=56, B′ and S1 at e16/e36/e43, e36 first, per
+      addendum 2 §D.
+    - Branch `arm/bprime` is not pushed.
+
+- **2026-11-14 (T1 DONE, 7844647 — CAUSAL_IMPROVE: overwriting Z3_l15–l17 with D1(T) inside the loop cuts G4D36's 30-yr PS error by 90%, from 12.4 to 1.3 hPa, with 8/8 members surviving; the near-surface Z3 feedback causes the PS error)** —
+  - **Run.** debug-scaling, 34 min, code `a2ce6852c2ba`, E2 stop rule CLEAR. All tokens:
+    - `T1_G0_OK`: 57 tests, parity anchor 7.4e-17.
+    - `T1_G2_PASS`: the flag-off member against `paperstyle_G4D36`, max rel 0.0.
+    - `T1_HOOK_ACTIVE`: max gap 0.0004 m, against a 2193 m sanity value on G4D36.
+    - `T1_I1_PASS`: 1.6e-7.
+    - `LONGROLL_COMPARE_OK`: C0 PASS.
+    - `T1_OK class=CAUSAL_IMPROVE`.
+    - emitall 90/90 (`T1Z36/claims_t1.json`).
+  - **Survival.** 8/8 reach 2074-12-31, with 0 channels past 3σ.
+  - **Endpoints.** Member-median annual pattern RMSE against C, G4D36 → T1Z36, with the paired change [95% CI]:
+
+    | Endpoint | Final decade level | Final-decade change | 2045–49 change |
+    |---|---|---|---|
+    | PS | 12.4 → 1.3 hPa | −89.6% [−89.9, −89.3] | −86.9% [−87.4, −86.4] |
+    | Z3_l12 | 77.1 → 9.02 m | −88.4% [−88.7, −88.1] | −85.6% [−86.2, −85.1] |
+    | T_l17 | 0.926 → 0.408 K | −55.6% [−57.6, −53.6] | −49.0% [−50.4, −47.6] |
+    | TREFHT | 0.931 → 0.435 K | −53.0% [−55.0, −51.0] | −46.2% [−47.4, −45.0] |
+    | PSL | — | −16.7% [−19.8, −13.6] | −10.9% [−19.6, −2.1] |
+    | U_l17 | 0.526 → 0.486 m/s | −8.0% [−12.0, −4.0] | −5.5% [−13.0, +2.0] NS |
+    | PRECT | 0.53 → 0.492 mm/day | −7.4% [−9.5, −5.2] | −5.9% [−9.4, −2.4] |
+
+    - Class rule: PS CI_hi is −89.3% (≤ −15%) and no endpoint has CI_lo > +5%, so the class is CAUSAL_IMPROVE.
+    - The CIs are quoted outward-rounded. `longroll_compare.py` prints nearest-rounded edges, so 10 of them differ by
+      0.1 from `readout.txt`.
+  - **All 99 channels (descriptive).**
+    - Final decade: LOWER 53 (including the 3 replaced Z3_l15–l17), NS 45, and HIGHER 1: RELHUM_l02, +12.9%
+      [+0.6, +25.1].
+    - 2045–49: LOWER 43, NS 50, HIGHER 6: Z3_l02–l06 (+4.3 to +9.7%) and RELHUM_l01 (+14.3%). Upper-level Z3 is NS
+      by the final decade.
+    - PS global drift is −0.0002 hPa/decade.
+  - **Reading (prereg).** The near-surface Z3 feedback causes the PS error. The hook is a candidate inference fix to
+    take to jesswan, and B′ and Z-C are motivated.
+    - Not a gate, an interpretation: the hook does not touch Z3_l12, yet its error drops by 88% too. The mode enters
+      through l15–l17 and the column above follows. That narrows the prereg caveat about the l09–l12 route.
+    - With the hook, the prognostic PS (1.3 hPa) is close to E2's computed PS on the same checkpoint (0.99 hPa, final
+      decade against C). E2 is a member mean and this is a member median, so this is not a paired comparison.
+  - **Housekeeping.** The member NetCDFs are deleted (8 × 9.4 GB), and the annual maps are kept in `T1Z36/annual/`.
+    The eval-protocol and t1-z3hypso worktrees and the study scripts are now unfrozen.
+  - **Open, the user's call.**
+    - Take the hook to jesswan? Using it in production changes what the model computes, so it needs her sign-off.
+    - B′ / Z-C.
+    - E1 (`derived_fields.py`).
+    - The goal definition and the budget.
+
+- **2026-11-13 (E2 DONE, 7844593 — the computed PS passes the mass gate on G4D36, has in-range variability, and is 10–20× lower-error than the prognostic PS in every region; over high terrain it still carries the mode; the T1 stop rule is CLEAR)** —
+  - **Run.** `E2_SELFTEST_OK` and `E2_OK`; gate I (the T0 identity) max relative difference 2.2e-16. emitall 50/50
+    (`e2/claims_e2.json`). Readings against `prereg_E2_T1_2026-11-13.md`:
+  - **E2-a, mass.** The computed PS's window-mean global bias:
+    - G4D36: +0.00005 to +0.018 hPa → MASS_PASS, so the computed PS is reported as PS_diag (unshifted). G4D16 is also
+      MASS_PASS.
+    - G4D43: −0.077 to −0.106 hPa → MASS_FAIL, so it is reported as PS_diag_m.
+    - The prediction (MARGINAL, about −0.08) held only for G4D43. On G4D16 and G4D36 the T term offsets PSL's
+      −8 Pa bias.
+  - **E2-b, variability.** ρ(PS_diag) on G4D36 = 0.90 [0.86, 0.93], IN_RANGE, against an OVERACTIVE 1.80 for the
+    prognostic PS. The prediction held.
+  - **E2-c, truth by region.** EV on E3SM 2045–49 over high terrain is 0.935 (floor 0.0875 hPa), so VALID_TERRAIN.
+    Ocean EV is 1.000.
+  - **E2-d, G4D36 by region.** Computed vs prognostic PS, in hPa:
+
+    | Region | FD vs C | 2045–49 vs E3SM |
+    |---|---|---|
+    | global | 0.99 vs 12.3 | 1.08 vs 9.99 |
+    | ocean | 0.97 vs 8.55 | 1.08 vs 6.99 |
+    | land | 1.03 vs 17.8 | 1.08 vs 14.3 |
+    | high terrain | 1.45 vs 29.1 | 1.35 vs 23.4 |
+    | polar | 2.04 vs 23.1 | 2.23 vs 18.2 |
+
+  - **E2-e, lapse-rate leak.**
+    - The slope of T_l17′ on PS′ over land is 0.0636 K/hPa on G4D36, against Γ/(ρg) = 0.060. That confirms the
+      surface-displacement signature.
+    - The high-terrain leak share is 1.17, so **MODE_LEAK_DOMINANT** on all three arms.
+    - Pre-registered wording: the computed PS "tracks PSL; over high terrain it still carries the
+      surface-displacement mode".
+  - **E2-f, 6-hourly.**
+    - The computed PS's per-frame floor, from TRUE inputs, is 1.17 hPa (linear form) and 1.14 (exact form), against
+      G4D36's own 6-h PS RMSE of 1.30. Over high terrain it is 4.18 hPa (EV_6h 0.656); over ocean, 0.024. So the
+      computed PS is for climate means only, which matches the labels.
+    - D1 beats the model per step at l15–l17 (3.41 / 2.03 / 0.03 m against 7.56 / 8.29 / 7.37 m), so **the T1 stop
+      rule is CLEAR**.
+    - T1 (7844647) was released by the `afterok` dependency.
+
+- **2026-11-13 (steps 1–4 of the Z3/PS plan: prereg written; E2 SUBMITTED 7844593; Z3HypsoFix committed a2ce6852 after two code reviews; T1 SUBMITTED 7844647, held on E2)** —
+  - **Step 1, prereg.** `<study>/prereg_E2_T1_2026-11-13.md`, written before both jobs.
+    - The labels, fixed as the rule from now on:
+      - Z3_l13–l17 = "hydrostatic (σ)";
+      - Z3_l09–l12 = "approximate (hybrid PS term omitted)";
+      - Z3_l00–l08 = the model's own Z3;
+      - computed fields always reported alongside the raw ones, for means only.
+    - The mass gate: PASS ≤ 0.02 hPa, MARGINAL ≤ 0.1 hPa. The reported computed PS is PS_diag_m (mass-shifted)
+      unless the gate is PASS.
+    - T1: G2 on a flag-off member, HOOK_ACTIVE, I1, survival first, then the classes CAUSAL_IMPROVE / HARMFUL / INERT
+      / MIXED.
+    - The stop rule.
+  - **Step 2, E2: debug 7844593** (`e2.py`, `polaris_e2.pbs`).
+    - Gate I recomputes T0's numbers.
+    - Readouts: mass with the shift, ρ of PS_diag, truth floors by region, the lapse-rate leak, and per-frame floors
+      at stride 19 against `k56_G4D36` 6-h RMSE.
+    - Tokens `E2_SELFTEST_OK` / `E2_OK`; output `<study>/e2/`.
+  - **Step 3, the hook.** New worktree `.claude/worktrees/t1-z3hypso`, branch `eval/t1-z3hypso` from `5848643d`, commit
+    **`a2ce6852c2ba`**: 4 files, +484 / −2, additive to `preprocessor.py` and `climate_rollout.py`.
+    - `Z3HypsoFix` is D1 verbatim, applied last in `history_denormalize(target=True)`, so the scored prediction and the
+      fed-back state both carry it.
+    - The flag is `--z3-hypso-levels`; flag off is bitwise unchanged.
+    - Tests: `tests/sfno_training/test_z3_hypso_fix.py`.
+    - Two Fable 5.1 code reviewers (`wf_d693309c-841`, record `<study>/t1_code_review_2026-11-13/`):
+      - the hook reviewer: READY, no blockers;
+      - the job reviewer: READY_AFTER_FIXES, with 2 majors, both fixed: the flag-off NetCDF was deleted even on a
+        G2 failure, and the readout crashed on an INSUFFICIENT (collapse) compare.
+      - Minors applied. Details in the record.
+  - **Step 4, T1: debug-scaling 7844647**, `-W depend=afterok:7844593`, `EXPECT_SHA=a2ce6852c2ba`. The job is G4D36 on
+    the 30-yr protocol with the hook at l15–l17, plus one 5-yr flag-off member for G2.
+    - ⚠ Deviation from the prereg wording, declared: the prereg says T1 is "not submitted" if E2's stop rule fires.
+      Instead T1 was submitted with a dependency on E2 and an in-job gate that exits before any compute unless E2 has
+      `E2_OK` and `T1_STOP` is False.
+    - Outputs: `<study>/T1Z36/`, `<study>/compare/T1Z36_vs_G4D36/`.
+    - Tokens: `T1_G0_OK`, `T1_G2_PASS`, `T1_HOOK_ACTIVE`, `T1_I1_PASS`, `LONGROLL_COMPARE_OK`, `T1_OK class=…`.
+  - ⚠ **Frozen until both jobs end:**
+    - the eval-protocol worktree (E2 imports it);
+    - the t1-z3hypso worktree (T1 imports it);
+    - the study scripts both read at runtime: `e2.py`, `t0.py`, `t1_analyze.py`, `t1_parity.py`, `longroll_*.py`,
+      `z3_hypso.py`, both PBS files and the prereg.
+
+- **2026-11-13 (option ranking for Z3/PS: report computed fields alongside raw, then an in-loop l15–l17 test; no training yet)** —
+  - **The review.** Workflow `wf_62ac505f-dfa`: two read-only Fable 5.1 scientist reviewers, one science-first and one
+    engineering-first. Record: `<study>/option_ranking_2026-11-13/`.
+  - **Verdict.** Both reviewers, independently, reached the same ranking and could not refute the plan:
+    - Z3: computed Z3 alongside raw (Z-A) first, then the in-loop overwrite at inference (Z-B / T1) as a CAUSAL TEST.
+      Training options are last.
+    - PS: computed PS (P-1) first; B′ conditional on T1 or on the user needing a prognostic PS; P-2 (PS in the loop)
+      dropped.
+  - **Re-checked by the main session.**
+    - 6-h Z3 RMSE (`k56_G4D36.npz`) at l13–l17 is 6.67 / 7.33 / 7.56 / 8.29 / 7.37 m, against D1's per-frame floor of
+      10.6 / 7.46 / 3.4 / 2.04 / 0.03 m. So T1 covers l15–l17 only; l14 is a tie.
+    - E2 l1 band ablation: Z3_l09–12 +28.03%, Z3_l13–17 +2.50%, PS@tm +0.59%. E2's l17 perturbation was 3.4e-4 σ,
+      against a 30-yr drift of ~0.14 σ, so E2 cannot stand in for T1.
+  - **Caveats.**
+    - A null T1 does not prove the mode harmless: the model's PS route is Z3_l09–12, which cannot be pinned per step.
+    - The FSEMA inference-fix collapse is memory-only, not found in the CHANGELOG. The verified precedent is that the
+      inference dry-air fix was free on G4E.
+    - The reviewers split on the order of Z-C and Z-D. Science-first prefers a scratch Z-D for cleaner claims;
+      engineering-first prefers Z-C, which is cheaper and keeps the tooling, but needs a hook-off control.
+      Neither is warranted now.
+  - **Sequence (proposed).**
+    1. Pre-register E2 and T1 together.
+    2. E2, a debug CPU job.
+    3. The Z3HypsoFix hook, in a new worktree, mirroring DryAirFix.
+    4. T1, a debug G4D36 30-yr roll at l15–l17, with a flag-off G2 check.
+    5. jesswan and training only if T1 motivates them.
+
+- **2026-11-13 (review of computing PS and Z3 in post-processing: sound as a diagnostic ALONGSIDE the raw channels, for climate means; four corrections)** —
+  - **The review.** Workflow `wf_6f499475-c3d`: two read-only Fable 5.1 reviewers, theory and engineering, on the
+    user's request. Fable 5.2 is unavailable on Claude Code 2.1.280.
+    - Record: `<study>/derived_review_2026-11-13/`.
+    - The main session re-checked the load-bearing numbers: emitall 13/13, plus the k56 npz parsed by script.
+  - **The code.** The engineering audit of `t0.py`, `z3_hypso.py` and `gmbias.py` found no bug that changes a quoted
+    number.
+  - **Corrections to the main session's 11-13 framing** (all checked):
+    1. **Nothing beats climatology on 5-yr means.** C itself scores 0.405 hPa against E3SM 2045–49, against 1.08 for
+       the diagnosed PS. Say "the diagnosed PS reaches the PSL channel's own error level (R ≈ 2.1)", not "PS to
+       1 hPa". At l15–l17 the true field is almost static, so "computed" there ≈ climatology; drop "orders of
+       magnitude".
+    2. **D1 is exact physics only at l13–l17.** At l09–l12 it omits the hybrid-level PS term. D1's truth floor
+       levels off at 2.96–3.13 m at l00–l07, which matches the omitted PS term at pressure-like levels:
+       (RT/g)·(0.405/1000) ≈ 2.96 m. So l09–l12 are labelled "approximate".
+       Earlier, the operator said not to pursue hyam/hybm.
+    3. **Mass.** PS_diag inherits PSL's global-mean bias. G4D36's PSL is −7.5 to −8.9 Pa in every window, against
+       E3SM's own −0.4 to −1.1 Pa. That predicts about −0.08 hPa for PS_diag, against the dry-air-conserved
+       prognostic PS at +0.003 to +0.007 hPa.
+       Fix: a pre-declared uniform shift of PS_diag to the model's conserved global mean (the DryAirFix pattern).
+    4. **6-hourly.** D1's per-frame floor (fed true T) is 39 / 15.7 / 10.6 m at l09 / l12 / l13. G4D36's own 6-h Z3
+       RMSE there is 7.17 / 5.76 / 6.67 m (`k56_G4D36.npz`). So D1 wins per step only at l15–l17 (3.4 m and below).
+       - T0 §e's SAFE_6H criterion (EV against climatology) was too lenient. Its stride of 20 frames also sampled
+         one time of day.
+       - For weather scores and a per-step T1, use l15–l17 only.
+  - **Further findings.**
+    - PS_diag's T term likely leaks part of the mode over terrain: r(PS′, T_l17′) = 0.91, and the T_l17 error
+      matches the mode's lapse-rate signature. This is an estimate, not yet measured.
+    - Derived fields must be SIBLING variables/files with a `_diag` suffix. Five consumers assert the channel count
+      or order.
+    - The monthly and K=56 NetCDFs for G4D16/36/43 were deleted, so a re-score works from the annual and 5-yr maps
+      only.
+  - **Next (proposed, not run): E2.** One pre-registered debug CPU job, of minutes, on the kept maps:
+    - PS_diag, raw and mass-shifted, with a mass gate;
+    - PS_diag variability;
+    - land and high-terrain truth floors;
+    - the lapse-rate leak;
+    - per-frame floors (stride 19) set against the model's 6-h RMSE.
+    After it: E1, a sibling `derived_fields.py` with tests.
+
+- **2026-11-13 (T0 DONE, 7841264 — PS can be computed from PSL + T at ≈1 hPa against a prognostic 10–16; the PS error is one near-surface mode with |r| = 1.00 against Z3_l17; G4D36 stays the bar; D1 is 6-hourly safe at every level)** —
+  - **Run.** Debug, 2 min 26 s, all tokens: `T0_SELFTEST_OK`, `LONGROLL_COMPARE_OK`, `T0_MAPS_OK`, `T0_SIXHOURLY_OK`.
+    - Gates: R0 ≤ 9.9e-8, R1 5.6e-5, C0 PASS.
+    - The prereg sha256 3925561b… is logged. Outputs `<study>/t0/`. emitall 53/53 (`t0/claims_t0.json`).
+  - **§a. G4D43 vs G4D36, final decade:** HIGHER 77 / LOWER 2 / NS 20 (PS +8.9%, PRECT +10.0%, U_l17 +16.0%). G4D36
+    is the better cycle-2 checkpoint at 30 yr.
+  - **§b. Where the PS error sits** (ranges are over G4D16, G4D36 and G4D43):
+    - **Correlations.** r(PS′, Z3_l17′) = −1.00 and r(PS′, Z3_l12′) = −0.99 on every checkpoint. r(PS′, T_l17′)
+      is 0.90–0.92, r(PS′, TREFHT′) 0.89–0.90, r(PS′, PSL′) −0.49 to −0.27.
+    - **MSE shares.** The PS MSE is 0.68–0.72 on land (0.33 of the area), 0.42–0.46 on terrain above 1 km (0.075),
+      and 0.41–0.52 poleward of 60° (0.13).
+    - **Topo pull.** r(Z3_l17′, R_D0) is 0.25–0.35, so TOPO_RELAX is False: no relaxation toward the topo input.
+    - **Ocean consistency.** The model's ocean RMS(PS − PSL) is 9.3–10.8 hPa, against 4.08 in C, so the model's PS
+      and PSL disagree even over ocean.
+    - **⚠ Pre-registration error (declared deviation).**
+      - As written, the prereg's MODE rule was signed (STRONG if r ≥ 0.5). Its source, the review, used |r|. With
+        r = −1.00 the as-written reading is MODE WEAK, so single-mode = **NOT_SUPPORTED**.
+      - Under the source's |r| rule it is STRONG, and since the ocean share is 0.28–0.32 (not ocean-dominated) the
+        reading would be SUPPORTED.
+      - Both are reported, nothing in the file is changed, and choosing between them is the user's call. The sign
+        itself fits the theory reviewer's "surface-height-like" mode: PS up ↔ Z3 down ↔ T up.
+  - **§c. PS from the model's own PSL + T_l17: ROUTE on all three.**
+    - Truth check: EV 0.996 on E3SM 2045–49 (floor 0.025 hPa against F 0.405).
+    - FD RMSE vs C: 0.94–1.27 hPa against a prognostic 12.3–15.7 hPa.
+    - Against real E3SM 2045–49, G4D36 is 1.08 hPa against a prognostic 9.99, i.e. a paper-style R of about 2.1
+      against 19.3.
+    - The prediction (1–3 hPa) is confirmed. PS can be computed in post-processing today.
+  - **§d. Variability.**
+    - G4D36 is DAMPED on no headline channel, so BAR_REVISIT is False. It is DAMPED on 1 of 99 channels.
+    - PS (ρ 1.72–1.90) and Z3_l12 (1.65–1.73) are OVERACTIVE on every checkpoint: the same mode wanders year to year.
+    - PSL, TREFHT, PRECT, T_l17 and U_l17 are IN_RANGE.
+  - **§e. D1, 6-hourly** (219 frames, 2045–47): EV_6h is 0.976–0.989 at l13–l17 and ≥ 0.908 at every level, so every
+    level is SAFE_6H. T1 may replace l13–l17 per step.
+  - **Next.**
+    - T1, an inference-time Z3HypsoFix on G4D36: does the replacement feed back and shrink the mode?
+    - The user's call on the §b deviation.
+    - The user's call on whether the post-processed PS (§c) settles the PS goal.
+
+- **2026-11-13 (DECISION: G4D36 is the 30-yr bar; global-mean bias DONE, 7841010; T0 SUBMITTED, 7841264)** —
+  - **The bar is G4D36 (EMA v35), by the user's decision.** It is a declared deviation from the pre-registered 5-yr
+    tie-break rule; G4D16 stays the formal 5-yr pick. New arms are compared at matched epochs. Attached conditions,
+    from the review:
+    - The variability split (T0 §d) can raise BAR_REVISIT if G4D36 is DAMPED on a headline channel. The user then
+      revisits the bar; nothing switches automatically.
+    - G4D36's upper-level costs are recorded: U_l03 +60.1%, T_l02 +28.2%, U_l04 +26.7% (2026-11-13 review entry).
+    - One seed: no recipe claim follows from this.
+  - **Global-mean bias: 7841010 `GMBIAS_OK`** (preemptable, ran in under a minute).
+    - Checks: G0 passed, and gate R0 reproduced every window RMSE to ≤ 9.9e-8 relative (limit 1e-3).
+    - The global-mean bias is negligible. G4D36's PS bias is +0.0067 hPa in 2045–49 and +0.0062 hPa in 2070–74,
+      against a 12.4 hPa pattern error. TREFHT is +0.042 K.
+    - On PS, Z3_l12, TREFHT, PRECT, T_l17 and TMQ, it is at most 0.6% of the window MSE. U_l17 is 0.5–5.3%.
+    - So the long-roll error is almost all spatial pattern.
+    - emitall 8/8 (`gmbias/claims_changelog.json`). Cosmetic: the `results.txt` header prints "95%%"; the numbers are
+      unaffected.
+  - **T0 SUBMITTED: 7841264** (debug, 1 node, 45 min, CPU).
+    - Pre-registered in `<study>/prereg_T0_2026-11-13.md`, written before submission; the job logs its sha256.
+    - Parts:
+      - §a: G4D43 vs G4D36, paired (`longroll_compare.py`, unchanged).
+      - §b: where the PS error sits. Correlations with Z3_l17/Z3_l12/T_l17/TREFHT/PSL; land, terrain and polar MSE
+        shares; correlation with the topo-D0 residual; ocean PS−PSL consistency.
+      - §c: PS computed from the model's own PSL + T_l17, linearised about C, with a held-out truth check on E3SM
+        2045–49.
+      - §d: interannual std vs E3SM's 15 annual means 2035–2049.
+      - §e: D1's 6-hourly floor on 2045–47 pack frames.
+    - Tokens: `T0_SELFTEST_OK` (gates the job), `LONGROLL_COMPARE_OK`, `T0_MAPS_OK`, `T0_SIXHOURLY_OK`. Code: `t0.py`,
+      `polaris_t0.pbs`.
+    - Outputs: `<study>/t0/`, `<study>/compare/G4D43_vs_G4D36/`.
+    - ⚠ The eval-protocol worktree is frozen until 7841264 ends.
+    - The self-test has not run anywhere yet (no venv Python on login nodes). Its first run is G0 in the job.
+
+- **2026-11-13 (next-course review after the 30-year runs: hold arms A/B, run T0/T1 first; global-mean-bias job 7841010 QUEUED on preemptable)** —
+  - **Review.** Workflow `wf_cb21df69-cd3`, read-only on the login node.
+    - Two Opus reviewers (theory, code) and a Fable principal scientist, on the user's request.
+    - The principal ran on `claude-fable-5-1`. `claude-fable-5-2` failed with API 400: it needs Claude Code ≥ 2.1.290,
+      and this session ran 2.1.280.
+    - Record: `<study>/next_course_review_2026-11-12/` (README, `workflow_result.json`, script). Numbers in this entry:
+      emitall 21/21 MATCH (`claims_readme.json`), except the two marked "script".
+  - **The reading the verdict rests on**, re-checked against the receipts by the main session:
+    - The PS error is not a sea-level-pressure error. Over all three checkpoints and 2045–2074, the 5-yr-window PSL
+      error is 1.0–1.4 hPa, while PS is 10.0–15.7 hPa. E3SM's own 5-yr deviation is about the same for both (F_clim PS
+      40.47 Pa, PSL 41.61 Pa).
+    - PS and near-surface Z3 move as one mode. G4D36 vs G4D16: PS −21.3%, Z3_l17 −21.0%, Z3_l12 −21.7%, Z3_l09
+      −20.3%, while PSL is NS (+1.4% [−5.1, +8.0]). The annual Z3_l17/PS RMSE ratio is 9.12–9.52 m/hPa in every year
+      on every checkpoint (script).
+    - The mode's location is untested (the old 336-h Z3_l17 bias was on the ocean, KNOWLEDGE §9). Don't call it
+      "terrain-locked" yet.
+    - G4D36's costs are aloft: U_l03 +60.1%, T_l02 +28.2%, U_l04 +26.7%, RELHUM_l04 +15.6%. G4D43 is worse than
+      G4D16 on PSL (+14.9% [+8.2, +21.5]). Median paired change over 99 channels: G4D36 −6.8%, G4D43 +3.3% (script).
+  - **Verdict (proposed; the user decides).**
+    - Arms A and B are not submitted yet. Arm A does not target this mode (E2: blanking Z3_l13–17 costs PS only ×3.7),
+      and B confounds the channel set with the loss.
+    - First, pre-register and run T0 and T1:
+      - T0: a 1-node CPU analysis of the kept annual maps. It covers the G4D36–G4D43 pairing, where the PS error
+        sits, PS diagnosed from the model's own PSL and T, and the bias/variability split (the never-run gate 5).
+      - T1: an inference-time Z3 replacement on G4D36, a DryAirFix-style hook, about 2 debug node-h.
+    - Then training, starting with B′ plus a G4D-recipe seed control (about 126 node-h on preemptable).
+      - B′ keeps all 99 channels and uses an explicit capped (σ/δ)² weight list (PS ≈ 1490, PRECT ≈ 1.07, from the
+        pack stats), with `temp_diff_normalization` off. Its 1e-4 clamp is on that path only, `loss.py:152-155`.
+      - A and B come only if T1 shows the Z3_l13–17 feedback is causal, and jesswan approves the variable-set change.
+        That change is on no approved list.
+    - Bar: G4D36 is proposed as the provisional 30-yr bar, as a declared deviation; G4D16 stays the formal 5-yr pick.
+      Not adopted: it's the user's call.
+  - **Global-mean bias job.** The user asked for the size of the global-mean bias; the long roll stored only its drift.
+    - `gmbias.py` + `polaris_gmbias.pbs` in the study dir. G0 self-test, then gate R0: the window RMSEs must
+      reproduce each arm's R3 to ≤ 1e-3. Token `GMBIAS_OK`, output `<study>/gmbias/`.
+    - Job **7841010**, `preemptable` (user's OK), 1 node, 30 min, `-r y`. The debug and debug-scaling queues each
+      already held one waiting job from the SQG session.
+    - ⚠ The eval-protocol worktree is frozen until it ends: the job imports `polaris/score_window_protocol.py`.
+
+- **2026-11-12 (G4D36 + G4D43 30-year runs and the Z3-from-T readout DONE, 7838986 / 7838987 — G4D36 beats G4D16 over 30 years; Z3 computed from T beats the model's own Z3 at l09–l17)** —
+  Study dir `$MEMBER_ROOT/runs/makani_eval/longroll_2026-11-11/` (outside git). Both jobs printed every token:
+  `LONGROLL_OK` (both arms), `Z3HYPSO_OK` (G4D16, G4D36, G4D43), `LONGROLL_COMPARE_OK` (both arms). The three
+  self-tests passed at G0. Numbers checked 116/116 MATCH by emitall (`<study>/claims_2026-11-12_changelog.json`).
+  - **Gates.** G2 max relative difference 0.0 on both arms. C0 1.6e-07 (G4D36) and 1.8e-07 (G4D43), against
+    1.7e-07 for G4D16. H0 ≤ 1.8e-07 on all three. Survival 8/8 on both arms to the end of 2074, 0 channels past 3σ.
+  - **§A3: paired against G4D16, final decade 2065–2074** (member-median level; paired change [95% CI]).
+    - **G4D36 is lower almost everywhere.** PS 15.8 → 12.4 hPa, −21.3% [−21.8, −20.7]. Z3_l12 98.3 → 77.1 m,
+      −21.7%. TREFHT −6.6%, PRECT −5.4%, T_l17 −7.6%, all LOWER. U_l17 NS (+1.5%). Over 99 channels: LOWER 67,
+      NS 27, HIGHER 5.
+    - **G4D43 is mixed.** PS 15.8 → 13.6 hPa, −14.3% [−14.7, −13.8]. Z3_l12 −15.2%, TREFHT −2.9%, T_l17 −3.6%, all
+      LOWER. But PRECT +4.0% [+1.4, +6.7] and U_l17 +17.7% [+12.4, +23.1] are HIGHER. Over 99 channels: HIGHER 48,
+      LOWER 28, NS 23.
+    - In 2045–2049 the two arms are alike on PS (−18.9% and −18.3%). They part in the first decade: G4D43's PS
+      error grows +58.1%/decade, G4D36's +47.6%.
+    - Both saturate like G4D16. PS is FLAT in the final decade (G4D36 +0.9%/decade, G4D43 +1.6%). G4D36's PRECT is
+      UNRESOLVED there (+0.8%), where G4D16's was GROWING. Final-decade classes: G4D36 FLAT 17 / GROWING 4 /
+      UNRESOLVED 78; G4D43 FLAT 15 / GROWING 1 / SHRINKING 6 / UNRESOLVED 77.
+    - PS 5-yr R_clim from 2050–54 on: G4D36 30.5–30.6, G4D43 32.6–33.3, G4D16 38.7–38.9.
+    - Global-mean drift is still ≈ 0. G4D43's PS drift (−0.00118 hPa/decade) has a CI that excludes 0, but it is
+      tiny.
+    - G4D36 and G4D43 were not compared to each other paired; the addendum did not pre-register that. Which
+      checkpoint becomes the bar for arms A and B is the user's call (addendum §A).
+  - **§B: Z3 from T (D1) against the model's own Z3**, as the 30-yr ratio of D1's RMSE vs C to the prognostic's.
+    - The same split on all three checkpoints: DIAG_BETTER at l09–l17, PROG_BETTER at l00–l08.
+    - G4D16 ratios: l12 0.183, l13 0.114, l14 0.0704, l15 0.0319, l16 0.0151, l17 0.000298. G4D36 and G4D43 are a
+      little higher (l13: 0.136 and 0.129), because their own Z3 is better.
+    - Example, G4D16 in 2074: Z3_l13 114 m prognostic → 12.9 m D1. D1 is FLAT over the final decade at l12–l17.
+    - Truth check: D1 explains 0.94–0.97 of E3SM's held-out 2045–49 Z3 deviation at l12–l17, and at least 0.77 at
+      every level (lowest l07). No level is WEAK.
+    - **The B4 predictions, scored.**
+      - l15–l17 DIAG_BETTER by orders of magnitude: confirmed (G4D16: 31×, 66× and 3,354× lower error).
+      - l13 close: the class was right (DIAG_BETTER), but it is not close — 8.8× lower.
+      - l00–l08 PROG_BETTER: confirmed.
+      - WEAK most likely at l13–l14: refuted (EV 0.95 at both).
+    - On 30-year annual means D1 also wins at l09–l12 (ratio 0.69 at l09 down to 0.18 at l12). The 11-11 post-hoc,
+      on 6-h errors, had it losing at l07–l12. l09–l12 is still the model's route to PS (E2), so this is not a case
+      for dropping them.
+    - Limits (B5): D1 is fed this model's T. A model retrained without Z3_l13–l17 would have a different T, so this
+      does not show that arm A wins.
+  - **The eval-protocol worktree freeze is lifted**: both jobs have ended.
+  - **Next.** The user picks the bar checkpoint; G4D36 is the candidate on these numbers. Arms A and B are training
+    runs (capacity or preemptable), so they are asked about first.
+
+- **2026-11-12 (30-year G4D16 baseline DONE; G4D36 + G4D43 on the same protocol and the hypsometric Z3 readout SUBMITTED, 7838986 / 7838987 → DONE, see the entry above)** —
+  Study dir `$MEMBER_ROOT/runs/makani_eval/longroll_2026-11-11/` (outside git).
+  - **G4D16 result (7836431, `LONGROLL_OK`, 11-11, 30 min on 1 node).**
+    - Gates: G2 reproduced the paper-style maps with max relative difference 0.0. Forcing was identical (7/7).
+      Every handoff was a direct match.
+    - Survival: 8/8 members reached 2074-12-31 18:00, with 0 channels past 3σ.
+    - The error **saturates; it does not keep drifting**. PS annual pattern RMSE vs the 2015–2044 climate:
+      7.08 hPa (2045) → 15.2 (2049) → 15.8 (2054) → 15.9 (2064 and 2074).
+      - Final decade: +0.1 %/decade [−1.2, +1.3], FLAT.
+      - First decade: +51.6 % [+50.1, +53.2], GROWING.
+    - Z3_l12, TREFHT and T_l17 behave the same way (FLAT in the final decade). PRECT is still GROWING
+      (+6.1 % [+0.1, +12.1]). U_l17 is UNRESOLVED. Over 99 channels: FLAT 15, GROWING 10, UNRESOLVED 74.
+    - 5-yr R_clim for PS is 30.5 for 2045–49, then 38.7–38.9 for every window from 2050–54 on. The all-channel
+      median is 1.82–2.03. Global-mean drift ≈ 0 (PS −0.000243
+      hPa/decade).
+    - The member NetCDFs (75.2 GB) are deleted. The annual maps are kept: `annual/annual_G4D16xx.npy`.
+  - **New, written before submission:** `prereg_addendum_2026-11-12.md`.
+    - **§A, G4D36 (EMA v35) and G4D43 (EMA v42).** Same protocol and gates. G2 is checked against
+      `paperstyle_G4D36/43.npz`. Plus a paired comparison against G4D16 (`longroll_compare.py`): final-decade
+      level per member and channel, classed LOWER / HIGHER / NS by a 95 % t interval.
+    - **§B, Z3 from T and terrain (`z3_hypso.py`), CPU, on the kept annual maps.**
+      - The diagnostic: the σ-coordinate hypsometric integral of the 11-11 posthoc script, with a per-cell offset
+        fitted to the 2015–2044 mean. So the diagnostic's error is the model's T error integrated up the column.
+      - Verdict per level: the 30-yr ratio of diagnostic to prognostic RMSE vs C, classed DIAG_BETTER /
+        PROG_BETTER / TIE.
+      - A level is flagged WEAK if the diagnostic explains less than half of E3SM's own held-out 2045–49 Z3
+        deviation (no PS term, and the upper levels are hybrid).
+      - Predictions, to be scored: l15–l17 DIAG_BETTER by orders of magnitude; l13 close; l00–l08 PROG_BETTER.
+  - **Script changes.** `longroll_analyze.py` gains `--arm` and `--out-dir`. With the defaults it behaves exactly as
+    in 7836431. The 7836431 copies are kept as `*.g4d16_7836431.*` (sha 55ee5e8b… as logged). The new job script
+    is `polaris_longroll_arm.pbs`.
+  - **Jobs.**
+    - **7838986:** `debug`, `ARM=G4D36,Z3_BASE=1`. It also runs §B on G4D16 in the background.
+    - **7838987:** `debug-scaling`, `ARM=G4D43`.
+    - Each is 1 node, ≤ 1 h. Log `<study>/<jobid>.polaris-pbs-01*.OU`.
+    - Tokens: `LONGROLL_OK arm=…`, `Z3HYPSO_OK`, `LONGROLL_COMPARE_OK`. The last two never gate the first.
+    - Outputs: `<study>/G4D36/`, `<study>/G4D43/`, `<study>/z3_hypso/<arm>/`, `<study>/compare/<arm>_vs_G4D16/`.
+  - ⚠ **The eval-protocol worktree is frozen until both jobs end.** They import its `src/` at start and check HEAD
+    `5848643de503`.
+  - The three self-tests have not run anywhere yet (no venv Python on login nodes). Their first run is G0 inside the
+    jobs. A §B or A3 self-test failure skips only that step.
+
+- **2026-11-11 (Z3 levels and PS for long rollouts: a recommendation, not a decision; 30-year G4D16 baseline job 7836431 QUEUED → DONE, see 2026-11-12)** —
+  Follows the user's questions on the 11-10 Z3 study: which levels to keep, the 5-year-and-longer goal, PS error.
+  Numbers checked 37/37 MATCH by emitall (`z3_information_2026-11-05/claims_2026-11-11_changelog.json`).
+  - **Recommendation for the 5-year-and-longer goal.** Keep Z3_l00–l12 prognostic. Drop Z3_l13–l17 and compute
+    them from T and terrain height.
+    - G4D16's 5-yr paper-style R by Z3 band: l00–l08 1.74–2.78, l09–l12 4.39–18.0, l13–l17 29.1–11,422.
+      T at l13–l17 is 3.06–3.43.
+    - Post-hoc check, not pre-registered (`posthoc_t_error_propagation.py`): G4D16's 6-h T error fed through the
+      hypsometric integral.
+      - A diagnostic still beats the model at l15–l17, at most 0.59 even with column-correlated T errors.
+      - It ties at l14 (0.66–0.91) and loses at l07–l12 (≥ 1.04).
+    - E2: blanking Z3_l09–12 multiplies the PS output MSE ×29.7, Z3_l00–08 ×17.8, Z3_l13–17 only ×3.7. Blanking
+      PS itself adds 17%. So l09–l12 is the model's route to PS, and dropping l13–l17 should cost PS little.
+    - l09–l12 stays open. It carries the error that grows most over 5 years (Z3_l12 annual pattern 44.6 m in
+      2045, 95.5 m in 2049), and it is also the PS route.
+  - **PS is almost invisible to the loss.** E1 put PS at 0.0095% of G4D16's loss, against a fair share of
+    1.01%. PS is normalised by 93.5 hPa of spread, which comes from terrain, while its 6-h change is 2.3 hPa
+    (r = 0.0248).
+    - Fixed-model estimate (`posthoc_loss_share_estimate.py`):
+      - makani's `temp_diff_normalization` switch with l13–l17 dropped gives PS 0.14%;
+      - full ACE2-style tendency scaling with l13–l17 dropped gives PS 1.33% (fair 1.06%), and PRECT falls from
+        10.8% to 1.0%;
+      - with all Z3 kept, the switch gives Z3_l17 alone 11.7% (weight span 13,088×), and full scaling gives it
+        99.6%.
+    - So dropping Z3_l13–17 is what makes tendency weighting usable. Proposed, not submitted:
+      - arm A = drop l13–17;
+      - arm B = A + full tendency scaling, with PRECT's weight pinned. The switch's 1e-4 clamp would also zero
+        PRECT (09-23 entry).
+    - G4D16's 5-yr PS error is 12.3 hPa (R 23.8). The later checkpoints are lower: G4D36 10.0 hPa, G4D43
+      10.1 hPa.
+  - **Correction.** This archive has no warming trend: SST, ice and insolation are bit-identical every year
+    (2026-08-04 entry). So the Z3 prereg's "the valid years carry the SSP245 trend" and my 11-10 chat claim that a
+    diagnostic Z3 "follows warming" do not apply.
+  - **30-year baseline: job 7836431 (debug, 1 node), QUEUED 11-11.** Study dir
+    `$MEMBER_ROOT/runs/makani_eval/longroll_2026-11-11/` (outside git); `prereg.md` was written before submission.
+    - **Run.** G4D16 EMA v15, 8 members, Oct 2044 → 2074-12-31 18:00, scored 2045–2074.
+    - **Forcing.** Perpetual 2049: `longroll_rollout.py` maps the years after 2049 to `2049.h5` and leaves
+      `climate_driver` unchanged.
+    - **Gates.**
+      - G0: analysis self-test.
+      - G1: smoke across the looped 2049→2050 handoff.
+      - G2: the first five years must equal the paper-style maps (≤ 1e-6 relative).
+      - G3: forcing identity, 2049 vs 2048 and 2015 (informational).
+    - **Readouts.**
+      - Survival.
+      - The annual pattern RMSE against E3SM's 30-yr climate (`stats/time_means.npy`), and whether it levels off
+        over 2065–2074. Classes FLAT / GROWING / SHRINKING / UNRESOLVED, with a ±5%/decade band.
+      - The 5-yr R; global-mean drift.
+    - **PASS** = `LONGROLL_OK`. The job deletes the member NetCDFs after G2 and keeps the annual maps.
+    - ⚠ **The eval-protocol worktree is frozen while 7836431 is queued**: the job imports its `src/` at start, and G2
+      needs commit `5848643de503`.
+    - **Not in this job:** G4D36 and G4D43, and the hypsometric Z3 diagnostic (the annual maps are kept for it).
+    - **Why.** The 5-yr runs were still growing at year 5, and PS's year-by-year error was never computed.
+
+- **2026-11-10 (Z3 information study: E3 done, job 7835282 — near-surface Z3 is diagnosable, and beats G4D16 at l15-17)** —
+  E3 ran alone (`polaris_z3_e3_only.pbs`, debug-scaling 1 node, 0.9 min): `E3_SELFTEST_OK` then
+  `Z3INFO_REDUNDANCY_OK` with 480 train / 192 valid pairs, complete=True. No ERROR/WARN, 0 test-year files.
+  Numbers checked 34/34 MATCH (`claims_7835282_e3.json`).
+  - **Self-test fix first.** Two CPU diagnostic jobs (7835191, 7835241) ran every check: 7 of 59 failed, all test
+    design, none in the production path. Fixes are in `self_test` only and no numeric limit changed:
+    - Coefficient-recovery checks were testing the noise (SE 7e-4 vs a 1e-3 limit). They now use the same
+      frames with the relation exact.
+    - LSTSQ_MATCH now runs at ridge 0 (the 1e-8 ridge shifts a near-collinear direction by 1.2e-4).
+    - REGIONS/QUADRATURE_ADD hit float64 cancellation. They are now normalised by YtY.
+    - E2_MERGE had a fake-E2 expectation that could never hold.
+    Table in the study README §Amendments; pre-fix copy `z3_redundancy.py.pre_2026-11-10`.
+  - **Tendency (τ = residual / 6-h-change std): 11 REDUNDANT, 7 PARTIAL, 0 NOT_REDUNDANT.**
+    l07-l17 are REDUNDANT (τ ≤ 0.28). l00-l06 are PARTIAL (τ 0.37-0.55).
+  - **State (V1, no per-cell term): 17 REDUNDANT, 1 NOT_REDUNDANT (Z3_l17, r_anom 12.8).**
+    - With a per-cell static offset (V2, "PHIS as forcing"), Z3_l17's residual is 0.43 mm.
+      That is ρ = 0.0047 of its 0.090 m 6-h change.
+    - STATIC_OFFSET_DOMINATES at l15-l17.
+    - Hypsometric PS+T carries ≥ 90 % of the gain at 13 levels (l00-l12). Moisture matters at none.
+  - **E2 × E3 join (`join_e2_e3.py`, prereg §4; the built-in merge read `no_rmse_mapping`):**
+    - DIAGNOSTIC_BEATS_PROGNOSTIC at Z3_l15/l16/l17. A linear same-time diagnostic's residual is
+      0.46/0.45/0.36 × G4D16's 6-h RMSE (l17: 3.57 m vs 9.8 m).
+    - Below 1 at 11 levels (l07-l17). At l00-l06 the model wins (ratio 1.10-1.57). Same with the
+      polar rows zeroed.
+    - Caveat (prereg): E3's predictors are truth, so this is an upper bound on what a diagnostic could do.
+  - **Pre-registered reading (prereg §6):**
+    - E2 COPIED at l13-15 with E3 τ ≤ 0.30 is "the clearest case for a diagnostic treatment".
+    - With E1 NEGLIGIBLE and E2 USED: near-surface Z3 is a hydrostatic/topographic quantity the model copies
+      through instead of computing.
+    - Upper-level Z3 (l00-l06) carries information the same-time fields don't (PARTIAL), and the model
+      beats a linear diagnostic there.
+    - Not decided here (prereg): any channel-set or loss change. Also, E2 found the model gets PS from its
+      Z3 + T inputs, so a model without prognostic Z3 would have to learn PS another way.
+- **2026-11-10 (Z3 information study, job 7824590: E1 + E2 measured, E3 failed its self-test again)** — study dir
+  `$MEMBER_ROOT/runs/makani_eval/z3_information_2026-11-05/` (outside git), thresholds in its `prereg.md`.
+  Job finished 11-07 at t+13 min with `ERROR Z3INFO_INCOMPLETE E3`. Gates for E1 and E2 all passed. Numbers below
+  checked 67/67 MATCH by emitall (`claims_7824590_summary.json`).
+  - **E1 (training update, 36 train samples): Z3 = NEGLIGIBLE.**
+    - Z3 is 0.19 % of G4D16's loss, and l13-17 is 0.02 %. That confirms the persistence estimate on the
+      trained model.
+    - Adam-preconditioned batch share: -0.06 % [-0.10, -0.02] vs a fair share of 18.2 %. Raw share: 0.19 %.
+    - Conflict with the other channels: ORTHOGONAL (-0.024).
+    - Curvature (GGN trace): MINOR, 3.80 % [3.63, 3.96]. 82 % of it sits in `residual_transform`.
+  - **E2 (input ablation, 96 valid ICs): Z3 inputs = USED, mostly to predict other fields.**
+    - Gates: val loss 0.020902 vs 0.020900; T_all positive control +211 %.
+    - `Z3_all@tm` raises the lead-1 loss +132.5 % [121.5, 143.8]. The non-Z3 outputs alone rise +81.8 %
+      → USES_Z3_FOR_NONZ3. Swap arm: also USED.
+    - Per band, against the T band at the same levels: l00-08 0.89×, l09-12 0.52×, l13-17 0.06×.
+    - Z3 ablation multiplies PS output MSE ~22× (T_all ablation: 26×). Ablating PS itself: only +17 %.
+      **The network gets surface pressure from Z3 and T, not from its own PS input.**
+    - Self-recovery: none of the 18 levels DIAGNOSED. 12 MIXED, 4 COPIED (l04, l13-15), 2 BELOW_ERROR_FLOOR.
+    - Z3_l17's 6 h RMSE is 9.8 m: 104× persistence and 35× a time-mean forecast (0.28 m). Its error is
+      still only 0.012 σ in loss units. l15/l16/l17 are worse than persistence.
+  - **Pre-registered reading (prereg §6, USED × NEGLIGIBLE):** the Z3 inputs matter to the other fields, but
+    the Z3 loss terms do not steer training. The poor l13-17 scores are a weighting issue, not an input issue.
+    E2 measures the fixed model. It does not show that a model retrained without Z3 would be worse.
+  - **E3 not run:** `E3_SELFTEST_RECOVERY_V1 rel err 0.00147` vs the 1e-3 limit (synthetic fixture). This check
+    never ran in 7819097, which stopped at the earlier SYNTH_TOPO check. Cause not diagnosed yet; no limit changed.
+    Without E3, "could a same-time diagnostic replace near-surface Z3?" stays open. That question matters
+    most here, given COPIED at l13-15.
+  - Next: fix the E3 fixture and run E3 alone. **Done, see the entry above (7835282).**
+- **2026-11-05 (Polaris CXI: GPUDirect needs an UNVERSIONED `libcudart.so` on the path — found via SQG, CONFIRMED)** —
+  SQG's 2-node NCCL probe 7815096 (torch 2.3.1 wheel, NCCL 2.20.5, our v1.6.0 plugin + cray libfabric 2.3.1) died in
+  connection setup with `cxil_map: write error` → `NET/OFI Unable to register memory (type = 2) … RC: -14 Bad address`.
+  - **Cause:** `libfabric.so.1` (2.3.1) dlopens the unversioned `libcudart.so`. A pip-wheel env has only
+    `libcudart.so.12` and loads no cudatoolkit, so libfabric's CUDA HMEM never starts
+    (`cuda_hmem_dl_init(): Failed to dlopen libcudart.so`, 8/8 ranks in 7815637 arm A). CXI then pins GPU addresses
+    as host memory and gets EFAULT. The plugin still prints `GPU Direct RDMA Enabled for HCA`, so that line proves nothing.
+  - **Why makani/ACE2 never hit it:** `polaris_makani_env.sh` and `polaris_ace2_env.sh` put cudatoolkit `lib64` on
+    the path, and it ships `libcudart.so`.
+  - **Fix measured (SQG 7815637, 2 nodes / 8 ranks, 64 MB all_reduce):**
+    - Shim dir with `libcudart.so -> <env>/nvidia/cuda_runtime/lib/libcudart.so.12`: **31.5 GB/s**, 24/24 `/GDRDMA`.
+    - Prepending cuda-12.9.1/lib64 instead: 32.6 GB/s.
+    - `NCCL_NET_GDR_LEVEL=LOC` (host-staged): 17.2 GB/s.
+    - So GDR is ≈1.8× host-staged at 2 nodes.
+  - **Corrections to our own reading:**
+    - Our v1.6.0 runs DID use GDR: nccl-tests 7629096 (70+32 `/GDRDMA` NET lines) and 7630227 (with the
+      `FI_CXI_RDZV_*` block, 70+32+32).
+    - The `Need to force simple protocol: GDR not supported` lines quoted above come from the v1.21.1 TCP fallback.
+    - 2-node 7629082 M5 ran `GDR 0` (GDR level unset).
+    - cuMem was on in every working run, so `NCCL_CUMEM_ENABLE=0` was never the fix.
+  - **Rule for any new env going multi-node:** have an unversioned `libcudart.so` on the path. Key PASS on
+    `/GDRDMA` + a busbw line, never on `Selected Provider is cxi`, which prints before connection setup.
+  - Full write-up on branch `sqg-polaris-profiling`: SQG notes Part IX, `SQG/analysis/results/polaris_opt_round1c_7815637/`.
+- **2026-11-05 (disk: 3.16 TiB of old ai-rossby checkpoints and core dumps deleted)** — Operator: "delete the
+  old ai_rossby_* runs (about 2.9 TiB in total)".
+  - Covered all 24 `runs/ai_rossby_*` dirs (last written 08-05 → 09-17). No queued or running job used them.
+  - Deleted 396 files, 3,231.6 GiB: 330 `.pt`/`.mdlus` checkpoints (2,904 GiB) and 66 `core.*` dumps (327 GiB).
+    The biggest were `multi_ddp` (811 GiB), `sfno_e3sm` (724 GiB) and `mn_scaling` (307 GiB).
+  - Manifest: `runs/ai_rossby_freed_2026-11-05.txt` (path, bytes, mtime per file).
+  - Kept 7.7 GiB of logs, `.hydra` configs, CSV/JSON and wandb datastores. Docs cite them:
+    `wandb_metrics_report.md`, `polaris_multinode_ddp_port_handoff.md` and `ai_rossby_multinode_ddp_plan.md`.
+  - ⚠ **No ai-rossby run can resume or be evaluated now.** That includes `multi_ddp_lr5e4/checkpoints/`, cited
+    in an older entry below. Re-running means training from scratch.
+- **2026-11-04 (makani: paper-style comparison PUSHED with figures, `docs/makani-knowledge` `f34435b6`)** —
+  The operator said "push it" and asked for plots made "as before" (the bias-map style).
+  - **Location:** `makani_sfno/docs/2026-11-02_g4d_e63_readout/paperstyle/`, plus a section in the read-out README.
+  - **Figures** (`plot_paperstyle.py`, debug 7814250 and two re-renders):
+    - the ratios vs the paper;
+    - error maps vs E3SM's own window difference;
+    - all 99 channels.
+  - The first plot job stopped at its own gate: a 1e-9 tolerance is impossible for float32-stored maps (5.4e-7).
+    The ratio chart now uses results.json directly, truth is rebuilt in float64 (3.3e-8), and the limit is 1e-5.
+  - emitall 57/57.
+  - ⚠ **Correction to the entry below.** "All-channel mean R 98–122, dominated by PS/Z3/PSL" is wrong about PSL.
+    - PSL R is 1.9–2.2.
+    - The mean is dominated by the terrain-following Z3_l15–17. Z3_l17 has R 9,124–11,422, because E3SM barely
+      varies there.
+    - The **median over channels is 1.66–1.74**.
+    - The real outliers are PS and Z3, rising toward the surface. The maps put them over Antarctica, Greenland,
+      Tibet and the polar rows.
+    - Untested candidates: zero loss weight on the two polar rows (audit §4.2), and high-terrain PS.
+
+- **2026-11-04 (makani: learning-rate test SUBMITTED on preemptable; 128-node smoke held, then released)** —
+  `runs/makani_mn_scaling/g4d_lr_schedule_2026-11-04/` (prereg sha256 logged by each job).
+  - **Operator:** "do the clean test on preemptible, and hold the 128 node". 7809252 was `qhold`-ed; once it was
+    clear that it is only the 45-min smoke, the operator said "release it", and it was `qrls`-ed (back to Q).
+  - **Arms.** Each is a full resume from G4D e36 (`ckpt_mp0_v35.tar` copied as v0). Weights, Adam, EMA and counters
+    carry over; only the schedule differs. The launcher is G4D's, sha-pinned, run unchanged.
+
+    | arm | job | schedule |
+    |---|---|---|
+    | **C** | 7814230 | replicate: G4D's own cosine, e37–43 |
+    | **K** | 7814231 | constant 5.467e-4, the rate G4D used for e37, e37–56 |
+    | **L** | 7814232 | constant 1e-4, set in the copied checkpoint, e37–56 |
+
+  - **Verification.**
+    - New `ckpt_lr.py` reads each checkpoint's stored rate without torch. The stored value is the NEXT epoch's
+      rate: v35 = 5.467e-4, v42 = 2e-3.
+    - `verify_lr.py` checks every saved epoch. Self-test: G4D's own run passes as C and fails as K.
+  - **PASS** = `G4D_LR_JOB_OK`. Scoring (5-yr protocol on C43/K43/K56/L43/L56, then K=56) runs after training, per
+    the prereg.
+  - ⚠ The arm-g1-dryair worktree stays frozen while these and 7809252 are queued.
+- **2026-11-04 (makani: G4D scored the way Duncan et al. 2024 score ACE — DONE, `PAPERSTYLE_ALL_OK`)** —
+  `runs/makani_eval/g4d_paperstyle_2026-11-04/results.txt`. Debug 7813936; emitall 41/41.
+  - **Checks.**
+    - Gates 0.0: the re-run is bit-identical.
+    - The E3SM floor is stable: F'/F 1.03–1.16, no channel flagged.
+    - No forced trend.
+  - **On the paper's two variables, G4D is below ACE-EAMv2's ratio.** R = one run's 2045–49 RMSE ÷ E3SM's
+    2040–44 vs 2045–49 RMSE; median of 8 runs:
+    - **precipitation** 1.39–1.50 (≈1.69–1.87 as a 10-yr equivalent) vs the paper's 1.76;
+    - **reflected SW** (via FSNTOA) 1.67–1.80 (≈2.14–2.35) vs 2.56.
+  - **But the slow fields are far outside E3SM's variability.** The paper does not report them:
+    - **PS** R 19.3–23.8 (pattern RMSE 10.0–12.3 hPa vs a floor of 0.52);
+    - **Z3_l12** 14.4–18.0 (61–77 m vs 4.3 m);
+    - **TREFHT** 3.20–3.42.
+    - The all-channel mean R is 98–122, dominated by PS/Z3/PSL.
+  - **Implication for score A.** Its floor (emulator member pairs) implies ~5 hPa for PS, about 10× E3SM's own
+    5-yr window difference. So score A ≈ 1–2 on PS does not mean near E3SM's natural variability. To verify against
+    `window_truth/floor_2045_2047.npz`.
+  - **Ranking matches before:** G4D36 is best on precipitation and SW, and G4D16 is worst on PS and Z3.
+
+- **2026-11-04 (makani: G4D scored the way Duncan et al. 2024 score ACE — job 7813936 QUEUED)** —
+  `runs/makani_eval/g4d_paperstyle_2026-11-04/`. Prereg sha256 `fffc841713b68ee2` (pre-R10-formula-fix draft; the
+  job logs the final one). The operator chose this over waiting for ACE2.
+  - **The paper's metric.** One run's time-mean RMSE vs the target model, divided by the target model's own
+    window-to-window RMSE. The paper's numbers (Table S5) are precipitation 0.37/0.21 = 1.76 and reflected SW
+    4.17/1.63 = 2.56.
+  - **Ours.**
+    - G4D16/36/43 × 8 runs, each scored alone over 2045–2049.
+    - The yardstick is E3SM 2040–44 vs 2045–49, checked against 2035–39 vs 2040–44.
+    - Reflected SW is compared via FSNTOA: insolation is identical in runs and E3SM.
+    - A model-based 10-yr equivalent is secondary.
+  - **Why it's a fair-ish yardstick.** Our archive's SST, ice and insolation repeat exactly every year, like the
+    paper's fixed-2010 setup.
+  - **One debug job** (`polaris_paperstyle_all.pbs`, because debug holds one waiting job per user, held
+    dependents included):
+    - truth 2035–2043 on the CPUs while the GPUs re-roll the 24 runs;
+    - then `paperstyle.py`, with gates: the re-run equals the scored run, as in `fiveyear/`;
+    - then it deletes the re-roll NetCDFs.
+  - The first split submission (7813926) was qdel'd before it started.
+  - ⚠ **eval-protocol worktree frozen** while 7813936 is queued: it imports `PBS_O_WORKDIR/src`.
+  - **PASS** = `PAPERSTYLE_ALL_OK`; numbers go to `results.txt` / `results.json`.
+  - **ACE2 prep 7813705 PASSED** (`ACE2_ROLLOUT_PREP_OK`).
+    - All probes ran.
+    - Rates: ERA5 7.2 and EAMv3 9.4 steps/s, so the full 7300 steps fit.
+    - Orientation `asc`.
+    - The rollout 7813706 is queued in debug-scaling.
+
+- **2026-11-04 (ACE2: the 5-yr rollout test of ai2's ACE2-EAMv3/ERA5 on our archive, re-submitted)** —
+  The operator said "yes try it". Prep **7813705** (debug, 1 node) and rollout **7813706** (debug-scaling,
+  4 nodes, `afterok`) were submitted from worktree `makani-port`, branch `fix/ace2-5yr-rollout-config` @
+  `58ed1f50` (local, not pushed).
+  - **Why the 10-01 attempt (7704377/7704379) never ran.** `ace2_rollout.py` wrote the aggregator keys
+    `log_zonal_mean_images` / `log_nino34_index`. The installed fme's `InferenceAggregatorConfig` has only
+    `time_mean_reference_data` and `log_global_mean_time_series`, so dacite rejected every probe config.
+  - ⚠ **Correction to KNOWLEDGE.md §0 item 5.** The orientation probes' `MISSING pred=[]` is a consequence of
+    that crash, not a second failure: no prediction was ever written.
+  - **Fix.** The aggregator block is dropped; the run is otherwise identical.
+  - **New, EAMv3 arm.** Monthly means of all 34 prognostics plus precipitation are saved, for a later
+    accuracy comparison against G4D. That comparison will be pre-registered separately.
+  - Prereg addendum 1 was committed before submission. Readout and verdict rules are unchanged: stable / drifts /
+    unstable on finiteness and median |ΔPS| ≤ 5 hPa.
+  - **PASS tokens:** `ACE2_ROLLOUT_PREP_OK`, then `ACE2_5YR_OK`, in `runs/ace2_5yr/7813705/`.
+
+- **2026-11-04 (makani: is G4D16 really the pick? Verified, no change yet)** —
+  `runs/makani_eval/g4d_e63_2026-11-02/pick_review_2026-11-04/` (README, workflow result).
+  - **Ask.** The operator: "epoch16 seems the best but that doesn't seem long enough to train".
+    - The main session recommended overriding the tie-break for **G4D36**.
+    - The operator asked for 2 Opus verifiers and a principal scientist: workflow `wf_731814b3-92d`, read-only,
+      3 agents, login node at 148/256 pids.
+  - **Verdict: no change yet; if forced, G4D43, not G4D36.** The main session's G4D36 recommendation is
+    **retracted**.
+    - On pre-2048 evidence, the rule's own keys favour G4D43: 2 drifting groups vs 3, W 1.629 vs 1.656, and
+      A +0.009 ± 0.025.
+    - The case for G4D36 rested on 2048–2049 numbers, and K=56's starts are in 2048–2049 too.
+  - **New facts.**
+    - G4D16's tie-set place hangs on start 06: dropping it gives t 3.77 (re-derived here).
+    - G4D15 shares G4D16's drift count of 1, so the pick is decided by W, 2.007 vs 2.028.
+    - The full parent §5 was never run: no finalists file, no R start set, no gate 5.
+    - G4D16 beats G4D36 on 10 of 24 groups (lower troposphere, PSL). That trade-off is jesswan's per §5.6.
+  - **Next (not submitted, the operator's call).** Freeze {G4D16, G4D36, G4D43}, roll the R set, run gate 5,
+    apply §5 step 4. Also a second G4D seed.
+
+- **2026-11-04 (makani: G4D63 read-out — five-year figures pushed, bias-map CIs re-centred)** —
+  `docs/makani-knowledge` `f4f6c8b1..38024a39`, operator "yes push and yes re-centre".
+  - **`216fc019`.** `2026-11-02_makani_configurations.md`, evaluation section.
+    - Says what the climatological bias maps compute: the 8-member mean of each member's 2045–2047 `window_mean`,
+      minus E3SM's 2045–2047 mean.
+    - Records the exception to "2048–2049 stays sealed" for G4D16/36/43/56/63.
+    - `build_claims.py` rebuilds the spec byte-identical; emitall 568/568.
+  - **`38024a39`.** `2026-11-02_g4d_e63_readout/`.
+    - Adds `fiveyear/` (14 PNGs, scripts, gate logs, receipts; emitall 32/32).
+    - `bias_maps.png` re-rendered by debug 7813193 (`MAPS_PLOT_OK`), with each RMS-bias CI shifted by its
+      bootstrap bias.
+    - `maps/check_recentre.py` (`RECENTRE_CHECK_OK`): all 540 non-bias rows are bit-identical. The 25 bias
+      intervals keep their width and move down 3.5–34 % of it. The other 17 PNGs are byte-identical.
+    - New `maps/build_summary_index.py` (reproduces the old index exactly); figure claims 19/19.
+  - **Learned.** The plain percentile bootstrap of an RMS of an ensemble mean is biased upward. Resamples repeat
+    members, so their mean is noisier. The pushed 2045–2047 CIs never excluded their estimates, but PRECT
+    G4D43/G4D63 sat in the bottom tenth.
+  - **Operator confusion to avoid.** "Five-year" names the runs (Oct 2044 – Dec 2049); every score and the bias
+    map average 2045–2047 only. The figure title and README now say so.
+  - **2048–2049 is no longer unseen for G4D.** The five-year figures plot it for these five checkpoints, after the
+    pick.
+  - **2048–2049 bias maps** (operator asked): `fiveyear/plot_window_bias.py`, debug 7813261, `WINDOW_BIAS_OK`.
+    Pushed at `a6ee3ab4` (operator "push").
+    - Same method and colour scale as `bias_maps.png`. The fig_bias refactor re-renders all 18 published PNGs
+      byte-identically.
+    - The 2048–2049 mean is the equal-weight mean of the annual means. Gates: the 2045–2047 rebuild matches to
+      ≤ 8.9e-8, and every year has 1459 frames.
+    - Result (emitall 43/43): the 2048–2049 bias exceeds the like-length 2046–2047 window in 23 of 25 cases.
+      This is mostly growth with time rather than the selection effect: unchosen G4D56/63 rise as much, and
+      Z3_l12's annual pattern RMS rises every year in every checkpoint. G4D43 rises most in all five variables.
+      G4D16's Z3_l12 stays the worst (92.9 m vs 74.0–81.5 m).
+  - **Correction to the 11-03 entry above.** "TREFHT pattern RMS … then stays flat" is wrong. It keeps rising
+    after 2046, more slowly: G4D43 goes 0.755 → 0.931 K over 2046–2049. Fixed in both READMEs.
+- **2026-11-03 (makani: five-year figures for G4D16/36/43/56/63 — FIVEYEAR_OK)** —
+  `runs/makani_eval/g4d_e63_2026-11-02/fiveyear/` (README: method, results, files).
+  - **Ask.** Operator: "are there no figures for the 5 year roll out for g4d63?" Only the 2045–2047 bias maps
+    existed, and the five-year NetCDFs were deleted 11-02. They chose all four views: global-mean time series, bias
+    by year, zonal-mean Hovmöller diagrams, and annual bias maps.
+  - **Jobs.**
+    - Re-run 7809283 (preemptable, `--zonal-mean`).
+    - E3SM truth series 7809287.
+    - Extract → gates → delete NetCDFs (86 GB) → plot: 7809303. Re-plots 7809369/75/81.
+  - **Gates.**
+    - The re-run is bit-identical to the original: 2,592,000/2,592,000 float32 window-mean cells per checkpoint,
+      protocol e ≤ 2.98e-16.
+    - Truth 2045–2047 reproduces `window_truth` exactly.
+    - emitall: 32/32 MATCH.
+  - **Findings.**
+    - No global-mean drift: |annual bias| ≤ 0.08 K TREFHT, 0.015 hPa PS, 0.15 kg m⁻² TMQ; 1 of 35 trend intervals
+      excludes 0.
+    - The TREFHT pattern RMS rises from 0.54–0.59 K (2045) to 0.75–1.01 K (2046–2049), then stays flat. The rise is
+      an austral-winter Antarctic warm bias: south of 60°S, +0.50…+1.38 K from 2046.
+    - PRECT is within internal variability.
+  - **Method fixes during the work.**
+    - The annual-map RMS CI is now re-centred on the estimate: the raw percentile bootstrap excluded its own
+      estimate for single-year PRECT. The pushed 2045–2047 `bias_maps.png` uses the raw interval; its estimates
+      sit inside it.
+    - Trend intervals are inflated √(1/n+1) like every other test.
+  - **Side fact.** `module load conda` works again: ALCF fixed the modulefile on 2026-09-16, and jobs log
+    `MAKANI_ENV_SOURCE = module-conda`. Noted in `polaris_pbs_notes.md` §1, as reported by the SQG session.
+- **2026-11-03 (makani: G4D at 128 nodes over Slingshot — smoke 7809252 QUEUED in `large`)** —
+  `runs/makani_mn_scaling/g4d_128n_2026-11-03/` (README has the full recipe and qsub line).
+  - **Decisions.**
+    - Operator: retrain G4D on 128 nodes with multi-node DDP over CXI. Match G4D's updates, keep LR 2e-3, and run
+      one 128-node smoke first. A second seed was dropped ("ignore the seed").
+    - Update-matched means batch 512 (128 × 4 GPUs × 1 sample), 85 updates per epoch and 1,008 epochs = 16 × 63.
+      Warmup 3→48 and SGDR T_0 20→320, so the LR curve is the same against updates. EMA 0.9995 per update is
+      unchanged.
+    - G4D128 epoch 16·E has seen G4D epoch E's updates (G4D's v62 checkpoint stores iters 86,184 = 63 × 1,368;
+      G4D128 reaches 85,680).
+  - **Wrapper.** `polaris_g4d128.pbs` runs G4D's launcher unchanged (arm-g1-dryair @ faf610d2, sha256 pinned) and
+    adds three things:
+    - `ckpt_archiver.py` copies every 16th epoch out of the rotating slots. It verifies the epoch stored inside
+      each checkpoint (stub-unpickles only the 54 KB `data.pkl`, no torch needed) and refuses on mismatch.
+      `TEST_CKPT_ARCHIVER_OK`, which includes reading G4D's real v62 as epoch 63.
+    - An 8-stripe layout on the checkpoint dirs. Eagle's default is 1 stripe, and G4D's median save is 16.7 s
+      per epoch, which × 1,008 epochs would be ~4.7 h of 128 nodes.
+    - The token `G4D128_JOB_OK`.
+  - **Config check.** The offline-rendered smoke config differs from G4D's only in the intended keys:
+    samples/epoch 43,776→43,520, max_epochs, warmup, T_0, and checkpoint_num_versions.
+  - **Node count.** `select=129` with TARGET_NODES=128. This deliberately departs from the "no spare" convention
+    (set 2026-10-06 for 2–3-node jobs), because the bench report §9 makes a spare mandatory at 128 nodes.
+  - **4-node baseline** (`g4d_4n_reference_epochs.csv`, epochs 24–63): median epoch 1,306 s, step 924 ms at
+    LB2. The whole 63-epoch G4D run was ≈ 91 node-hours / 22.9 h wall.
+    ⚠ At batch 512 each update costs 16× the samples, so the update-matched run is ≥ 16× G4D's node-hours
+    (~1,500 at perfect scaling) and is not expected to be faster in wall clock either. The smoke's measured
+    epoch time sets the real number before step 2 is submitted.
+- **2026-11-02 (makani: G4D after 63 epochs, scored — CHAIN_DONE 23:39Z; maps and CIs delivered)** —
+  `runs/makani_eval/g4d_e63_2026-11-02/`. The prereg (sha `3b5707fe`) and addendum 1 (extend rule, 5-yr based) were
+  written before any data. Numbers below are emitall-audited against `results.json` (30/30) and the figure table.
+  - **14-day (K=56)** median RMSE ratio over 99 channels:
+    - **Length within G4D:** G4D56/G4D16 = **0.908 at 6 h** (better on 97/99) and **0.931 at 24 h**, so rule 1
+      **HELPS** at both leads. G4D36 0.934 and G4D63 0.886 at 6 h.
+    - **Gap to A243 at 6 h:** G4D16 1.385 → G4D56 1.245 → G4D63 1.221. The share of G4D16's 6 h gap that G4D56
+      closes is 0.30, **PARTLY** as predicted.
+    - **At 24 h:** G4D56/A243 = 1.010, gap closed 0.75, **MOSTLY**; the prediction was CLOSED, so it missed.
+      G4D63 0.993.
+    - **14-day ACC:** A243 0.542, G4D16 0.574, G4D56 0.594, G4D43 0.595. NRMSE at 336 h: A243 0.969, G4D16 0.900,
+      G4D43 0.886.
+  - **5-yr protocol** (tag `g4d63`):
+    - Score A: G4D36 1.063, G4D43 1.082, G4D56 1.149, G4D63 1.217 (G4D16 1.131). All pass gates 1–3; G4D56 and
+      G4D63 have 4 and 5 drifting groups.
+    - **Pick unchanged: G4D16.** It wins the tie-break; G4D36 leads by only 2.9 SE.
+    - **Addendum-1 extend rule: STOP.** G4D56 does not beat G4D16 or G4D36, and G4D56/G4D63 exceed 3 drifting
+      groups.
+  - **Read:** more epochs improve weather-scale skill steadily (the third cycle is best at 6 h and 14 days). The
+    5-yr climate score peaks in the second cycle (e36/e43) and worsens in the third. Training length helps weather,
+    not climate, past e43. One seed.
+  - **Maps:**
+    - 18 figures plus `summary_table.csv` in `maps/figures/`: RMSE maps at 6/30/60/270 h, difference maps vs A243
+      and vs G4D16 with FDR-10 % stippling, RMSE and ratio-to-A243 curves with 95 % CIs, 5-yr bias maps with
+      significance.
+    - Variables: TREFHT, PRECT (mm/day), U10 (10 m speed), U_l17 (lowest-level zonal wind) and **Z3_l12 in place of
+      Z500**. hyam/hybm are absent from every E3SM source file. Operator 11-03: **ignore Z500**; Z3_l12 is the
+      standing substitute, so no request to jesswan.
+  - **Committed and pushed** (operator 11-03): `docs/makani-knowledge` @ `f4f6c8b1`,
+    `makani_sfno/docs/2026-11-02_g4d_e63_readout/`. It holds the README, read-out, scripts, 18 figures, the summary
+    table and the emitall audits: 66 files, 22.6 MB. The npz arrays (1.4 GB, gitignored) and the EMA checkpoints
+    stay in the runs dir.
+  - **Gates:**
+    - K=56 extraction matches the scorer to ≤ 4.9e-8, which is its 8-digit rounding.
+    - The re-rolls reproduce: A243 and G4D16 at K=56, and G4D16 at 5 yr to 2.9e-16.
+    - 5-yr extraction matches the protocol scores to ~2e-16.
+    - Code-reviewed (5 findings fixed), and the smoke ran on real data.
+  - **Figure read (descriptive):**
+    - The TREFHT climate bias concentrates at high latitudes and the polar rows.
+    - PRECT biases are mostly within internal variability: 3–7 % of the area is significant.
+    - The Southern-Ocean near-surface westerlies are too strong in every G4D checkpoint.
+    - Z3_l12 RMS bias: G4D43 52.3 m vs G4D16 66.3 m.
+  - **emitall caught a double rounding** in the figure table: the sig-area 60.53 % was stored as 60.5, which reads
+    back as "60" while the figure says "61". Fixed by storing full precision. Plot re-run 7808875 is
+    `MAPS_PLOT_OK`; the figure audit is now **19/19 MATCH**. The pre-fix figures are kept in `maps/figures_v1/`.
+  - **Disk:** every rollout NetCDF of this chain was deleted after extraction (~400 GB); the npz and score files
+    are kept.
+
+- **2026-11-02 (tooling: emitall retraction guard + script lint, clean baseline)** — Operator: "do both, but use the
+  preemptible queue". Location: `runs/makani_eval/receipts/audit_2026-11-02/`
+  (`polaris_emitall_audit.pbs`, `audit_views.py`, `battery_rows.json`).
+  - **Retraction guard** (`battery.py`): 13 NEVER rules, one per KNOWLEDGE.md §9 retraction a sentence could
+    resurrect (soil destabilizes, −21 hPa, 214 kg, same SFNO, append_history recast, 16→14 on F, β₂ 0.999,
+    capacity successor, unread ACE2 verdict, predicts a tendency, multi-node not faster, 1.71× sharding, F/B same
+    depth). A hit is allowed where the 120 surrounding characters mark it as retracted or corrected. Plus 1 FROZEN
+    rule: recent CHANGELOG states the current pick G4D16.
+  - **Views checked:** KNOWLEDGE.md without §9–10; CHANGELOG entries ≥ 2026-10-07; the 10-13 write-up; the 11-02
+    configurations doc. Always plain-text input: the tex path would strip text after `%`.
+  - **Run 1** (preemptable 7808524): 2 false positives in KNOWLEDGE.md, both sentences that state the correction.
+    Whitelist widened ("correction", "artifact"). Lint: 19 digit-literal hits, all in a test fixture's synthetic log
+    (`test_parse_makani_scaling.py`).
+  - **Run 2** (preemptable 7808527): **battery 53/53 + FROZEN pass on all 4 views; lint 60 scripts, 0 findings**.
+    No unseeded sampling or order-dependent emission anywhere.
+  - Limit: lint's digit-literal check sees only emit/headline/summar-named sinks, so print/write emitters are not
+    covered.
+  - **Re-run** after editing docs or summary scripts:
+    `cd runs/makani_eval/receipts/audit_2026-11-02 && qsub -o audit.log polaris_emitall_audit.pbs`.
+
+- **2026-11-02 (makani: configuration record of every training run, pushed `docs/makani-knowledge` @ `ca30771b`)** —
+  Operator: "write the different configurations of makani used ... don't do an analysis".
+  - **Location:** `makani_sfno/docs/2026-11-02_makani_configurations/` (written by one subagent).
+  - **Contents:** 13 training runs; all hyperparameters, nodes, GPUs, local/global batch, updates, wall-clock
+    training hours and node-hours; acronyms in the last column; rollout-variant and protocol tables.
+  - **Numbers:** they come from `configs.json`, built by `extract_configs.py` from the trainers' printed values.
+    emitall audit: **515/515 MATCH**. 6 numbers are UNVERIFIED (F-warm job id; the qdel'd Stage-1 job ids).
+  - ⚠ **Confound found:** the "+ inference dry-air fix" arms B22dryair and FD24dryair also rolled with an fp32
+    fed-back state, while their no-fix twins B22, FD24 and FDE rolled bf16. So the 10-13 write-up's Table 4b
+    "fix vs no fix" pairs on B and FD also change rollout precision. DRYAIR24 and DAE/DAR rolled fp32 too.
+  - **Records:** the makani-ace2-ports worktree, which held F-warm and F-scratch PBS stdout, is gone. Their
+    settings come from the cumulative `e3sm_mn_scaling/<tag>/out.log`.
+
+- **2026-11-02 (tooling: emitall installed, the number-provenance checker)** — Operator: "install Emitall as a
+  skill or tool so we can analyze that we correctly use the numbers we produce".
+  - **What it is:** BootLoops `tools/emitall` (https://bootloops.ai/tools/emitall.html, MIT, stdlib only, no
+    network). A claims spec maps each quoted number to (receipt file, field expression). It re-emits the value,
+    compares at the quote's printed precision, and exits nonzero on any mismatch, stale receipt or eval error.
+  - **Install:** copied to `$MEMBER_ROOT/external/emitall/` (`PROVENANCE.txt`: bootloops `95dfb725`). The
+    operator ran the copy and added the permission rules (the auto-mode classifier blocks third-party code and
+    settings edits).
+  - **Skill:** `~/.claude/skills/emitall/SKILL.md` (draft kept at `external/emitall_SKILL.md`). Run it with
+    `/usr/bin/python3.11`: the login node's `python3` is 3.6.
+  - **Own tests:** `tests/test_all.py` 57/57 OK.
+  - **Receipts:**
+    - `runs/makani_eval/receipts/build_index.py` re-keys every `protocol_scores/*_{scores,census}.csv` into
+      `protocol_scores_index.json` (`tag → arm → A/W/drifting…`). Emitall can only address CSV rows by
+      position, which breaks when rows reorder.
+    - `compare_g4d_e63.py` now also writes `results.json`.
+  - **First audit:** `receipts/claims_chat_2026-11-02.json` covers today's aggregate scoreboard (A and drifting
+    groups for B22, B22fix, DRYAIR24, FSEMA, FDE32, G1E15(fix), G1D39, G4E15(fix), G4D16/19) plus the
+    7771394 production-CSV row.
+    - Result: **27/27 MATCH, 0 findings**.
+    - Negative control: one quote planted wrong (G4D16 1.131 → 1.113) → 1 finding, rc 1.
+  - **Not yet covered:** numbers whose only receipt is prose (`results.txt` of the 10-13…10-21 compares) or a
+    training log. Those scripts need a JSON emitter before their numbers can be specced.
+
+- **2026-11-02 (makani: G4D36/43/56/63 scoring SUBMITTED; production CSV renamed; 157.6 GB of scored NetCDFs freed)** —
+  Operator: "yes score it", plus "Free scored sweeps" and "Rename + backfill" (asked, answered).
+  - **Scoring chain:** `runs/makani_eval/g4d_e63_2026-11-02/`. Prereg sha256 `3b5707fe29b80614` was recorded in
+    `jobs.txt` before the first qsub.
+    - Arms: EMA of v35/v55 (G4D36/G4D56, G4D16's cycle position) and v42/v62 (G4D43/G4D63, cycle ends).
+    - K=56 sweep + score for each arm, and the 5-yr protocol (tag `g4d63`, stride-1 TGM).
+    - Pre-registered rules: (1) HELPS/FLAT/HURTS on G4D56/G4D16 at 6 h and 24 h; (2) the share of G4D16's
+      6 h gap to A243 that G4D56 closes; (3) the parent §5 pick rule, with current pick G4D16.
+    - Predictions: rule 1 HELPS (≈0.90); rule 2 PARTLY (≈0.3 at 6 h) and CLOSED at 24 h; all four pass gates
+      1–3; no change of pick on A.
+    - `compare_g4d_e63.py` + `test_compare_g4d_e63.sh` = `TEST_G4D_E63_OK`. On existing data it reproduces the
+      10-21 gap and length rows exactly, and the planted contrasts.
+    - `chain_driver.sh` runs two lanes, one queued job per queue. It refuses a sweep with < 80 GB under the
+      soft quota, and deletes each sweep's NetCDFs once its score passes.
+    - First jobs: debug **7807789** (EMA pins + extraction) and debug-scaling **7807790** (5-yr, 4 arms).
+    - Eval tree: eval-protocol `5848643d`, no file modified since 10-21. ⚠ **Don't edit eval-protocol until the
+      chain ends.**
+  - **Disk:** the Eagle project was at **49.88 of 50 TB** (123 GB free). The full scoring writes ~290 GB.
+    - Deleted the `inference/*.nc` of four already-scored sweeps: A16_K56, G1D16_K56, A243_repro_K56 and
+      G4D16_lagged_K56_d4. That freed 157.6 GB; all `scores/` dirs are kept.
+    - Manifest: `g4d_e63_2026-11-02/freed_2026-11-02.txt`. Headroom after: ≈ 289 GB.
+    - **Then deleted every makani rollout NetCDF under `runs/`** (operator: "delete all rollout netcdf in our
+      folder"): 1,550 files, **2,102 GB** from 65 dirs.
+      - Covered: all 5-yr `climate_protocol_*` members (1,897 GB), the K=56/lagged sweeps incl. A243 and G4D16
+        (146 GB), the 1-yr `climate_screen_*` (47 GB), and the smoke/equivalence/probe rollouts (13 GB).
+      - Manifest: `runs/makani_eval/freed_rollouts_2026-11-02.txt`.
+      - Kept: every `scores/`, `protocol_scores/`, log/CSV/JSON/npz, and `window_truth/` (incl.
+        `floor_2045_2047.npz`); the live chain's outputs (`climate_protocol_7807790`, `G4D{36,43,56,63}_K56`);
+        and ACE2's `ace2_5yr` inputs and `ace2_evaluator` diagnostics, which are not rollouts.
+      - Project usage is now 47.8 of 50 TiB.
+      - ⚠ **Consequences:**
+        - Any new metric on an old arm needs a re-roll from its checkpoint (5-yr: ~30 min per 4 arms on debug).
+        - The noise floor can't be rebuilt without re-rolling B22/FSEMA/DRYAIR24/FD22, so **don't delete
+          `window_truth/floor_2045_2047.npz`**.
+        - Per-member map analyses (e.g. the G4D model-top bias) now need re-rolls.
+  - **`bench/makani_production.csv` renamed** to `makani_production.pre_provider_20260917.csv` (+ PROVENANCE).
+    It had the pre-09-17 24-column header, which is what made 7771394 exit 1, and would do the same to every
+    production run pointed at it.
+    - The fresh file starts with 7771394's row, backfilled with `/usr/bin/python3.11` (the parser needs ≥ 3.7;
+      the system python3 is 3.6).
+    - The row: 957.4 ms/step, 33.4 samples/s, **provider cxi** (Slingshot).
+
+- **2026-11-02 (makani: G4D → 63 epochs DONE, 7771394. Training completed; exit 1 is the scaling-CSV guard)** —
+  - **Run:** capacity, 4 nodes, 11-01 06:36–21:18Z (14 h 42 m of 20 h). Epochs 24–63 trained; `Total training
+    time` 52,726 s = 58.6 node-h (G4D total ≈ 91 node-h). `train rc=0`, `TRAIN_DONE … rc=0`. `ckpt_mp0_v23..v62`
+    and `best_ckpt_ema_mp0.tar` (= EMA e63) are on disk.
+  - **Exit 1 = `ERROR SCALING_CSV_SCHEMA_DRIFT`.** The faf610d2 PBS writes a `provider` column that the on-disk
+    scaling CSV lacks, so the guard refused to append (`MAKANI_MN_SCALING_FAILED train_rc=0 csv_rc=1`). There is no
+    CSV row, and the model is unaffected. The CSV is `bench/makani_production.csv` (`-v MAKANI_SCALING_CSV`),
+    not the default scaling CSV. Renamed and backfilled later on 11-02 (entry above).
+  - No post-training hang with WANDB=0, consistent with "the hang tracks WANDB=1".
+  - **EMA val** (squared loss, one run) at G4D16's SGDR position:
+    - e16 0.020900 → e36 0.018900 (−9.6 %) → e56 0.018188 (−13.0 %);
+    - cycle ends: e23 0.019828 → e43 0.018399 (−7.2 %) → e63 0.017844 (−10.0 %, the run minimum);
+    - √ ratio ≈ −5 to −7 % RMSE-equivalent.
+  - ⚠ **This is validation loss only.** For A, the same val-curve estimate (≈6–7 % RMSE) understated the K=56
+    training-length gain (14–18 %) by about 2×. Val also does not rank 5-yr climate within a run (write-up
+    Result 4). Nothing has been rolled out yet.
+  - The `arm-g1-dryair` worktree is no longer frozen.
+  - **Next (not submitted):** EMA-extract v35/v55 (G4D36/G4D56) and v42/v62 (G4D43/G4D63). Then run K=56 and the
+    5-yr protocol through the 10-21 machinery, against A243, A16 and G4D16.
+
+- **2026-10-22 (makani: G4D → 63 epochs SUBMITTED on capacity, 7771394)** — Operator: "submit g4d for 63 epochs
+  on capacity", after the 10-21 depth-vs-length result. That result showed A gains 14–18 % from e16 → e243 at
+  every lead; this run measures G4D's own gain.
+  - **Submission:** `runs/makani_mn_scaling/submit_g4d_resume_e63_2026-10-19.sh`, as READY on 10-19.
+    - Gates OK: latest ckpt v22; arm-g1-dryair HEAD `faf610d2c5c3`. No file under its `src/`, the multinode
+      PBS, the env or the nosoil yaml has been modified since 10-10, before 7742231 started on 10-17.
+    - capacity, 4 nodes, 20 h walltime (~14.1 h of training), Rerunable False. Resumes in place, epochs 24–63.
+  - **State at submission:** Q, "Not enough free nodes available". `f_r0f_cap` 7751964 holds the project's
+    capacity slot (max_run 1), so this waits for it, up to ~5 more days.
+  - ⚠ **Do not edit the `arm-g1-dryair` worktree** until 7771394 ends: it imports `src/` at start.
+  - **Disk:** 40 more checkpoints × 2.37 GB ≈ 95 GB in the same run dir. G4D16's v15 and
+    `ema_ckpt_G4D16.tar` are untouched.
+  - **Next, once it ends:** K=56 sweeps of the G4D36 and G4D56 EMA weights, which sit at G4D16's SGDR cycle
+    position (e16 ≡ e36 ≡ e56), plus the cycle ends e43/e63. Run them through the 10-21 machinery against A243
+    and A16.
+
+- **2026-10-21 (makani: depth-vs-length test of G4D16's short-lead deficit — DONE, `DEPTH_LENGTH_OK`)** —
+  Operator: "resume" = go-ahead for the G1D16 + A16 sweeps proposed 10-20.
+  - **Result** (`results.txt`; median RMSE ratio over the 99 common channels, then the log share of the gap):
+
+    | lead | gap G4D16/A243 | depth G4D16/G1D16 | recipe G1D16/A16 | length A16/A243 | matched G4D16/A16 |
+    |---|---|---|---|---|---|
+    | 6 h | 1.385 | **1.236** (99/99 worse) | 0.977 | **1.142** (98/99) | 1.201 |
+    | 24 h | 1.082 | 0.982 | 0.951 | **1.156** | 0.933 |
+    | 72 h | 0.935 | 0.871 | 0.912 | 1.177 | 0.800 |
+    | 336 h | 0.939 | 0.969 | 0.915 | 1.049 | 0.899 |
+
+    - Shares at 6 h: depth 0.78, recipe −0.15, length 0.37 → **verdict DEPTH**; "is it training length?" =
+      **PARTLY**. At 24 h: depth 0.20, recipe −0.88, length 1.68 → **verdict LENGTH**, YES.
+    - Closure 1.7e-16. Shares near 36–48 h are meaningless because the gap crosses zero there.
+  - **Against the predictions:** DEPTH at 6 h ✓ (share 0.78 vs ≈0.8). Recipe ≈1 at 6 h ✓ (0.977). LENGTH at
+    24 h ✓, and depth < 1 at 24 h ✓.
+    **Training length was underestimated by half:** A16/A243 is 1.14–1.18 at every lead from 6 h to 168 h,
+    on 98–99/99 channels, against the ≈1.07 converted from A's val curve.
+  - **Read:**
+    - Depth-4 training costs 24 % at 6 h and 10 % at 12 h against the same recipe at depth 1. It pays from 24 h
+      on (0.87–0.90 at 48–168 h).
+    - G4D's recipe without depth is better than A's at every lead (G1D16/A16 0.90–0.98, worse on ≤ 3/99 channels).
+    - At equal training length G4D16 trails A16 only at 6 h (1.20) and 12 h (1.06), and leads from 24 h
+      (0.93 → 0.79).
+    - So of the 6 h gap to A243, about 3/4 is depth and 1/3 is A's extra 227 epochs, with the recipe giving back
+      a little. The whole 24 h gap is training length.
+  - **Caveats:** one seed per arm. The "length" step also includes the SGDR cycle position: A16 is mid-cycle,
+    A243 is at a cycle end. A has no EMA, so A16 is raw mid-cycle weights. A16/A243 may therefore overstate
+    what more epochs would buy an EMA model like G4D.
+    The **G4D → 63 resume** (READY, capacity) measures exactly that: G4D36/G4D56 sit at G4D16's cycle position.
+  - **Gates:** v58 → G1-dry `best_ckpt_ema_mp0.tar` match (EMA-best = e59); A v242 == `best_ckpt_mp0.tar`;
+    A v15 = epoch 16, no EMA.
+    A243 re-rolled at `5848643` is **bitwise identical** to 7633207's 2048_ic000 (`A_REPRO_BITWISE`, 8 vars). So
+    the 330-line code drift does not touch A's rollout, the 10-20 gap stands, and there was no fallback.
+  - **Location:** `runs/makani_eval/depth_vs_length_2026-10-21/` — `prereg.md` (sha256 `7b10b2301cd183a3`,
+    recorded in `jobs.txt` before submission), `compare_depth_length.py` + `test_compare_depth_length.sh` =
+    `TEST_DEPTH_LENGTH_OK` (on the existing files it reproduces the 10-20 gap, 6 h 1.385 / G4D16 worse on 98/99,
+    24 h 1.08, 48 h 0.98), `chain_driver.sh`, `driver.log`.
+  - **Design:** per channel ln(G4D16/A243) = ln(G4D16/G1D16) [depth] + ln(G1D16/A16) [recipe: dry air, soil,
+    fp32, EMA] + ln(A16/A243) [training length], exactly. Verdict at 6 h and 24 h = the step with share ≥ 0.5.
+    G1-dry and G4D `config.json` differ only in n_future, max_epochs and world size, and all three runs share
+    SGDR T_0 20 / lr 2e-3 / warmup 3, so e16 is the same LR point in each.
+  - **Found: A243's K=56 (7633207) was rolled at `65f5e40` (2026-09-18).** ~330 lines of the rollout path
+    differ from `5848643`, where A16/G1D16/G4D16 roll. So the A16 job first re-rolls A243 on 2048_ic000 and
+    compares it bitwise. If it differs, the pre-registered fallback re-rolls A243 in full (`A243r_K56`).
+  - **Prediction:** 6 h DEPTH (≈0.8), length ≈0.2 (so the answer to the operator's question is NO or PARTLY);
+    24 h LENGTH (low confidence).
+  - **Jobs (all PASS, 21:13–22:31Z):**
+    - J1 debug **7766406**: checkpoint pins + G1D16 EMA.
+    - J3 debug-scaling **7766407**: repro gate + A16 sweep, 31 min.
+    - J2 debug **7766415**: G1D16 sweep, 46 min.
+    - J5 **7766465** and J4 **7766500**: scores, 23–25 min each.
+    - New NetCDFs (≈107 GB): `A16_K56/`, `G1D16_K56/`, `A243_repro_K56/` in `runs/makani_eval/`. They can be
+      deleted once scored, on the operator's word.
+  - **Capacity:** `f_r0f_cap` 7751964 holds the project slot (R, 38 h of 168 at 21:0xZ), so the READY G4D → 63
+    resume cannot start before it ends. ACE2 production 7742471 is running again (R 6 h).
+
+- **2026-10-20 (ACE2 qalter refused; makani G4D16 short-lead deficit, training-length confound)** —
+  - **`qalter -r y 7669761` refused** (operator: "yes qalter"): rc 32, "Exception in account_check hook". The job
+    is unchanged: Q on preemptable, Rerunable False, 7:49 eligible. The hook refuses `-r` as well as walltime, so
+    a batch-16 segment can only become rerunnable by resubmitting it.
+  - **ACE2 production 7742471 was requeued a second time.** obit 10-19 22:04:58Z, Exit −11 (rerun), run_count 3;
+    the log ends at step 371,800. It has been Q ("not enough free nodes") since then, 151 h eligible. Don't resubmit.
+  - **G4D16 / A RMSE by lead** (K=56, median over the 99 common channels, from the two `k56_summary.csv`):
+    6 h 1.385 (G4D16 lower on 1/99 channels) · 12 h 1.22 · 24 h 1.08 (11/99) · 36 h 1.02 · 48 h 0.98 (71/99) ·
+    72 h 0.94 · 126–168 h 0.92 · 336 h 0.94. The curves cross at ~36–48 h. This confirms the 10-19 guess: G4D16
+    is weaker at short lead. The lagged ensemble's shallowest member is 24 h, which fits its CRPS ratio of 1.10.
+    The 6 h deficit is broad (q10 1.26, q90 1.79). The worst channels are PS 3.25× and Z3_l14–17 3.0–8.0×,
+    i.e. the near-surface mass channels.
+  - **Operator question: is it training length (G4D16 = 16 epochs, A = 243) rather than depth?** That is one of
+    the 5 confounds the prereg already lists. Existing data bounds it but cannot settle it:
+    - A's own val (squared L2, so √ ≈ RMSE): at the same SGDR cycle position, e16 → e236 is 0.887 (≈6 % RMSE),
+      mostly by e56. e16 → e243 (a cycle end) is 0.870 (≈7 %). G1-dry EMA e16 val 0.01461 ≈ A e16 0.01476.
+    - Depth-4 fine-tunes of F-scratch (`g1_dryair_review_2026-10-11/rmse_tables_2026-10-11.txt`): FDE04–63
+      are +5–10 % at 6 h and −6–14 % at 24 h vs FSE23.
+    - Read: training length plausibly covers most of the 24 h gap (1.08), and so part of the lagged-CRPS gap.
+      It covers about a fifth of the 6 h gap (1.385) on a log scale. A depth-4 fine-tune's 6 h cost does not
+      reach 1.385 either. The remainder points at depth-4 *from scratch* and/or trained-in dry air.
+      Approximate: val is the validation years, channel-weighted, single-step; K=56 is the test years, median
+      over channels.
+  - **The matched test is possible; nothing submitted.** G1-dry v15 (= G1D16, the same recipe as G4D16 at
+    depth 1) and A v15 (= A16) both exist. K=56 on G1D16 isolates depth; K=56 on A16 isolates training length.
+    The READY G4D → 63 resume would add G4D36/G4D56 at the same cycle position.
+
+- **2026-10-19 (makani, G4D16 14-day accuracy + lagged-ensemble CRPS: RUNNING; G4D → 63 epochs: READY)** — Operator:
+  "just do G4D for the lagged ensemble, crps build the data, and 14 day accuracy".
+  - **Location:** `runs/makani_eval/g4d16_k56_lagged_2026-10-19/` — `prereg.md`, `compare_g4d16_vs_a.py` +
+    `test_compare_g4d16_vs_a.sh` = `TEST_COMPARE_G4D16_OK` (on A's own files it reproduces A's common-99 medians,
+    and every pair is an exact tie), `chain_driver.sh`, `jobs.txt`.
+  - **Reference:** the only model with K=56 + lagged scores is A (1-node, batch 32, 243 epochs); same 24 ICs and
+    same lagged construction; compared on the 99 common channels.
+  - **Queue limits found (not in notes before):** `debug` allows **1 job in Q per user**
+    (`queued_jobs_threshold`), on top of max_run 1; `debug-scaling` allows max_queued 1. So an all-at-once
+    afterok chain is refused ("would exceed … per-user limit of jobs in 'Q' state"). `chain_driver.sh` submits
+    stage by stage on the PASS tokens, file-only, with no qstat polling.
+  - **Chain:**
+    1. J1 debug **7761756**: EMA extraction of v15, gated on v22 rebuilding `best_ckpt_ema_mp0.tar` bitwise.
+    2. Then two sweeps in parallel: the monthly K=56 sweep (debug) and the lagged sweep (debug-scaling).
+    3. Then K=56 score → lagged score (σ(k) from G4D16's own sweep) → `results.txt`.
+  - **First nwp-path run on a 99-ch / depth-4 / dry-air model.** By code reading, the dry-air fix runs through
+    the same stepper hooks as `climate_rollout.py`, and the channel-subset paths exist (port F); neither had been
+    executed before.
+  - **Eagle project allocation 98 % full (1.3 TB free);** these sweeps write ~85 GB of NetCDFs. The score files
+    are what matter; the NetCDFs can go once scored.
+  - **G4D → 63 epochs (operator: "I think we run it for 63 epochs on capacity"):**
+    - Script: `runs/makani_mn_scaling/submit_g4d_resume_e63_2026-10-19.sh` resumes 7742231's run from v22.
+    - Its VARS are verbatim from 7742231's Submit_arguments except EPOCHS 23 → 63 and WANDB 1 → 0 (diffed
+      programmatically). Walltime 20 h for ~14.1 h of training.
+    - Gates: latest ckpt v22; arm-g1-dryair HEAD = faf610d2. Dry run passes.
+    - **To be submitted when the chain finishes.**
+    - ⚠ capacity is max_run 1 per project, and `f_r0f_cap` 7751964 (1 node, 168 h, members/mehta5/f_r0f) is
+      queued ahead and node-starved. If it starts first, G4D waits up to 7 days.
+    - Not 128 nodes: batch 32 caps data parallelism at 8 nodes. The 10-13 write-up measured batch 512 at the same
+      loss per update but 138× the node-hours of A.
+  - **G4D-sf2 (operator: "for the preemptible queue, can we also do G4D with scale_factor = 2"): READY, not
+    submitted.**
+    - **What changes:** G4D's recipe from scratch, 63 epochs, with `scale_factor` 3 → 2. The internal grid goes
+      from 60×120 to 90×180; ACE2 runs 1.
+    - **Sign-off:** this is audit §8 item 3, which jesswan's approval covers.
+    - **No PBS knob existed.** `runs/makani_mn_scaling/g4d_sf2_2026-10-19/polaris_makani_multinode_scaling_sf.pbs`
+      is the arm-g1-dryair PBS (faf610d2) + a 7-line `SCALE_FACTOR` render block. The yaml has exactly one
+      `scale_factor:` line, so the override is clean.
+    - **Submission:** from arm-g1-dryair/makani_sfno, so the src is G4D's own. No worktree edit, no git on Lustre.
+    - **Script:** `submit_g4d_sf2.sh smoke|train`. Gates: code SHA; global batch = 32; run dir must not exist,
+      otherwise a "fresh" submit would silently resume. Dry runs pass.
+    - **Order, after the chain** (debug's 1-queued limit would otherwise refuse the driver's next qsub):
+      1. 1-node debug smoke at LB2: peak memory and step time. G4D sf3 is at 31.5 GB at LB2; the trunk's
+         activations grow ~2.25×, so LB2 may not fit 40 GB.
+      2. Then preemptable `-r y`: 4n × LB2 if it fits, else 8n × LB1.
+
+- **2026-10-19 (makani, depth-4 dry-air twin G4D scored: NEW PICK = G4D16 by tie-break, replaces G4E15fix)** —
+  Operator: "the makani capacity jobs are all done, score them and compare them on the debug queues". The one
+  unscored capacity job was **7742231** (`f_nosoil_4n_b32_e23_scratch_fp32_dryair_nf4`). Its recipe is G4E's; only
+  `CONSERVE_DRY_AIR=1` differs. Code is `faf610d2` per its log's `git hash`: G4E's `9018ec79` plus a 4-line
+  `submit_f_nosoil.sh` change that this direct qsub did not use, so the training code is identical.
+  - **Training:** 23/23 epochs, `Total training time` 29,201 s (32.4 node-h); val 0.019781, EMA 0.019828 (G4E
+    0.019726 / 0.019770). Then it hung to the 14 h wall, exit −29, after `wandb sync` → **n = 3 for "the hang
+    tracks WANDB=1"**. No `makani_production.csv` row. 17 cxi / 0 tcp, 0 Traceback.
+  - **Rollouts:** EMA e15–23, fp32, `--dry-air-fix config` (→ on).
+    - Driver: `runs/makani_eval/next_g4d_sweep_2026-10-19.sh`.
+    - Jobs: **debug 7760862** (G4D19–23) and **debug-scaling 7760863** (G4D15–18), both `CLIMATE_RUN_OK`.
+    - All 72 member logs show `dry_air_fix=1` and float32 feedback; 0 truncated.
+    - Score: **debug 7760868** (`TAG=g4d`, stride-1 TGM, afterok-chained) `PROTOCOL_SCORE_OK tag=g4d members=72`.
+  - **Analysis:** `runs/makani_eval/g4d_dryair_twin_2026-10-19/`.
+    - Files: `prereg.md`, written while the rollouts were queued; `g4d_compare.py`; `test_g4d_compare.sh` =
+      `TEST_G4D_COMPARE_OK`. The test uses G1D renamed G4D as a stand-in and reproduces nfuture's −1.274 ± 0.022
+      and +0.777 ± 0.032.
+    - Read-out `results.txt` → **`G4D_COMPARE_OK winner=G4D16 replaces=1 g4d_passers=9 vs_g1d=BETTER
+      vs_g4e=BETTER vs_g4efix=BETTER`**.
+  - **All 9 G4D pass gates 1–3:** 8/8 healthy each, median |dPS| 0.11–0.14 hPa, A 1.087–1.179, drifting groups
+    1–9. Pool: 80 arms, 22 passers.
+  - **§5 rule (unchanged):** the leader is G4D19 (A 1.087), but **nothing beats it by > 3.3 SE**, so there is a
+    13-arm tie set: G4D15–23 and G4E15/16/18/19fix.
+    - Tie-break on fewest drifting groups: G4D15 and G4D16 both have 1. Lower W then picks **G4D16** (W 2.01 vs
+      2.03) — a hair's margin.
+    - **The replacement is a tie-break, not a skill win.** G4D16 − G4E15fix = −0.029 ± 0.021 (p = 0.21); best G4D
+      (G4D19) − G4E15fix = −0.051 ± 0.026 (p = 0.09).
+  - **Contrasts (prereg §2, matched e15–23, 8 members):**
+    - **2a, G4D vs G1D (depth under dry air):** ΔA **−1.347 ± 0.023**, gate passers 9/9 vs 0/9 (every G1D15–23
+      fails gate 2). Closes the 10-15 prereg's open half: **depth-4 is necessary for the dry-air recipe too**.
+    - **2b, G4D vs G4E (trained-in dry air on depth-4):** ΔA **−0.073 ± 0.005** (t = −15), passers 9/9 vs 0/9.
+      **On single-step the same switch COST +0.777 ± 0.032**, so the sign flips with depth.
+    - **2c, G4D vs G4Efix (which mass-conservation route):** ΔA **−0.072 ± 0.007** (t = −10), both 9/9 passers.
+      The gap grows late in the cycle (e21–23: −0.11, −0.13, −0.20). G4D is also flatter: A 1.09–1.18 vs
+      G4Efix 1.15–1.35.
+  - **Meaning:** trained-in dry air on depth-4 beats the inference-only fix on average across epochs. At the best
+    epochs, though, the two are statistically indistinguishable. The pick changes only through drifting groups
+    (1 vs 3).
+  - ⚠ **Trained-in dry air leaves a model-top bias that A averages away.** Source: `*_channels.csv`, median-member
+    time-mean pattern RMSE over e15–23.
+    - **G4D:** U_l01 5.1–7.4 m/s; T_l00 1.65–1.86 K.
+    - **G4E / G4Efix:** U_l01 1.8–3.4 m/s; T_l00 1.14–1.36 K.
+    - **G1D:** U_l01 6.2–10.2 m/s, so the same signature appears on single-step.
+    - **G4D16 vs G4E15fix:** U_l01 r 1.97 vs 0.54, U_l02 r 2.00 vs 0.56. G4D is better on RELHUM_l02/03 and TMQ.
+    - **Why A misses it:** U_top is 1 of 24 groups and W is PS-led, so neither A nor W flags it.
+    - Not a gate. It is a science question for jesswan.
+  - **Caveats:** one training run per arm (SE over the 8 start dates, not over seeds). The gate-4 threshold was not
+    re-checked. `fp32_rerank.CURRENT_PICK` in eval-protocol still says G1D39; `g4d_compare.py` hard-codes
+    G4E15fix as its reference.
+  - **Status:** not written up in `docs/makani-knowledge`; nothing committed. The prereg lives in the runs dir,
+    not on the docs branch.
+- **2026-10-15 (makani, G4E + inference dry-air fix: NEW PICK = G4E15fix, replaces G1D39)** — Rollouts debug
+  7750375 + debug-scaling 7750376 both `CLIMATE_RUN_OK` (72/72 members full length, 0 truncated); score debug
+  **7750603** `PROTOCOL_SCORE_OK tag=g4fix`; read-out `runs/makani_eval/g4e_dryair_fix_2026-10-15/results.txt` →
+  **`G4FIX_RERANK_OK winner=G4E15fix replaces=1 g4fix_passers=9`** (prereg `99c5e47c`, parent §5 rule unchanged).
+  - **All 9 G4E*fix pass gates 1–3**, 8/8 healthy each, median |dPS| 0.11–0.14 hPa (vs 2.9–5.2 without the fix).
+    Pool: 71 arms, 13 passers (was 4).
+  - **Ranking:** G4E15fix A **1.146** leads; G4E17/18/19/16/20fix tie within 3.3 SE (A 1.151–1.228) → tie-break
+    by fewest drifting groups → **G4E15fix (3 drifting groups)**. G1D39 is now **+0.365 ± 0.015 behind**
+    (p = 5e-8; 14 drifting groups); G1E15fix +0.524, G1E19fix +0.597.
+  - **The fix is free on depth-4 weights:** ΔA (G4Efix − G4E) = **−0.001 ± 0.006** (p = 0.92, e15–23) vs
+    **+0.143 ± 0.010** on single-step G1 (e15/16/19). Depth-4 + fix also has the fewest drifting groups seen
+    (3–9; gate 4 was failed by everything before, best 7 — its threshold was not re-checked here).
+  - **Answer to "is n_future = 4 necessary?":** on this evidence **yes** — depth-4 is what makes a stable,
+    gate-passing, best-scoring checkpoint possible; the inference fix supplies mass conservation at no A cost.
+  - **Caveats:** one training run per arm (no seed replicate); 2.8× training node-hours; the depth-4 dry-air
+    twin 7742231 (trained-in dry air, G4D) is still queued — it is the alternative to the inference fix.
+  - Not yet written up in the results doc (`docs/makani-knowledge`); prereg `99c5e47c` is committed locally but
+    **not pushed**.
+- **2026-10-15 (makani, "is n_future = 4 necessary?" — depth-4 HELPS, large; but no G4E passes gate 3)** —
+  Operator: "compare against the other G and F and Dryairfix to determine if n_futures=4 is necessary". Prereg
+  (+ amendment 1, both before any `g4e` number existed), analysis and self-test in
+  `runs/makani_eval/nfuture_necessity_2026-10-15/` (`prereg.md`, `nfuture_compare.py`, `test_nfuture_compare.sh` =
+  `TEST_NFUTURE_COMPARE_OK`; its pool section reproduces the 10-13 re-rank exactly). Score = debug 7750254
+  `PROTOCOL_SCORE_OK tag=g4e members=72`. Read-out `results.txt` → `NFUTURE_COMPARE_OK verdict=HELPS`.
+  - **Primary (clean: same code/recipe/fp32/batch, only depth differs), G4E vs G1E e15–23:**
+    - **Stability:** healthy members **72/72 vs 41/72** (Fisher p = 1.5e-11, indicative); 8/8-healthy epochs
+      **9/9 vs 5/9**. Single-step G1 collapses at e20–23 (1, 0, 0, 0 of 8 healthy; median |dPS| 773–4,421 hPa,
+      A 2.3–145); depth-4 never does (A 1.21–1.29 there). Depth 4 removes the late-cycle collapse.
+    - **Skill:** paired ΔA (G4E − G1E) = **−0.481 ± 0.006** (8 members, p = 8.6e-12) — effectively e15–19, the
+      only epochs where single-step is healthy. G4E A = 1.15–1.29 at every epoch vs G1E 1.59–1.72 (e15–19).
+  - **Pool (§5 rule):** **0 of 9 G4E pass gates 1–3 — every one fails gate 3 only** (median |dPS| 2.9–5.2 hPa,
+    mass loss, all signs negative); gates 1–2 pass. Winner unchanged: **G1D39** outright. But **every G4E beats
+    G1D39 on A by 0.23–0.37** (paired, each > 10 SE; G4E17 A 1.150 vs 1.518) with fewer drifting groups (9–12
+    vs 14) and lower W (1.85–2.25 vs 2.52). Under the prereg mapping: **"beneficial over plain single-step, not
+    sufficient"** — the gated answer waits on a depth-4 arm that conserves mass.
+  - **Context (confounded):** trained-in dry air on single-step costs A (G1D − G1E = +0.777 ± 0.032) and leaves
+    gate 2 failing at e15–23. The inference dry-air fix passes gate 3 at small A cost on both depths: single-step
+    G1E15/19 +0.09/+0.12 (pass), G1E16 +0.22 (fails gate 2); depth-4 FT bf16 B22/B24 +0.07/+0.02 (pass), FD24
+    0/8 → 8/8 pass. F family (FD{k} vs FSE{23+k}, same e23 base, B's recipe, bf16): FD worse on A where both are
+    healthy (+0.753 ± 0.026, driven by FDE04 +1.86) but stable where single-step collapses (FSE39/43 0/8 vs
+    FDE16/20 8/8) — the stability half replicates, the skill half does not (different recipe).
+  - **Caveats:** one training run per arm (SE is over the 8 start dates, not seeds); 2.8× the training
+    node-hours (32.5 vs 11.4).
+  - **Next (proposed, not queued):** roll G4E15–23 with `--dry-air-fix on` (two debug batches, like the G1 fix
+    arms) — on this evidence the most likely way a checkpoint beats G1D39 *and* passes gates 1–3; and read the
+    depth-4 dry-air twin 7742231 (G4D vs G1D) when it trains.
+  - **G4E + inference dry-air fix QUEUED (operator: "yes do 1").** Prereg
+    `makani_sfno/docs/2026-10-15_g4e_dryair_fix_prereg.md` = **`99c5e47c` on `docs/makani-knowledge` (local, NOT
+    pushed)**: parent §5 rule unchanged on the fp32 pool + `g4e` + `g4fix`; fix cost on depth-4 vs single-step
+    reported descriptively. Driver `runs/makani_eval/next_g4fix_2026-10-15.sh`; **debug 7750375** (G4E19fix–23fix)
+    + **debug-scaling 7750376** (G4E15fix–18fix), `eval-protocol` @ `5848643d` (**frozen until both start**; vs
+    5dd5f4d, which rolled G1E*fix, it only adds `--amp bf16` — fix and `--amp config` paths identical). Score
+    `TAG=g4fix` (stride-1 TGM) is submitted by a session-side waiter once both print `CLIMATE_RUN_OK`; read-out
+    `runs/makani_eval/g4e_dryair_fix_2026-10-15/g4fix_rerank.py` → `results.txt` (`G4FIX_RERANK_OK winner=…`),
+    self-test `test_g4fix_rerank.sh` = `TEST_G4FIX_RERANK_OK`. If the waiter session is gone, score by hand:
+    `qsub -v "DIRS=7750375 7750376,TAG=g4fix,TGM=$EVAL/window_truth/truth_annual_gm_2015_2047_stride1.npz"
+    polaris/polaris_protocol_score.pbs` from eval-protocol/makani_sfno, then `python3 g4fix_rerank.py`.
+- **2026-10-15 (makani, depth-4 from-scratch baseline — PLAIN arm trained; post-train hang to the wall)** —
+  **capacity 7740992** (`f_nosoil_4n_b32_e23_scratch_fp32_nf4` = G1's recipe + code `9018ec79`, 99 ch no-soil,
+  fp32, MULTISTEP=5 / n_future 4, 4n × LB2 = global 32, EMA 0.9995) ran 10-14 14:32Z → **killed at the 14 h wall
+  04:33Z, exit −29, no `MAKANI_MN_SCALING_OK`** — but **training is complete**: all **23/23 epochs**, `Total
+  training time 29221 s` (8.1 h), last epoch summary + `best_ckpt_ema_mp0.tar`/`best_ckpt_mp0.tar`/`ckpt_mp0_v22.tar`
+  written by 22:41Z. The remaining **~5.9 h (≈ 23.5 node-hours) was the post-train mpiexec hang** after
+  `wandb: You can sync this run…` — WANDB=1, as predicted; **now n = 2** for "the hang tracks WANDB=1" (7740626 was
+  the first). Because the PBS tail never ran, there is **no row in `makani_production.csv`**; its checks were
+  redone by hand on the log: `EMA enabled: decay=0.9995`, 17 `Selected Provider is cxi` lines / 0 tcp, 0 NaN/inf,
+  0 Traceback.
+  - **Result:** val loss falls **every** epoch, 0.1654 (e1) → **0.019726** (e23); EMA 0.17334 → **0.019770**
+    (EMA-best = e23). Train loss 0.339 → 0.0242. Step time **873–962 ms** (e23: 888 ms, 36.0 samples/s, peak
+    31.6 GB) — faster than the ~1.25 s/step the 10-12 plan assumed (that was the 2-node smoke figure), so 23 epochs
+    took 8.1 h, not 11.5 h. Val loss here is the depth-4 objective; do not compare it to the single-step G1 runs.
+  - **Dry-air twin 7742231** (capacity, Q) carries the same WANDB=1 → expect the same ~6 h idle hang to the
+    14 h wall. **PBS Pro `qalter` has no `-v`** (man page synopsis), so WANDB cannot be changed in place.
+    Operator OK'd lowering the wall to 11 h, but **`qalter -l walltime=11:00:00` is ALSO refused** ("Exception
+    in account_check hook", rc 32) — so the hook blocks walltime changes on capacity in *both* directions, not
+    just raises (cf. 10-12). Job unharmed: still Q, 14:00:00, eligible 14:52 h. Not retried. To avoid this
+    next time: submit capacity training with **WANDB=0** (or the walltime you actually want) up front.
+  - **Scoring queued (operator: "both batches")** — EMA sweep on the 5-yr protocol, fp32 rollouts (run's
+    amp_mode none), arms matched to the G1 sweep, driver `runs/makani_eval/next_g4_sweep_2026-10-15.sh`, from
+    `eval-protocol` @ `5848643de503` (**frozen until both start**): **debug 7749890** = G4E19–G4E23,
+    **debug-scaling 7749891** = G4E15–G4E18. PASS = `CLIMATE_RUN_OK` each. Then from eval-protocol/makani_sfno:
+    `qsub -v DIRS="7749890 7749891",TAG=g4e polaris/polaris_protocol_score.pbs` → `PROTOCOL_SCORE_OK`; read
+    `protocol_scores/g4e_budget.txt` before trusting "N/8 full" (gate 2). Compare against G1E15–G1E23 (`g1fs`).
+  - **Rollouts DONE:** 7749890 `CLIMATE_RUN_OK` (G4E19–23, 40/40 members full length, 0 truncated); 7749891
+    `CLIMATE_RUN_OK` (G4E15–18, 32/32, 0 truncated) → `eval-protocol` no longer frozen by them. Readout hint (not
+    a gate verdict): the last arm of each (G4E23, G4E18) shows global PS drift ≈ −5 hPa by L7555 (log is in Pa:
+    −520 / −461) → likely gate-3 failures, like plain G1E15. **Score = debug 7750254** (`TAG=g4e`, `TGM=` the
+    stride-1 truth, matching `f32a`; TGM affects only the gate-4 census).
+  - Unrelated, noticed: the **fp32 re-rank (7743368/7743369) finished 10-13** — `FP32_RERANK_OK winner=G1D39
+    outright=1` (`runs/makani_eval/fp32_reroll_2026-10-13/results.txt`); not yet written up as Result 16.
 - **2026-10-14 (makani) — open makani branches merged into `integrate/makani-2026-10-14`; PR into
   `main` opened for review.** Built from `feat/makani-b-continuation-dryair` (`bac79ea9`). Its 19
   commits that existed only on the login node's disk were pushed first.
@@ -208,6 +3385,158 @@ epochs); the next moves are a science read of it and an evaluation path — `TOD
     packs the missing years, then stops before the statistics, because the locked converter only
     counts train years it writes itself. Use `polaris_pack_e3sm_production.pbs` instead.
 
+- **2026-10-13 (makani, fp32 re-roll of the bf16-trained candidates: QUEUED; Result 15 pushed)** — Operator: "do
+  1 and 2".
+  - **(1) Result 15 + Figure 4 + Table 7** (the precision cross) added to the write-up and pushed:
+    `docs/makani-knowledge` @ `c25980ac`. Status line, interpretation, limits and verdict updated.
+  - **(2) 17 arms rolled with `--amp off`:**
+    - FSEF23–32 (F-scratch EMA);
+    - FDEF28/32 (F-depth4 EMA);
+    - BF22, BF24, BF22fix, BF24fix (`--dry-air-fix on`);
+    - DRYAIRF24.
+  - **Prereg:** `docs/2026-10-13_fp32_reroll_prereg.md`, `a84acd5d`, pushed with `c25980ac`. It uses the parent
+    §5 rule: outright if > 3.3 paired SE, else a tie broken by drifting groups, then W. No prediction.
+  - **Code:** `eval/pipeline-protocol` @ `5848643d` (local) adds:
+    - generic `polaris_rollout_batch.pbs`, with an optional second node via PALS mpiexec and last-finisher scoring;
+    - `fp32_rerank.py`;
+    - `submit_fp32_reroll.sh`;
+    - tests `TEST_FP32_RERANK_OK` and `TEST_ROLLBATCH_CHAIN_OK`.
+  - **Jobs:** **debug 7743368** (batch a, 1 node: FSEF23–28) and **debug-scaling 7743369** (batch b, 2 nodes:
+    node 1 runs FSEF29–32 and FDEF28/32, node 2 runs the B family). The last to finish scores (`TAG=f32a`) and
+    writes `runs/makani_eval/fp32_reroll_2026-10-13/results.txt` (`FP32_RERANK_OK winner=...`).
+  - **⚠ First use of the 2-node mpiexec path:** if node 2's log lacks `CLIMATE_RUN_OK`, batch b exits 4 and
+    nothing is scored.
+  - **⚠ `eval-protocol` worktree FROZEN again** until both jobs end.
+- **2026-10-13 (makani, precision cross DONE: outcome 3, "both contribute", with a strong interaction)** —
+  Jobs 7742848 and 7742849 both finished (`CLIMATE_RUN_OK`); 7742849 scored (`pxc`). Read-out:
+  `runs/makani_eval/precision_cross_2026-10-13/results.txt`.
+  - **Gate `AMP_BF16_EQUIV_OK`:** 8/8 members bitwise over 120 steps *and* over the full length.
+  - **Effects,** paired, pooled over e15/16/18/19:
+    - rollout fp32 vs bf16 on the bf16-trained weights: **−1.026 ± 0.068** (p = 1.3e-6);
+    - on the fp32-trained weights: **−2.160 ± 0.011** (p = 2.7e-14; e16/e18 only — G1EB15 and G1EB19 had 0/8
+      healthy members, blown up to 416 and 1,290 hPa);
+    - training fp32 vs bf16 under fp32 rollouts: **−0.826 ± 0.072** (p = 8.5e-6);
+    - under bf16 rollouts: **+0.232 ± 0.018** (fp32-trained is *worse* in bf16);
+    - interaction −1.044 ± 0.109;
+    - shares of the −1.852 total: rollout 55 %, training 45 %.
+  - **Cell medians of A:** F-scratch rolled in fp32 = 1.90/1.79/1.83/3.29/3.04 (e15–19) vs bf16
+    3.62/3.70/13.9/3.45/3.25; G1 rolled in fp32 = 1.59–1.72.
+  - **Prediction (outcome 1) was wrong.** Under the prereg this means rolling out in fp32 *and* training in fp32,
+    with the bf16-trained pool re-rolled in fp32 before any final ranking. fp32-trained weights must not be rolled
+    in bf16.
+  - **`eval-protocol` worktree no longer frozen.**
+- **2026-10-13 (makani, 2 × 2 training × rollout precision cross: queued earlier the same day)** — Operator: "do this" (the write-up's
+  proposed next experiment).
+  - **Question:** is G1's lower score A (−1.46 to −2.12 vs F-scratch at EMA e15–19) from fp32 *training* or fp32
+    *rollouts*? Both changed together.
+  - **Prereg:** `docs/2026-10-13_precision_cross_prereg.md`, `dde2b3cc` on `docs/makani-knowledge` (local, not
+    pushed), written and committed before submission.
+  - **Code:** `eval/pipeline-protocol` @ `6645c247` (local):
+    - `5bbbf921` adds `climate_rollout.py --amp bf16` (the same `amp_enabled`/`amp_dtype` pair `checkpoint_loader`
+      derives from `amp_mode bf16`) and a `TGM` override in `polaris_protocol_score.pbs`, default unchanged;
+    - `6645c247` adds `polaris_precision_cross.pbs`, `precision_cross_analysis.py`, `submit_precision_cross.sh` and
+      tests `TEST_PRECISION_CROSS_OK` / `TEST_PXC_CHAIN_OK`, both passed on the login node.
+  - **Jobs:** **debug 7742848** = cell `bf16roll`: FSEQ15 (the gate: F-scratch EMA e15 with `--amp bf16`, must
+    match `climate_protocol_7732901/member_FSE15*.nc` bitwise over 120 steps) + G1EB15–19. **debug-scaling
+    7742849** = cell `fp32roll`: FSEF15–19 (`--amp off`).
+  - **Chaining:** the job that finishes second scores both (`TAG=pxc`, stride-1 TGM) and writes
+    `runs/makani_eval/precision_cross_2026-10-13/results.txt` (`PRECISION_CROSS_RESULT outcome=<1–4>`). There is
+    no login-node watcher.
+  - **Primary pool and baseline:** epochs 15/16/18/19 (FSE17 is a 4/8 collapse checkpoint; fixed pre-data).
+    Dry-run baseline on the existing cells: Total = −1.852 ± 0.055.
+  - **⚠ Worktree `eval-protocol` is FROZEN until both jobs end:** the scoring step reads its scripts at the end.
+- **2026-10-13 (makani, results write-up: 128-node run, A, B, F family)** — Results-section analysis in
+  `makani_sfno/docs/2026-10-13_makani_results/` on **`docs/makani-knowledge` @ `1689afc2` (pushed; canonical; Result 14 = checkpoint choice, Fig 3 + Table 6)**,
+  with 2 SVG figures and stdlib-only `scripts/` that regenerate every table and figure byte-identically. The push
+  also published the branch's 10-09…10-13 prereg commits, incl. the precision-cross prereg `dde2b3cc` +
+  amendment 0. The untracked `makani_results/` at the repo root is an identical working copy; edit the pushed one. Every number was recomputed from training logs, rendered configs,
+  `readout.log`s, `protocol_scores/*` and 1-yr screens; the 11 values not re-derived are tagged UNVERIFIED. Recomputed
+  score A matches the published `*_scores.csv` to a relative error of 4e-16. New findings beyond earlier entries:
+  - **128-node run vs A:** the same loss per update (A after 9,576 updates 0.018343 vs 128-node after 8,500
+    0.018297). A passed the 128-node final loss at epoch 8 for 1.48 node-h vs 204.3 (138×).
+  - **Validation loss is anti-informative within a run:** Spearman(EMA val, A) is −0.41 for F-scratch EMA e15–43
+    (n = 29, p = 0.026) and −0.93 for G1 (n = 9, p = 2.4e-4).
+  - **Late-cycle collapse:** at warm-restart cycle position 16–19, 8/24 single-step EMA checkpoints are 8/8 finite
+    vs 25/33 earlier in the cycle (Fisher p = 0.0025; finite-based, so an underestimate).
+  - **fp32 (G1) vs bf16 (F-scratch) EMA at matched epochs:** A lower by 1.46–2.12 (8/8 rollouts each). Training
+    and rollout precision are confounded.
+  - **"Finite" undercounts failure:** G1 e20 is 8/8 finite with 7/8 rollouts |dPS| > 100 hPa; G1D59 is 8/8 finite
+    with 3 blown water.
+  - **Gates:** 8 candidates pass gates 1–3; none passes gate 4 (fewest drifting groups 7). Best gate 1–3 passer:
+    G1D39, A 1.52, −0.158 ± 0.021 vs G1E15 + fix.
+  - **Next (proposed):** the 2×2 training × rollout precision cross, rollouts only.
+- **2026-10-13 (ACE2 production stopped for the makani depth-4 baselines; job ops)** — **Operator: qdel
+  ACE2 7667984 so the makani baselines get the project's capacity slot** (chosen over a debug-scaling chain
+  after being shown the queue numbers below). qdel **14:12Z**. ACE2 had trained **29 epochs + 5,685 batches
+  (step 360,500)**. The last `ckpt.tar` is from 14:08:26, so ~4 min was lost (`checkpoint_every_n_batches=500` ≈
+  8 min). The SIGTERM save cannot corrupt `ckpt.tar`: fme writes a `.<uuid>.tmp` and then `os.replace`s it
+  (`core/generics/trainer.py:705-722`), and no stray `.tmp` was left. `best_ckpt.tar` is still 06:14 (val
+  0.159581); snapshot `ckpt_0027.tar` was written 06:14. Throughput: 74.5k steps in ~19.5 h ≈ 0.94 s/step ≈ 3.2 h/epoch
+  (12,235 steps/epoch confirmed by the step count). The 10-06 1.57 s/step sample did not recur.
+  - **Dry-air arm queued: capacity 7742231** (`f_nosoil_4n_b32_e23_scratch_fp32_dryair_nf4`, from
+    `arm-g1-dryair` @ faf610d2 — **FROZEN until it starts**; WANDB=1, so expect the post-train hang to the
+    14 h wall). Capacity's `max_queued 2` is now 7740992 + 7742231.
+  - **Queue fact (measured 10-13):** capacity has an **overall `max_run_res.nodect = 32`** on top of
+    `max_run 1`/project. 31 of 32 nodes were in use. About 10 other projects' 4-node jobs were *eligible* and
+    waiting 75–256 h, with the comment `would exceed overall limit on resource nodect in queue capacity`.
+    Preemptable was dry (141 Q / 11 R, `queue_tags`). **A job blocked by its own project's `max_run` accrues
+    no eligible_time**: 7740992 sat at 00:00:02 for ~8 h behind ACE2 and started accruing only after the
+    qdel. ⇒ Stopping ACE2 starts makani's queue clock; it does **not** start makani. Expect a multi-day wait
+    for 4 nodes. → `polaris_pbs_notes.md` §1b.
+  - **ACE2 resume → preemptable (operator, same day): 7742471** (72 h) **+ held follow-on 7742472**
+    (`afterany:7742471`, 72 h). Both use 7667984's exact `-v` string, are submitted from the repo root, and are
+    **`-r y`** (command-line override of the script's `#PBS -r n`; `Rerunable = True` confirmed). Why `-r y`:
+    `preempt_order = RD` + `preempt_sort = min_time_since_start` — new jobs are preempted first, and both
+    earlier ACE2 preemptable jobs (7664776, 7669759) died within minutes. With `-r n` that is a kill, with
+    `-r y` a requeue. A rerun resumes from `ckpt.tar` because RUN_NAME has no jobid. The `-r n` rationale (a
+    duplicate CSV row) does not bite in PRODUCTION mode: the row is written only when a run reaches the end.
+    ⚠ This is the first `-r y` ACE2 run. Two links = 144 h of wall vs ~107 h needed. It resumes from
+    29 + 5,685, and all 23 `bd59c330` files hash-equal the working tree (checked at submit). 7742471 sat on
+    `queue_tags` at submit (preemptable dry) — **don't resubmit it** (CLAUDE.md #12).
+- **2026-10-12 (makani, from-scratch depth-4 baselines)** — **Operator: train G1 and G1-dry from scratch at
+  `MULTISTEP=5` (n_future 4), 23 epochs, as the baseline reference for the depth-4 fine-tunes; queue =
+  `capacity` after ACE2.** Recipe = `submit_f_nosoil.sh`'s `AMP_MODE=none SPARE=0 [DRYAIR=1] 4 23 scratch`
+  vars + `MULTISTEP=5` (the launcher has no MULTISTEP knob, so a mirror script does it:
+  `$MEMBER_ROOT/runs/makani_mn_scaling/submit_g1_nf4_scratch.sh plain|dryair`, writes the usual provenance
+  file). **4 nodes × LB 2** keeps global batch 32: fp32 depth-4 needs LB ≤ 2 (31.4 GB at LB 2, probe
+  7731736; LB 4 would not fit 40 GB). Expect ~1.25 s/step × 1368 steps ≈ 30 min/epoch ≈ 11.5 h; wall 14 h.
+  - **Plain = capacity 7740992** (`f_nosoil_4n_b32_e23_scratch_fp32_nf4`, from `arm-g1-fp32` @ 9018ec79 =
+    G1's code — **FROZEN until it starts**). Its prerequisite is probe 7731736 (same config, `MAKANI_MN_SCALING_OK`).
+  - **Dry-air NOT yet queued** — capacity is `max_queued 2` per project (running counts): 7667984 (ACE2, R)
+    + 7740992. Queue it with `submit_g1_nf4_scratch.sh dryair` (from `arm-g1-dryair` @ faf610d2) once
+    7667984 ends. Smoke 7740626 (debug, 2n × LB2, WANDB=1): 60 steps, n_future 4, conserve_dry_air True,
+    finite loss (train 1.59 / val 1.40), **31.48 GB**, 1213 ms/step — then the post-train mpiexec hang to
+    the 40-min wall (exit −29), so **no `MAKANI_MN_SCALING_OK`**. Rerun with WANDB=0 = debug **7740995**:
+    **`MAKANI_MN_SCALING_OK`**, exit 0 in 4:26, 1202 ms/step, 31.48 GB, finite loss (1.58 / 1.35) — the
+    dry-air arm's prerequisite is met. **The post-train hang tracks WANDB**: the identical config hung with
+    WANDB=1 and exited cleanly with WANDB=0, and the two earlier clean exits (7731736, 7732540) were WANDB
+    off too. One matched pair — a strong lead, not a proven mechanism. 7740992 is queued with WANDB=1, so
+    expect it to hang to its 14 h wall.
+  - The ACE2 follow-on **7740487 was qdel'd** (held, nothing accrued) to free the capacity slot; ACE2
+    epochs 47–63 get resubmitted (same `-v`, EPOCHS=63, 168 h) after the plain arm, ~1 day later than planned.
+  - Known, harmless: `wandb diagnostics DISABLED: pred shape (2, 495, …) vs 99 keys` at n_future 4 — the
+    diagnostics module does not handle the stacked multistep output; training is unaffected.
+- **2026-10-12 (ACE2 production + makani G1-dry, job ops)** — **Operator ruling: ACE2 production
+  moves to `capacity`** (supersedes the 09-27 "preemptable" ruling). Both preemptable upstreams died
+  within minutes, exit 143, logs end mid-step = preemption: resume **7664776** (10-06, 15:53, no new
+  ckpt — `ckpt.tar` is still the 09-28 epoch-23 one) and comparison seg 1 **7669759** (10-08, 8:14,
+  step ~100, no ckpt). `qmove capacity 7667984` OK (eligible time kept, 141.9 h); **`qalter -l
+  walltime=168:00:00` fails ("Exception in account_check hook", twice)** → it stays at 72 h ≈ 23
+  epochs, i.e. 23→~46, and **resumes from epoch 23, not 45**. Follow-on for 47–63 = **7740487**
+  (capacity, **168 h accepted at qsub** — the hook only rejects `qalter`; identical `-v`, EPOCHS=63,
+  `afterany:7667984`, submitted from the repo root, held) — **later qdel'd for the makani depth-4
+  baselines, see the entry above**. 7667984 started ~18:3xZ. Its
+  23 `bd59c330` files hash-equal the working tree (checked before the move). Comparison chain
+  7669760/61 left on preemptable. CHANGELOG entries for the 27→45→63 extensions are still owed.
+  makani: G1-dry **7735732** trained 63/63 (exit −29 = post-train hang, normal); e59–63 sweep
+  **7738283** `CLIMATE_RUN_OK`, full rollouts **e59 8/8, e60 1/8, e61 0/8, e62 2/8, e63 0/8** (all PS
+  truncations — the end-of-cycle collapse again). **Scored `g1dry_d` (7739744, `PROTOCOL_SCORE_OK`):
+  G1D59 A 1.521 / W 2.34 ties G1D39 (A 1.518 / W 2.52) — but A is a median over members, and 3 of
+  G1D59's 8 "full" rollouts have blown water (global TMQ → −374,034 / ~−2e21 / −56 kg/m², members
+  01/04/06) that the rollout's blow-up check did not catch, and the 5 clean ones sit at 0.9–2.1%
+  negative area vs G1D39's 0.2–0.4% ⇒ G1D59 fails gate 2; G1D39 stays the best G1-dry epoch.** G1D60
+  A 1.601 (1 of 8 survives the budget); G1D61–63 scores are meaningless (A ~1e31). "8/8" counts rollout
+  completion only — check `<tag>_budget.txt` before calling an arm healthy.
 - **2026-10-07 (makani) — three jobs read out. F-scratch e43 trained, but stays 2.8 % behind A at every
   matched epoch. The depth-4 F fine-tune died at e16/24 yet shows the depth-4 trade-off: −8 % RMSE at
   24 h for +5.5 % at 6 h. SOILFIX 5-yr is the worst B-lineage survival so far (e21 7/8, e24 5/8).**
