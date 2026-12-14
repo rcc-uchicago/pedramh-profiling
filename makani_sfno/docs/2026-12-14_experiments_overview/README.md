@@ -122,23 +122,28 @@ We measured how much of the loss each field actually makes up. The measurement u
 constraint in training, no height fix, epoch 16), averaged over its training forecasts (Z3 information study, 11-05).
 An equal share would be 1/99 = 1.01%.
 
-| field | share of the loss | compared with an equal share |
-|---|---|---|
-| precipitation | 10.8% | 10.7× |
-| 10-m wind speed | 1.72% | 1.7× |
-| 2-m relative humidity | 1.38% | 1.4× |
-| net solar flux, model top / top of atmosphere | 0.93% each | 0.9× |
-| column water vapour | 0.22% | 0.2× |
-| sea-level pressure | 0.11% | 0.1× |
-| 2-m temperature | 0.064% | 0.06× |
-| **surface pressure** | **0.0095%** | **0.009×** |
-| north-south wind, all 18 levels | 28.7% | 1.6× per level |
-| relative humidity, all 18 levels | 37.7% | 2.1× per level |
-| east-west wind, all 18 levels | 13.3% | 0.7× per level |
-| temperature, all 18 levels | 3.9% | 0.2× per level |
-| **geopotential height (Z3), all 18 levels** | **0.19%** | **0.01× per level** |
+| field | variable | share of the loss | compared with an equal share |
+|---|---|---|---|
+| precipitation | `PRECT` | 10.8% | 10.7× |
+| 10-m wind speed | `U10` | 1.72% | 1.7× |
+| 2-m relative humidity | `RHREFHT` | 1.38% | 1.4× |
+| net solar flux, model top / top of atmosphere | `FSNT`, `FSNTOA` | 0.93% each | 0.9× |
+| column water vapour | `TMQ` | 0.22% | 0.2× |
+| sea-level pressure | `PSL` | 0.11% | 0.1× |
+| 2-m temperature | `TREFHT` | 0.064% | 0.06× |
+| **surface pressure** | `PS` | **0.0095%** | **0.009×** |
+| north-south wind, all 18 levels | `V_l00`–`V_l17` | 28.7% | 1.6× per level |
+| relative humidity, all 18 levels | `RELHUM_l00`–`RELHUM_l17` | 37.7% | 2.1× per level |
+| east-west wind, all 18 levels | `U_l00`–`U_l17` | 13.3% | 0.7× per level |
+| temperature, all 18 levels | `T_l00`–`T_l17` | 3.9% | 0.2× per level |
+| **geopotential height (Z3), all 18 levels** | `Z3_l00`–`Z3_l17` | **0.19%** | **0.01× per level** |
 
 ![Share of the training loss for each field](figures/loss_share_by_field.png)
+
+*Figure: share of the training loss for each of the 99 output fields when every field has the same weight (both
+axes logarithmic). (a) One bar per single-level field. (b) One line per variable on 18 levels, one point per level
+from the top of the model (0) to next to the ground (17). The dashed and dotted lines mark an equal share,
+1/99 = 1.01%.*
 
 What this shows:
 - **Humidity, wind and precipitation make up about 90% of the loss.**

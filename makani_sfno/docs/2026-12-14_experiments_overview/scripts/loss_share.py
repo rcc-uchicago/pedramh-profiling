@@ -64,37 +64,44 @@ def main():
         md.append("| %s (`%s`) | %.4f%% | %.2g× |" % (d, n, 100 * s, s * 99))
     open(out / "tables" / "loss_share_by_field.md", "w").write("\n".join(md) + "\n")
 
-    fig, axs = plt.subplots(1, 2, figsize=(16, 5.2), gridspec_kw={"width_ratios": [1, 3.2]})
+    fig, axs = plt.subplots(1, 2, figsize=(17, 6.2), gridspec_kw={"width_ratios": [1, 2.6]})
+    eq = 100 / 99
     ax = axs[0]
     y = np.arange(len(SURFACE))[::-1]
     vals = [100 * sh[c] for c, _ in SURFACE]
     ax.barh(y, vals, color="#52514e", height=0.6)
+    for yi, v in zip(y, vals):
+        ax.text(v * 1.15, yi, ("%.2g%%" % v) if v >= 0.01 else ("%.4f%%" % v), va="center", fontsize=7.5, color=INK2)
     ax.set_xscale("log")
+    ax.set_xlim(right=60)
     ax.set_yticks(y)
-    ax.set_yticklabels([d for _, d in SURFACE], fontsize=8)
-    ax.axvline(100 / 99, color=INK, linewidth=0.9, linestyle="--")
-    ax.set_title("single-level fields", fontsize=9, color=INK, loc="left")
-    ax.set_xlabel("share of the loss (%), log scale", fontsize=8, color=INK2)
+    ax.set_yticklabels(["%s (%s)" % (d, c) for c, d in SURFACE], fontsize=8)
+    ax.axvline(eq, color=INK, linewidth=0.9, linestyle="--")
+    ax.set_title("(a) Single-level fields", fontsize=9.5, color=INK, loc="left")
+    ax.set_xlabel("share of the training loss (%), log scale", fontsize=8, color=INK2)
     ax = axs[1]
     for v, d in VARS:
-        ax.plot(range(18), [100 * s for s in lv(v)], marker="o", markersize=4, linewidth=1.6, color=COL[v],
-                linestyle="--" if v == "V" else "-", label=d)
+        ax.plot(range(18), [100 * s_ for s_ in lv(v)], marker="o", markersize=4, linewidth=1.6, color=COL[v],
+                linestyle="--" if v == "V" else "-", label="%s (%s_l00 to %s_l17)" % (d, v, v))
+    ax.axhline(eq, color=INK, linewidth=0.9, linestyle=":", label="equal share: 1/99 = 1.01%")
     ax.set_yscale("log")
-    ax.axhline(100 / 99, color=INK, linewidth=0.9, linestyle="--")
-    ax.text(17.3, 100 / 99, "equal share\n(1/99)", fontsize=7.5, color=INK2, va="center")
     ax.set_xticks(range(18))
-    ax.set_xlabel("level (0 = model top, 17 = next to the ground)", fontsize=8, color=INK2)
-    ax.set_title("fields on 18 levels", fontsize=9, color=INK, loc="left")
-    ax.legend(frameon=False, fontsize=8, loc="lower left")
+    ax.set_xlabel("model level (0 = top of the model, 17 = next to the ground)", fontsize=8, color=INK2)
+    ax.set_ylabel("share of the training loss at that level (%), log scale", fontsize=8, color=INK2)
+    ax.set_title("(b) Fields on 18 levels: one point per level", fontsize=9.5, color=INK, loc="left")
+    ax.legend(title="variable (code)", title_fontsize=8, frameon=False, fontsize=8, loc="center left",
+              bbox_to_anchor=(1.01, 0.5))
     for ax in axs:
         ax.grid(True, color=GRID, linewidth=0.6, which="both")
         ax.set_axisbelow(True)
         for sd in ("top", "right"):
             ax.spines[sd].set_visible(False)
         ax.tick_params(colors=INK2, labelsize=7.5)
-    fig.suptitle("How much each field counts in the training loss when every field has the same weight "
-                 "(dashed line = an equal 1/99 share)", fontsize=10, color=INK)
-    fig.tight_layout(rect=(0, 0, 1, 0.94))
+    fig.suptitle("Share of the training loss made up by each of the 99 output fields when every field has the same "
+                 "weight (1/99)\nMeasured on the model with the dry-air constraint in training, no height fix, epoch 16. "
+                 "The dashed line in (a) and the dotted line in (b) mark an equal share.",
+                 fontsize=10, color=INK)
+    fig.tight_layout(rect=(0, 0, 1, 0.9))
     fig.savefig(out / "figures" / "loss_share_by_field.png", dpi=150)
     plt.close(fig)
     top = sorted(rows, key=lambda x: -x[2])
