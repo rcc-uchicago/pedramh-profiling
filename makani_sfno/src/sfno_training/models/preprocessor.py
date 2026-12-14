@@ -45,6 +45,8 @@ def _build_dry_air_fix(params):
         nlat=int(_pget(params, "img_crop_shape_x", None) or params.img_shape_x),
         # a channel-subset run (ports F, G) keeps the pack's full-width stats
         stats_index=None if out_channels is None else list(out_channels),
+        # opt-in: no host-blocking weight copy per call (sync_free.py)
+        cache_device_weights=bool(_pget(params, "no_host_sync_fwd", False)),
     )
 
 
@@ -62,6 +64,41 @@ def _build_soil_moisture_fix(params):
     )
 
 
+def _build_z3_hypso_fix(params):
+    from sfno_training.models.z3_hypso_fix import Z3HypsoFix
+
+    # Pointwise per column, no spatial reduction -- no h/w_parallel_size restriction.
+    # z3_hypso_lev_hpa is set by the caller (scripts/climate_rollout.py reads the pack's level table).
+    out_channels = _pget(params, "out_channels", None)
+    return Z3HypsoFix(
+        channel_names=list(params.channel_names),
+        global_means=np.load(params.global_means_path),
+        global_stds=np.load(params.global_stds_path),
+        time_means=np.load(params.time_means_path),
+        lev_hpa=list(_pget(params, "z3_hypso_lev_hpa")),
+        levels=list(_pget(params, "z3_hypso_levels")),
+        stats_index=None if out_channels is None else list(out_channels),
+    )
+
+
+def _build_input_mask(params):
+    from sfno_training.models.input_mask import InputMask
+
+    # The model input is the state channels then the forcings only without history (eval forces n_history 0).
+    if int(_pget(params, "n_history", 0) or 0) != 0:
+        raise ValueError(f"INPUT_MASK: n_history={_pget(params, 'n_history')}; only n_history 0 is supported")
+    out_channels = _pget(params, "out_channels", None)
+    return InputMask(
+        channel_names=list(params.channel_names),
+        n_state=int(params.n_state_channels),
+        names=list(_pget(params, "input_mask_channels")),
+        global_means=np.load(params.global_means_path),
+        global_stds=np.load(params.global_stds_path),
+        time_means=np.load(params.time_means_path),
+        stats_index=None if out_channels is None else list(out_channels),
+    )
+
+
 class PlasimPreprocessor(Preprocessor2D):
     """Auto-strip diagnostic channels from ``pred`` before feedback.
 
@@ -71,8 +108,11 @@ class PlasimPreprocessor(Preprocessor2D):
     :meth:`append_history` strips the diagnostic tail. The optional dry-air and
     soil-moisture fixes share two pass-through hooks (:meth:`append_unpredicted_features`,
     :meth:`history_denormalize`) that do nothing unless ``conserve_dry_air`` or
-    ``conserve_soil_moisture`` is on. All other behavior (forcing caching,
-    history_normalize, ...) is inherited unchanged.
+    ``conserve_soil_moisture`` is on. The hydrostatic Z3 replacement (``z3_hypso_levels``)
+    runs last in :meth:`history_denormalize` and needs no cached input. The input mask
+    (``input_mask_channels``) runs in :meth:`append_unpredicted_features`, after the fixes have
+    cached the input, so the network never reads those channels. All other behavior
+    (forcing caching, history_normalize, ...) is inherited unchanged.
     """
 
     def __init__(self, params):
@@ -92,6 +132,16 @@ class PlasimPreprocessor(Preprocessor2D):
             self.dry_air_fix = _build_dry_air_fix(params)
         if bool(_pget(params, "conserve_soil_moisture", False)):
             self.soil_moisture_fix = _build_soil_moisture_fix(params)
+        # Hydrostatic near-surface Z3 (models/z3_hypso_fix.py, T1). DIAGNOSTIC ARM ONLY; off unless
+        # params.z3_hypso_levels is a non-empty list. It reads only the prediction, so it needs no cached input.
+        self.z3_hypso_fix = None
+        if _pget(params, "z3_hypso_levels", None):
+            self.z3_hypso_fix = _build_z3_hypso_fix(params)
+        # Input mask (models/input_mask.py, EZ-fluxdiag). DIAGNOSTIC ARM ONLY; off unless
+        # params.input_mask_channels is a non-empty list.
+        self.input_mask = None
+        if _pget(params, "input_mask_channels", None):
+            self.input_mask = _build_input_mask(params)
 
     # --- state-fix hooks -----------------------------------------------------
     # makani's stepper calls, once per predicted step and in this order,
@@ -104,6 +154,10 @@ class PlasimPreprocessor(Preprocessor2D):
         if not target and (getattr(self, "dry_air_fix", None) is not None
                             or getattr(self, "soil_moisture_fix", None) is not None):
             self._fix_inp_state = inp[:, : self.n_state_channels]
+        # After the state fixes cache the input: they read the real state (PS, TMQ, soil), never a masked slot.
+        input_mask = getattr(self, "input_mask", None)
+        if not target and input_mask is not None:
+            inp = input_mask(inp)
         return super().append_unpredicted_features(inp, target=target)
 
     def history_denormalize(self, xn, target=False):
@@ -118,6 +172,10 @@ class PlasimPreprocessor(Preprocessor2D):
             if soil_moisture_fix is not None:
                 x = soil_moisture_fix(self._fix_inp_state, x)
             self._fix_inp_state = None
+        # After the state fixes above: the Z3 replacement reads only T, which they leave unchanged.
+        z3_hypso_fix = getattr(self, "z3_hypso_fix", None)
+        if target and z3_hypso_fix is not None:
+            x = z3_hypso_fix(x)
         return x
 
     def append_history(self, x1, x2, step, update_state=True):

@@ -145,10 +145,11 @@ for SEED in ${REPS}; do
     V="${V},MULTISTEP=${MS}"                      # trap 2: the ONLY n_future handle
     V="${V},PRETRAINED=1,PRETRAINED_CKPT=${CKPT}"
     V="${V},LOAD_OPTIMIZER=0,LOAD_SCHEDULER=0,LOAD_COUNTERS=0,LOAD_LOSS=0,OVERRIDE_LR=1"
-    # NOTE: no SEED here on purpose -- the PBS renderer has no `seed` key
-    # (_bools at :451-459 plus the explicit keys list), so -v SEED=... would be
-    # accepted by qsub and then silently dropped. Passing dead knobs is how this
-    # project has lost days.
+    # NOTE: no SEED here on purpose -- when this ladder ran, the PBS renderer had
+    # no `seed` key, so -v SEED=... was accepted by qsub and then silently
+    # dropped. Passing dead knobs is how this project has lost days. Since
+    # 2026-11-29 SEED=<int> is honoured (opt-in, PlasimTrainer._apply_seed); the
+    # ladder keeps its unseeded init so its runs stay comparable.
     # LR 4.0E-4 is upstream's pretrain-2 value and what C1 used -- held fixed so
     # the ladder varies depth alone.
     # ⚠ WARMUP defaults to C1's value of 1 epoch. The first proxy run used 0 and
