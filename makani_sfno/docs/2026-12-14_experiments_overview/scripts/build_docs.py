@@ -46,13 +46,11 @@ def main():
         body = parts[i + 1]
         title, rest = body.split("\n", 1)
         rest = rest.replace("](figures/", "](../figures/")
-        rest = renumber_refs(rest)
-        rest = rest.replace("## Results\n", "## Results\n\n" + legend + "\n", 1)
+        # the template now uses the final study numbers, so no renumbering
         page = "# Study %d — %s\n\n[Back to the overview](../README.md)\n\n%s" % (new, title.strip(), tables(rest))
         (out / ("%s.md" % PAGES[new])).write_text(page.rstrip() + "\n")
     for n, src in ((8, "study08_weighting.md"), (10, "study10_hidden.md")):
         s = (D / src).read_text()
-        s = s.replace("## Results\n", "## Results\n\n" + legend + "\n", 1)
         (out / ("%s.md" % PAGES[n])).write_text(tables(s).rstrip() + "\n")
     cat = (D / "tables" / "catalogue.md").read_text().split("\n", 2)[2].strip()
     (out / "code_names.md").write_text("# Code Names\n\n[Back to the overview](../README.md)\n\nRun directories and "

@@ -5,14 +5,13 @@
 
 ## What We Compared
 
-- **Second training runs:** an independent second run of the same recipe, against the original, at epochs 16 and 36
+We made two kinds of comparison:
+- **A second training run:** an independent second run of the same recipe against the original, at epochs 16 and 36
   simulated without the height fix, and at epoch 36 simulated with it.
-- **Repeated training:** the epoch 36–43 stretch trained again from the same epoch-36 checkpoint, then simulated
-  with and without the height fix.
+- **Repeated training:** the stretch from epoch 36 to 43 trained again from the same epoch-36 checkpoint, then
+  simulated with and without the height fix.
 
 ## Results
-
-In the table: *median change* is over all 99 fields; *better / worse / no clear change* counts fields whose 95% confidence interval excludes zero; *stable simulations* is out of 8; the last five columns are single fields, `~` = no clear change. Negative is better.
 
 | model | compared with | median change | fields better / worse / no clear change | stable simulations | surface pressure | 2-m temperature | precipitation | height of level 12 (about 500 hPa) | east-west wind, level 4 (stratosphere) |
 |---|---|---|---|---|---|---|---|---|---|
@@ -22,21 +21,27 @@ In the table: *median change* is over all 99 fields; *better / worse / no clear 
 | Dry-air constraint in training, no height fix, epoch 43, epochs 36-43 trained again | Dry-air constraint in training, no height fix, epoch 43 | +4.5% | 0 / 53 / 46 | 8 of 8 | +4% | +5% | +3% | +4% | +9% ~ |
 | Dry-air constraint in training, height fix in simulation, epoch 43, epochs 36-43 trained again | Dry-air constraint in training, height fix in simulation, epoch 43 | +0.8% | 1 / 0 / 98 | 8 of 8 | +3% ~ | +0% ~ | +1% ~ | +2% ~ | +2% ~ |
 
+**Table 1.** Each row compares a repeat with the original over the final decade, 2065–74. The median change is taken
+over all 99 fields. The counts give the fields whose 95% confidence interval excludes zero, and `~` marks no clear
+change. Negative is better.
+
 ![Study 6 comparison](../figures/s06_noise_comparison.png)
+
+*Figure 1. The median change across all 99 fields for each repeat in Table 1.*
 
 ## Why We Tried This
 
-To tell a real improvement from luck, we needed to know how much two runs of the same recipe
-differ.
+To tell a real improvement from luck, we needed to know how much two runs of the same recipe differ.
 
 ## What We Found
 
-- **Without the height fix the noise is large.** A second training run differs on 82–90 of the 99 fields
-  (median +5% and +12%), and even repeating seven epochs of training makes 53 fields worse.
-- **With the height fix the models become far more reproducible.** The second run at epoch 36 differs on only
-  23 fields (median +0.6%), and the repeated training changes just 1 field.
-- **The exception is the stratospheric wind**, which still differs by about 29% between runs.
+Without the height fix, the noise was large. As Table 1 shows, a second training run differed on 82–90 of the 99
+fields, with median changes of +5% and +12%. Even repeating seven epochs of training made 53 fields worse.
+
+With the height fix, the models became far more reproducible. The second run at epoch 36 differed on only 23 fields,
+with a median change of +0.6%, and the repeated training changed a single field. The exception was the stratospheric
+wind, which still differed by about 29% between runs. Therefore the height fix also made our results repeatable.
 
 ## What We Kept
 
-This set the noise margin used by every later decision. It is also a second argument for the height fix: it makes results repeatable.
+This set the noise margin we used in every later decision.
