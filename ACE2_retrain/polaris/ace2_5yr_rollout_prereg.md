@@ -58,3 +58,26 @@ the verdict uses the runs that exist and says how many.
 - both unstable → our stack (fme version, hardware, dtype) — investigate before any claim.
 
 PASS tokens: `ACE2_ROLLOUT_PREP_OK` (prep), `ACE2_5YR_OK` (rollout + readout).
+
+## Addendum 1 (2026-11-04, before the re-run; no rollout has ever produced output)
+
+**What happened to the first attempt.** Prep 7704377 never ran inference.
+- Every probe died in config parsing: `dacite UnexpectedDataError: "log_nino34_index", "log_zonal_mean_images"`.
+  `ace2_rollout.py` wrote those keys, and the installed fme's `InferenceAggregatorConfig` has only
+  `time_mean_reference_data` and `log_global_mean_time_series`.
+- The orientation lines `MISSING pred=[]` are a consequence, not a second failure: no prediction file was
+  ever written.
+- The rollout 7704379 then never ran (`afterok`).
+
+**Changes.** The question, arms, starts, steps rule, readout and verdict table above are unchanged.
+1. The `aggregator` block is no longer written. Neither diagnostic exists in fme's no-target inference
+   path, so the run is otherwise identical.
+2. **Extra saved fields, EAMv3 arm only.** Monthly means of all 34 prognostics and
+   `surface_precipitation_rate`, instead of 5 names. The readout still reads only PS, TS, T_7 and q_7.
+   The extra fields are kept for a later accuracy comparison against makani G4D on shared quantities. That
+   comparison will be pre-registered separately, before anyone looks at these fields.
+
+**Context since 10-01.** The makani depth-4 lineage now survives the 5-yr protocol 8/8. G4D's annual
+global-mean PS bias over 2045–2049 is at most 0.015 hPa (`g4d_e63_2026-11-02/fiveyear/README.md`). So this test is now mainly the **external yardstick**: does ai2's
+recipe stay stable on our archive, and if so, how close is its climate? Only the stability readout is
+decided here.
