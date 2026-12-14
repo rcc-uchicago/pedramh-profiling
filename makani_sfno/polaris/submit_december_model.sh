@@ -58,7 +58,9 @@ Options:
   --queue NAME           Polaris queue (default capacity; preemptable also works).
   --walltime HH:MM:SS    Time limit for the job (default 14:00:00; 40 epochs take about 7.7 hours).
   --channels SET         nosoil (default, 99 outputs), full (adds the two soil fields, 101 outputs),
-                         or the name of another config file in makani_sfno/polaris/.
+                         or the path to your own config file, kept anywhere you can write to. Its first
+                         line of settings must be the file's name followed by a colon (my_channels.yaml
+                         starts with my_channels:). README section 6.3 shows how to make one.
   --hide-inputs A:B:...  Fields to hide from the network's inputs, for example TMQ:PSL.
                          A hidden field is still predicted and still counts in the loss.
   --member NAME          Your folder under members/, if it is not your user name (for example mehta5).
@@ -71,6 +73,7 @@ Examples:
   bash polaris/submit_december_model.sh -n --seed 2 december_seed2
   bash polaris/submit_december_model.sh --epochs 60 --walltime 20:00:00 december_e60
   bash polaris/submit_december_model.sh --channels full --hide-inputs TMQ:PSL december_full_hide2
+  bash polaris/submit_december_model.sh --channels ~/configs/my_channels.yaml december_my_channels
 EOF
 }
 
@@ -209,19 +212,32 @@ main() {
   [[ "${epochs}" =~ ^[1-9][0-9]*$ ]] || die "BAD_EPOCHS ${epochs}"
   [[ "${seed}" =~ ^[1-9][0-9]*$ ]] || die "BAD_SEED ${seed} (0 is not the default seed; use 1 or more)"
   [[ "${walltime}" =~ ^[0-9]+:[0-5][0-9]:[0-5][0-9]$ ]] || die "BAD_WALLTIME ${walltime} (use HH:MM:SS)"
-  # Turn the short channel names into config files; anything else is taken as a config file name.
-  case "${channels}" in
-    nosoil) config_yaml=e3sm_alldata_nosoil.yaml ;;
-    full)   config_yaml=e3sm_alldata_full.yaml ;;
-    *)      config_yaml="${channels}" ;;
-  esac
   [ -r "${pack}/metadata/data.json" ] || die "PACK_NOT_READABLE ${pack}"
   [ -x "${venv}/bin/python" ] || die "VENV_NOT_FOUND ${venv}"
 
   # The makani_sfno directory, found from this script's own location, so the script works from any directory.
   local makani_dir
   makani_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-  [ -r "${makani_dir}/polaris/${config_yaml}" ] || [ -r "${config_yaml}" ] || die "CONFIG_NOT_FOUND ${config_yaml}"
+
+  # Turn the channel choice into a config file. The two standard sets live in makani_sfno/polaris/ and are passed by
+  # name. Your own config can live anywhere and is passed by its full path, because the job starts in another
+  # directory and would not find a relative one.
+  case "${channels}" in
+    nosoil) config_yaml=e3sm_alldata_nosoil.yaml ;;
+    full)   config_yaml=e3sm_alldata_full.yaml ;;
+    *)      [ -f "${channels}" ] && [ -r "${channels}" ] \
+              || die "CONFIG_NOT_FOUND ${channels} (give the path to your config file)"
+            config_yaml="$(cd "$(dirname "${channels}")" && pwd)/$(basename "${channels}")" ;;
+  esac
+  # The launcher finds the settings under the top-level key named after the file, so check that key now rather than
+  # in the queue. The standard configs always pass.
+  local config_path="${config_yaml}"     # where the config file actually is
+  [[ "${config_path}" == /* ]] || config_path="${makani_dir}/polaris/${config_yaml}"
+  [[ "${config_path}" == *.yaml ]] || die "CONFIG_NOT_YAML ${config_path} (the file name must end in .yaml)"
+  local config_key                       # the key the launcher looks for: the file name without .yaml
+  config_key="$(basename "${config_path}" .yaml)"
+  grep -q "^${config_key}:" "${config_path}" \
+    || die "CONFIG_KEY ${config_path} (rename its top-level key to '${config_key}:', to match the file name)"
 
   # polaris_env.sh, at the top of the repository, finds your member folder (MEMBER_ROOT) and the other cluster paths.
   # The job runs it again, with the same POLARIS_MEMBER, so both agree on where the run goes.

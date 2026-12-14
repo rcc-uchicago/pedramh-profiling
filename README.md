@@ -148,7 +148,7 @@ The options change one thing at a time and leave the rest of the recipe alone:
 | `--seed N` | 1 | the starting weights and the order of the training samples |
 | `--queue NAME` | `capacity` | the Polaris queue |
 | `--walltime HH:MM:SS` | `14:00:00` | the time limit; 40 epochs take about 7.7 hours |
-| `--channels SET` | `nosoil` | `full` adds the two soil fields; or the name of your own config file (section 6.3) |
+| `--channels SET` | `nosoil` | `full` adds the two soil fields; or the path to your own config file, kept anywhere (section 6.3) |
 | `--hide-inputs A:B` | none | fields hidden from the inputs but still predicted (section 6.3) |
 | `--member NAME` | your user name | your folder under `members/` |
 | `--pack DIR`, `--venv DIR` | the December model's | other training data, or another Python environment |
@@ -168,7 +168,7 @@ simulation time, so each of these needs a new training run.
 |---|---|
 | **all channels**, including the two soil fields `SOILWATER_10CM` and `TSOI_10CM` (101 outputs) | `--channels full` |
 | **the standard set**, without the soil fields (99 outputs, as in the December model) | `--channels nosoil` (the default) |
-| **remove a field completely** (neither read nor predicted) | Copy `makani_sfno/polaris/e3sm_alldata_nosoil.yaml`, add the field to `dropped_channel_names`, delete it from `channel_names` (keeping the order), and lower `n_state_channels` by one per field. Pass the copy's name as `--channels <copy>.yaml`. The pack and statistics stay the same, and the launcher's `channel_subset_gate.py` stops the job if the list does not match the pack. |
+| **remove a field completely** (neither read nor predicted) | Copy `makani_sfno/polaris/e3sm_alldata_nosoil.yaml` to any directory you can write to, for example `members/<you>/configs/my_channels.yaml`. In the copy, rename the top-level key `e3sm_alldata_nosoil:` to the file's name (`my_channels:`), add the field to `dropped_channel_names`, delete it from `channel_names` (keeping the order), and lower `n_state_channels` by one per field. Pass it as `--channels <path to my_channels.yaml>`. The data and statistics stay the same. The script checks the key before submitting, and the launcher's `channel_subset_gate.py` stops the job if the list does not match the data. |
 | **hide an input but still predict it** | `--hide-inputs TMQ:PSL:TREFHT:RHREFHT` (colon-separated). The input is replaced by its long-term average at each grid point; the field is still predicted and still counts in the loss. The setting is saved in the run's config, so simulations apply it automatically. |
 | **stop a field counting in the loss** | Add it to `LOSS_ZERO_CHANNELS` in the script (keep `Z3_l15:Z3_l16:Z3_l17`). The field is still predicted. |
 
