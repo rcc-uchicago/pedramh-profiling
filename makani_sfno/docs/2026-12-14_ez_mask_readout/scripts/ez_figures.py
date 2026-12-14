@@ -10,6 +10,7 @@ step), so every per-member annual pattern RMSE here is the one the verdict used.
 Outputs (readable run names, runs/makani_eval/NAMES.md):
   figures/annual_rmse_e40_newdates.png, figures/annual_rmse_e15.png   12 channels, member median + min-max band
   figures/paired_change_final_decade.png                             99 channels x 4 comparisons, 95% CI
+  figures/z3_by_level.png                                            Z3 error by level; l15-l17 computed from T
   tables/paired_change_final_decade.{csv,md}                         every channel, every comparison
   tables/annual_rmse_headline.{csv,md}                               member-median level per arm, two spans
   tables/annual_rmse_<arm>.npz                                       (members, years, channels), display units
@@ -44,6 +45,20 @@ ARMS = {
     "E-eq-hooktrain-sfcdiag-e15": "E-eq-hooktrain-e15-sfcmask",
     "E-eq-hooktrain-fluxdiag-e15": "E-eq-hooktrain-e15-fluxmask",
 }
+# plain-language labels used in every figure and table (the code names are explained in the read-out's glossary)
+ROLE_LABEL = {"control": "Baseline", "sfcmask": "Surface inputs hidden", "fluxmask": "Flux inputs hidden"}
+CKPT_LABEL = {"e40_newdates": "epoch 40, alternative start dates", "e15": "epoch 15, standard start dates"}
+Z3_DIAG = ("Z3_l15", "Z3_l16", "Z3_l17")      # computed from temperature at every step in all three runs
+
+
+def label(arm):
+    return ROLE_LABEL[role(arm)]
+
+
+def ckpt(arm):
+    return "e40_newdates" if arm.endswith("e40N") else "e15"
+
+
 GROUPS = {"e40_newdates": ["E-eq-hooktrain-e40N", "E-eq-hooktrain-sfcdiag-e40N", "E-eq-hooktrain-fluxdiag-e40N"],
           "e15": ["E-eq-hooktrain-e15", "E-eq-hooktrain-sfcdiag-e15", "E-eq-hooktrain-fluxdiag-e15"]}
 PAIRS = [("E-eq-hooktrain-sfcdiag-e40N", "E-eq-hooktrain-e40N"), ("E-eq-hooktrain-fluxdiag-e40N", "E-eq-hooktrain-e40N"),
@@ -98,19 +113,19 @@ def fig_series(names, E, group, path):
             med = np.nanmedian(e, axis=0)
             c = COLOR[role(arm)]
             ax.fill_between(yrs, np.nanmin(e, axis=0), np.nanmax(e, axis=0), color=c, alpha=0.12, linewidth=0)
-            ax.plot(yrs, med, color=c, linewidth=1.6, label=ARMS[arm])
+            ax.plot(yrs, med, color=c, linewidth=1.6, label="%s  (%s)" % (label(arm), ARMS[arm]))
         unit = la.UNIT.get(ch, (1.0, "pack units"))[1]
-        tag = "  (input masked in sfcmask)" if ch in MASKED["sfcmask"] else \
-              "  (input masked in fluxmask)" if ch in MASKED["fluxmask"] else ""
+        tag = "  (hidden input in 'Surface inputs hidden')" if ch in MASKED["sfcmask"] else \
+              "  (hidden input in 'Flux inputs hidden')" if ch in MASKED["fluxmask"] else ""
         ax.set_title(ch + tag, fontsize=9, color=INK, loc="left")
         ax.set_ylabel(unit, fontsize=8, color=INK2)
         ax.axvspan(SPAN[0], SPAN[1] + 1, color="#f1f0ec", zorder=0)
         style(ax)
     h, lab = axes.flat[0].get_legend_handles_labels()
     fig.legend(h, lab, loc="upper center", bbox_to_anchor=(0.5, 0.962), ncol=3, frameon=False, fontsize=10)
-    fig.suptitle("Annual pattern RMSE vs the 2015-2044 climate, 30-yr rollouts (%s). Line = member median, band = "
-                 "min-max of 8 members; shaded years = final decade scored in the paired table" % group.replace(
-                     "_", " "), fontsize=10, color=INK, y=0.992)
+    fig.suptitle("Error of each year's average map vs the 2015-2044 climate, 30-year rollouts, %s. Lower is "
+                 "better. Line = median of 8 rollouts, band = their range; grey = final decade used in Figure 3"
+                 % CKPT_LABEL[group], fontsize=10, color=INK, y=0.992)
     fig.tight_layout(rect=(0, 0, 1, 0.925))
     fig.savefig(path, dpi=150)
     plt.close(fig)
@@ -154,10 +169,10 @@ def fig_paired(names, P, path):
             ax.annotate(names[j], (x[j], m[j]), xytext=(5, 6 if r % 2 == 0 else -12), textcoords="offset points",
                         fontsize=7, color=INK)
         n_lo, n_hi = int(sum(r["cls"] == "LOWER" for r in rows)), int(sum(r["cls"] == "HIGHER" for r in rows))
-        ax.set_title("%s  vs  %s:  %d channels lower, %d higher, %d n.s. (median %+.1f%%)"
-                     % (ARMS[a], ARMS[b], n_lo, n_hi, len(rows) - n_lo - n_hi, float(np.median(m))),
+        ax.set_title("%s vs Baseline, %s:  %d channels better, %d worse, %d no clear change (median %+.1f%%)"
+                     % (label(a), CKPT_LABEL[ckpt(a)], n_lo, n_hi, len(rows) - n_lo - n_hi, float(np.median(m))),
                      fontsize=9.5, color=INK, loc="left")
-        ax.set_ylabel("change in RMSE, %", fontsize=8, color=INK2)
+        ax.set_ylabel("change in error, %", fontsize=8, color=INK2)
         for k in range(1, len(names)):
             if var[k] != var[k - 1]:
                 ax.axvline(k - 0.5, color=GRID, linewidth=0.8, zorder=0)
@@ -168,63 +183,101 @@ def fig_paired(names, P, path):
     from matplotlib.lines import Line2D
     fig.legend([Line2D([], [], marker="o", linestyle="", color=INK2, markersize=5),
                 Line2D([], [], marker="o", linestyle="", markerfacecolor="white", markeredgecolor=INK2, markersize=5)],
-               ["filled = significant (95% CI excludes 0)", "hollow = not significant"],
+               ["filled = clear change (95% CI excludes 0)", "hollow = no clear change"],
                loc="upper center", bbox_to_anchor=(0.5, 0.982), ncol=2, frameon=False, fontsize=9)
-    fig.suptitle("Paired change in final-decade (2065-74) annual pattern RMSE, masked arm vs its control, 8 members "
-                 "paired by start date, 95% CI. Below 0 = masked arm better. Levels l00 (top) to l17 (surface) within "
-                 "each variable.", fontsize=10, color=INK, y=0.997)
+    fig.suptitle("Change in each channel's 30-year error vs Baseline, final decade 2065-74 (8 rollouts paired by "
+                 "start date, 95% CI). Below 0 = better than Baseline. Within each variable, levels run l00 (top) to "
+                 "l17 (surface).", fontsize=10, color=INK, y=0.997)
     fig.tight_layout(rect=(0, 0, 1, 0.965))
     fig.savefig(path, dpi=150)
     plt.close(fig)
 
 
+def fig_z3(names, E, path):
+    """Final-decade Z3 error at every level, l00 (top) to l17 (surface); l15-l17 are computed, not learned."""
+    sc = lc.scale(names)
+    yrs = np.asarray(la.YEARS)
+    sel = (yrs >= SPAN[0]) & (yrs <= SPAN[1])
+    lev = [n for n in names if n.startswith("Z3_l")]
+    k = np.arange(len(lev))
+    fig, axes = plt.subplots(1, 2, figsize=(14, 5.2), sharey=True)
+    for ax, g in zip(axes, GROUPS):
+        ax.axvspan(len(lev) - 3.5, len(lev) - 0.5, color="#f1f0ec", zorder=0)
+        ax.text(len(lev) - 2, 0.97, "computed from\ntemperature\n(not learned)", transform=ax.get_xaxis_transform(),
+                ha="center", va="top", fontsize=8, color=INK2)
+        for arm in GROUPS[g]:
+            e = E[arm][1]
+            v = [float(np.nanmedian(np.nanmean(e[:, sel, names.index(n)], axis=1)) * sc[names.index(n)]) for n in lev]
+            ax.plot(k, v, color=COLOR[role(arm)], linewidth=1.6, marker="o", markersize=4, label=label(arm))
+        ax.set_xticks(k)
+        ax.set_xticklabels([n.replace("Z3_", "") for n in lev], fontsize=7.5)
+        ax.set_yscale("log")
+        ax.set_title(CKPT_LABEL[g], fontsize=9.5, color=INK, loc="left")
+        ax.set_xlabel("Z3 level (l00 = model top, l17 = nearest the surface)", fontsize=8, color=INK2)
+        style(ax)
+    axes[0].set_ylabel("final-decade error, m (log scale)", fontsize=8, color=INK2)
+    axes[0].legend(frameon=False, fontsize=8, loc="lower left")
+    fig.suptitle("Geopotential height (Z3) error by level, 2065-74, median of 8 rollouts. In all three runs Z3_l15-l17 "
+                 "are not predicted by the network: they are recomputed from temperature at every step (hydrostatic).",
+                 fontsize=9.5, color=INK, y=0.99)
+    fig.tight_layout(rect=(0, 0, 1, 0.93))
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
+
+
+VERDICT = {"LOWER": "better", "HIGHER": "worse", "NS": "no clear change", "INSUFFICIENT": "too few members"}
+
+
 def write_tables(names, E, P, tdir):
     cols = ["channel"]
     for a, b in PAIRS:
-        k = ARMS[a]
-        cols += [k + " change %", k + " CI lo %", k + " CI hi %", k + " class"]
+        k = "%s, %s" % (label(a), CKPT_LABEL[ckpt(a)])
+        cols += [k + ": change %", k + ": CI lo %", k + ": CI hi %", k + ": class"]
     rows = []
     for i, c in enumerate(names):
         r = [c]
         for pr in PAIRS:
             t = P[pr][i]
             r += ["%+.2f" % (100 * t["mean"]), "%+.2f" % (100 * t["ci"][0]) if t["ci"] else "",
-                  "%+.2f" % (100 * t["ci"][1]) if t["ci"] else "", t["cls"]]
+                  "%+.2f" % (100 * t["ci"][1]) if t["ci"] else "", VERDICT[t["cls"]]]
         rows.append(r)
     with open(tdir / "paired_change_final_decade.csv", "w", newline="") as f:
         csv.writer(f).writerows([cols] + rows)
-    md = ["# Paired change in final-decade (2065-74) annual pattern RMSE vs the control, all 99 channels", "",
-          "Masked arm / control - 1, mean over 8 start-date-paired members, 95% CI. Controls: "
-          "E-eq-hooktrain-e40-newdates (e40 rows) and E-eq-hooktrain-e15 (e15 rows). LOWER = masked arm better.", "",
-          "| channel | " + " | ".join(ARMS[a] for a, _ in PAIRS) + " |", "|---|" + "---|" * len(PAIRS)]
+    md = ["# Change in each channel's 30-year error vs Baseline, final decade 2065-74, all 99 channels", "",
+          "Each cell: mean change over 8 rollouts paired by start date, [95% CI], and the verdict. Negative = better "
+          "than Baseline. Z3_l15-l17 are computed from temperature in all three runs (not learned).", "",
+          "| channel | " + " | ".join("%s<br>%s" % (label(a), CKPT_LABEL[ckpt(a)]) for a, _ in PAIRS) + " |",
+          "|---|" + "---|" * len(PAIRS)]
     for i, c in enumerate(names):
         cells = []
         for pr in PAIRS:
             t = P[pr][i]
             ci = "[%+.1f, %+.1f]" % (100 * t["ci"][0], 100 * t["ci"][1]) if t["ci"] else ""
-            cells.append("%+.1f%% %s %s" % (100 * t["mean"], ci, t["cls"] if t["cls"] != "NS" else "n.s."))
-        md.append("| %s | %s |" % (c, " | ".join(cells)))
+            cells.append("%+.1f%% %s %s" % (100 * t["mean"], ci, VERDICT[t["cls"]]))
+        md.append("| %s%s | %s |" % (c, " (from T)" if c in Z3_DIAG else "", " | ".join(cells)))
     open(tdir / "paired_change_final_decade.md", "w").write("\n".join(md) + "\n")
 
     sc = lc.scale(names)
     yrs = np.asarray(la.YEARS)
     spans = {"2045-49": (2045, 2049), "2065-74": SPAN}
     head = ["PS", "Z3_l12", "TREFHT", "RHREFHT", "PSL", "TMQ", "PRECT", "FSNT", "FSNTOA", "T_l17", "U_l17", "U_l04"]
-    hrows, mdl = [], ["# Member-median annual pattern RMSE vs the 2015-2044 climate, by arm", "",
-                      "| arm | span | " + " | ".join("%s (%s)" % (c, la.UNIT.get(c, (1, "pack"))[1]) for c in head)
-                      + " |", "|---|---|" + "---|" * len(head)]
+    hrows, mdl = [], ["# 30-year error by run: median over 8 rollouts of the yearly-map error vs the 2015-2044 "
+                      "climate (lower is better)", "",
+                      "| run | checkpoint | years | " + " | ".join("%s (%s)" % (c, la.UNIT.get(c, (1, "pack"))[1]) for c in head)
+                      + " |", "|---|---|---|" + "---|" * len(head)]
     for arm in ARMS:
         e = E[arm][1]
         for sp, (y0, y1) in spans.items():
             sel = (yrs >= y0) & (yrs <= y1)
             lv = [float(np.nanmedian(np.nanmean(e[:, sel, names.index(c)], axis=1)) * sc[names.index(c)])
                   for c in head]
-            hrows.append([ARMS[arm], sp] + ["%.4g" % v for v in lv])
-            mdl.append("| %s | %s | %s |" % (ARMS[arm], sp, " | ".join("%.3g" % v for v in lv)))
+            hrows.append([label(arm), CKPT_LABEL[ckpt(arm)], ARMS[arm], sp] + ["%.4g" % v for v in lv])
+            mdl.append("| %s | %s | %s | %s |" % (label(arm), CKPT_LABEL[ckpt(arm)], sp,
+                                                   " | ".join("%.3g" % v for v in lv)))
         np.savez_compressed(tdir / ("annual_rmse_%s.npz" % ARMS[arm]), rmse=e * sc[None, None], years=yrs,
                             channels=np.array(names), members=np.array(E[arm][0]))
     with open(tdir / "annual_rmse_headline.csv", "w", newline="") as f:
-        csv.writer(f).writerows([["arm", "span"] + head] + hrows)
+        csv.writer(f).writerows([["run", "checkpoint", "code name", "years"] + head] + hrows)
     open(tdir / "annual_rmse_headline.md", "w").write("\n".join(mdl) + "\n")
 
 
@@ -249,6 +302,7 @@ def main():
     for g in GROUPS:
         fig_series(names, E, g, fdir / ("annual_rmse_%s.png" % g))
     fig_paired(names, P, fdir / "paired_change_final_decade.png")
+    fig_z3(names, E, fdir / "z3_by_level.png")
     write_tables(names, E, P, tdir)
     print("EZ_FIGURES_OK out=%s" % out)
     return 0

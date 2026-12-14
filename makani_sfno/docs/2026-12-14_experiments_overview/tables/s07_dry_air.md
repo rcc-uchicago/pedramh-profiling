@@ -1,0 +1,5 @@
+| model | compared with | median change | channels better / worse / no clear change | stable rollouts | surface pressure | 2-m temperature | precipitation | height of level 12 (about 500 hPa) | east-west wind, level 4 (stratosphere) |
+|---|---|---|---|---|---|---|---|---|---|
+| Dry air corrected in rollouts, lowest three Z3 levels recomputed in rollouts, epoch 15 | Dry air fixed in training, lowest three Z3 levels recomputed in rollouts, epoch 15 | +1.1% | 6 / 20 / 73 | 8 of 8 | -4% | +11% | +1% ~ | +2% ~ | -10% ~ |
+| Dry air corrected in rollouts, lowest three Z3 levels recomputed in rollouts, epoch 23 | Dry air fixed in training, lowest three Z3 levels recomputed in rollouts, epoch 23 | +0.4% | 12 / 15 / 72 | 8 of 8 | -1% ~ | +5% | +0% ~ | +1% ~ | -26% |
+| Dry air corrected in rollouts, lowest three Z3 levels recomputed in rollouts, epoch 15 | Dry air fixed in training, lowest three Z3 levels recomputed in rollouts, epoch 40 (previous best) | +6.9% | 4 / 60 / 35 | 8 of 8 | +11% | +19% | +8% | +8% | -22% |

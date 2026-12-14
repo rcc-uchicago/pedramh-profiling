@@ -1,138 +1,194 @@
-# Masking surface or flux inputs in the E-eq-hooktrain recipe — 30-year read-out (2026-12-14)
+# Does the model need its surface or flux channels as inputs? — 30-year read-out (2026-12-14)
 
-**Jobs:**
-- analysis: debug 8059781, `EZ_ANALYSIS_OK`;
-- figures and tables: debug 8060508, `EZ_FIGURES_OK` (a layout re-run of 8060491).
+## In one paragraph
 
-Nothing was re-rolled. Every arm's recomputed RMSEs reproduce its results.json exactly (max rel 0.0), and the
-figures' paired changes equal the analysis's (max abs 0.0). This read-out is descriptive. The pre-registered verdict
-stays `EZ_READOUT_OK FLUXDIAG=WORSE SFCDIAG=WORSE` (`readout/readout.txt`). Each arm has one training seed (seed 1).
+We trained three versions of the same makani model from scratch. They are identical except for which inputs the
+network is allowed to read:
+- **Baseline** reads everything;
+- **Surface inputs hidden** cannot read four near-surface fields (TMQ, PSL, TREFHT, RHREFHT);
+- **Flux inputs hidden** cannot read the two top-of-atmosphere radiation fluxes (FSNT, FSNTOA).
 
-## Arms
+All three still *predict* every channel, including the hidden ones. In all three, the three geopotential-height
+levels nearest the surface (**Z3_l15, Z3_l16, Z3_l17**) are not learned at all: they are recomputed from temperature
+at every step.
 
-Names follow `runs/makani_eval/NAMES.md`; old labels are in brackets.
+Over 30-year rollouts:
+- **Surface inputs hidden** has the better climate, broadly. Its biggest gains are in the very fields it cannot read
+  (TREFHT and RHREFHT 12–16% better).
+- **Flux inputs hidden** gains nothing, and is mildly worse at the final checkpoint.
 
-| run (training) | what differs from the control | rolled as |
-|---|---|---|
-| **E-eq-hooktrain** [EZ] | control: E route, Z3 l15–17 diagnosed in training, 40 epochs | `E-eq-hooktrain-e40-newdates`, `E-eq-hooktrain-e15` |
-| **E-eq-hooktrain-sfcmask** [EZ-sfcdiag, SD] | inputs TMQ, PSL, TREFHT, RHREFHT masked to their time mean | `…-e40-newdates-sfcmask`, `…-e15-sfcmask` |
-| **E-eq-hooktrain-fluxmask** [EZ-fluxdiag, FD] | inputs FSNT, FSNTOA masked | `…-e40-newdates-fluxmask`, `…-e15-fluxmask` |
+The pre-registered verdict calls both WORSE. For Surface inputs hidden that rests on a single number: its 6-hour
+weather error for the mass variables is 1.0309× Baseline, against a limit of 1.03.
 
-A masked channel is still predicted and scored. The network just never reads it as an input. Each arm was rolled at
-two checkpoints, with 8 members each, for 30 years of perpetual 2049 forcing:
-- **e40-newdates** is the final epoch (checkpoint v39), on the alternative start dates;
-- **e15** is checkpoint v14, on the standard start dates.
+## The three runs
+
+| label in this read-out | code name | what the network can read | what it predicts |
+|---|---|---|---|
+| **Baseline** | `E-eq-hooktrain` [EZ] | all inputs | all 99 channels |
+| **Surface inputs hidden** | `E-eq-hooktrain-sfcmask` [EZ-sfcdiag, SD] | all inputs except TMQ, PSL, TREFHT, RHREFHT | all 99 channels |
+| **Flux inputs hidden** | `E-eq-hooktrain-fluxmask` [EZ-fluxdiag, FD] | all inputs except FSNT, FSNTOA | all 99 channels |
+
+"Hidden" means the input slot is filled with that field's long-term average at each grid point, so the network sees
+no information in it. The field is still an output and is still in the loss.
+
+Everything else is shared by all three runs:
+- trained from scratch for 40 epochs, seed 1, 4 nodes, fp32;
+- the same data (99 channels), the same equal loss weights, and the same schedule.
+
+### What the code name means, part by part
+
+| part | meaning |
+|---|---|
+| `E` | The "E route" for dry-air mass. Training has **no** dry-air mass constraint. During rollouts, a correction keeps the global dry-air mass fixed. (The other route, `D`, enforces it during training.) |
+| `eq` | **Equal loss weights**: each of the 99 channels counts 1/99. |
+| `hooktrain` | **Z3_l15–l17 are not learned.** At every step, in training and in rollouts, these three near-surface geopotential heights are replaced by a hydrostatic calculation from temperature. Their loss weight is 0. (`hookinf`, used in older runs, does this only in rollouts.) |
+| `sfcmask` / `fluxmask` | The hidden inputs (above). |
+| `e40` / `e15` | The checkpoint rolled out: after 40 epochs (final) or after 15. |
+| `newdates` | The 8 rollouts start on the alternative set of start dates; without it, the standard set. |
+
+### Z3: which levels are removed
+
+| Z3 level | in all three runs |
+|---|---|
+| l00–l14 | predicted by the network, as usual |
+| **l15, l16, l17** | **not predicted**: recomputed from temperature at every step; zero loss weight |
+
+Each run's training config confirms this (`Z3_HYPSO_LEVELS=15:16:17`, `loss_zero_channels`
+[Z3_l15, Z3_l16, Z3_l17]). Every rollout ran with the same hook, and its logs show it active. Figure 4 shows the
+error at every Z3 level.
+
+## How the runs were compared
+
+- Each checkpoint was rolled out **8 times for 30 years** (2045–2074, with the forcing held at 2049).
+- For each year we averaged the rollout's maps and measured how far that yearly map is from the **2015–2044 climate**:
+  an area-weighted RMSE, one number per channel per year. Lower is better.
+- The comparison uses the **final decade, 2065–74**. Each rollout is compared with the Baseline rollout that started
+  on the same date, giving 8 pairs and a 95% CI.
+- A channel counts as **better** or **worse** only if its CI excludes zero; otherwise **no clear change**.
+
+There are two checkpoints per run:
+- **epoch 40**, the final model, on the alternative start dates;
+- **epoch 15**, on the standard start dates.
 
 ## Results
 
-**The sfcmask run had the better 30-year climate at both checkpoints, and the gain was broad.** We paired each
-member with the control member that started on the same date. We then compared the annual pattern RMSE against the
-2015–2044 climate over the final decade (2065–74), per channel, with a 95% CI. As Table 1 and Figure 3 show:
-- `E-eq-hooktrain-e40-newdates-sfcmask` lowered the median channel by −1.8%, with 22 channels lower and 6 higher;
-- `E-eq-hooktrain-e15-sfcmask` lowered it by −3.2%, with 46 lower and 7 higher.
+**Surface inputs hidden had a better 30-year climate at both checkpoints.** As Table 1 and Figure 3 show:
+- at epoch 40 the median channel's error fell by 1.8%, with 22 channels better and 6 worse;
+- at epoch 15 it fell by 3.2%, with 46 better and 7 worse.
 
-The masked channels improved most:
-- TREFHT changed by −12.1% [−14.8, −9.4] at e40 and by −14.5% at e15;
-- RHREFHT changed by −12.0% at e40 and by −16.5% at e15;
-- PSL and TMQ were n.s. at e40, and −12.9% and −9.1% at e15.
+The hidden fields themselves improved most:
+- TREFHT was 12.1% better [9.4, 14.8] at epoch 40 and 14.5% better at epoch 15;
+- RHREFHT was 12.0% better at epoch 40 and 16.5% better at epoch 15;
+- PSL and TMQ showed no clear change at epoch 40, and were 12.9% and 9.1% better at epoch 15.
 
-Figure 1 shows the TREFHT and RHREFHT gap is there from the first year and holds for all 30. Therefore the
-model did not need those fields as inputs. It predicted them better over 30 years when it had to infer them from the
-rest of the state.
+Figure 1 shows the TREFHT and RHREFHT gap opening in the first year and holding for all 30. Therefore the model did
+not need these four fields as inputs. It predicted them better when it had to work them out from the rest of the
+atmosphere.
 
-| comparison (final decade 2065–74) | median Δ | lower | higher | n.s. | PS | TREFHT | Z3_l12 |
+| comparison with Baseline, final decade 2065–74 | median change | better | worse | no clear change | PS | TREFHT | Z3_l12 |
 |---|---|---|---|---|---|---|---|
-| E-eq-hooktrain-e40-newdates-sfcmask vs E-eq-hooktrain-e40-newdates | −1.8% | 22 | 6 | 71 | −0.7% n.s. | −12.1% | −4.8% |
-| E-eq-hooktrain-e15-sfcmask vs E-eq-hooktrain-e15 | −3.2% | 46 | 7 | 46 | −5.3% | −14.5% | −4.4% |
-| E-eq-hooktrain-e40-newdates-fluxmask vs E-eq-hooktrain-e40-newdates | +2.7% | 1 | 36 | 62 | +5.0% | −0.9% n.s. | −0.7% n.s. |
-| E-eq-hooktrain-e15-fluxmask vs E-eq-hooktrain-e15 | −0.0% | 3 | 15 | 81 | +3.0% n.s. | +1.8% n.s. | −0.4% n.s. |
+| Surface inputs hidden, epoch 40 | −1.8% | 22 | 6 | 71 | −0.7% (no clear change) | −12.1% | −4.8% |
+| Surface inputs hidden, epoch 15 | −3.2% | 46 | 7 | 46 | −5.3% | −14.5% | −4.4% |
+| Flux inputs hidden, epoch 40 | +2.7% | 1 | 36 | 62 | +5.0% | −0.9% (no clear change) | −0.7% (no clear change) |
+| Flux inputs hidden, epoch 15 | −0.0% | 3 | 15 | 81 | +3.0% (no clear change) | +1.8% (no clear change) | −0.4% (no clear change) |
 
-Table 1. Paired change in annual pattern RMSE vs the 2015–2044 climate (masked / control − 1), mean over 8 paired
-members. The class comes from each channel's 95% CI. In the first window, 2045–49, the e40 sfcmask comparison is
-mostly n.s. (95/99 channels): the advantage builds up over the rollout. Every channel is in
-`tables/paired_change_final_decade.{md,csv}`, and member-median levels by arm are in `tables/annual_rmse_headline.md`.
+Table 1. The change in each channel's 30-year error relative to Baseline (negative = better), averaged over 8 paired
+rollouts. In the first five years (2045–49), the epoch-40 comparison shows no clear change for 95 of 99 channels: the
+advantage builds up over the rollout.
 
-**The sfcmask run's large losses were all in the upper levels (l00–l05).** Its 6 higher channels at e40 were:
+**Surface inputs hidden lost ground only in the upper atmosphere.** Its 6 worse channels at epoch 40 were:
 - U_l04 +32%;
 - RELHUM_l05 +15%;
 - T_l00 +13%;
 - T_l03 +12%;
-- RELHUM_l15 and RELHUM_l16, each +2–3%.
+- RELHUM_l15 and RELHUM_l16, +2–3% each.
 
-At e15 the same channels rose further: U_l04 +102%, U_l01 +68% and T_l00 +44%.
+At epoch 15, U_l04 was +102%, U_l01 +68% and T_l00 +44%. Flux inputs hidden shows the same upper-level pattern.
 
-The fluxmask run shows the same upper-level signature. At e15 its top three were T_l00 +63%, U_l04 +57% and
-RELHUM_l05 +31%, and at e40 U_l02 rose by +52%. Neither masked group feeds those levels directly.
+The two checkpoints differ in Figure 1 and Figure 2:
+- **at epoch 40** the U_l04 medians stay close to Baseline's, and one rollout spikes;
+- **at epoch 15** both masked runs sit at about 3 m/s all 30 years, against about 1.3 m/s for Baseline.
 
-The two checkpoints show this signature differently:
-- **At e40** (Figure 1) the U_l04 medians stay close to the control. The +32% comes mostly from one sfcmask member
-  that spikes to ~8 m/s.
-- **At e15** (Figure 2) the gap is systematic. Both masked runs sit at ~3 m/s for all 30 years, against ~1.3 m/s for
-  the control, from the first year on.
+This score cannot tell whether that is worse. It measures distance from the *average* climate, so a model with a
+real stratospheric oscillation (the QBO) is penalised for the oscillation's year-to-year swings, and a model with a
+weak or frozen QBO scores *better*. We hypothesize that the upper-level differences reflect the QBO, not damage from
+the hidden inputs. A QBO check of the epoch-15 rollouts and the seed-2 runs (below) would test it.
 
-This score cannot say whether that is worse. It is RMSE against the 2015–2044 mean climate, so a run with a real QBO
-is penalised for the oscillation's year-to-year anomalies, and a run whose QBO is weak or frozen scores *lower*.
-Stratospheric U error is already known to act mostly as a QBO proxy (`runs/makani_eval/channel_stats_2026-12-01/`).
+**Flux inputs hidden was mildly worse at epoch 40.** As Table 1 shows:
+- 36 channels were worse and 1 better, with a median of +2.7%;
+- PS was 5.0% worse [1.4, 8.7];
+- FSNT and FSNTOA themselves showed no clear change (−0.4% each).
 
-We hypothesize that the upper-level differences reflect QBO amplitude or phase, not a defect caused by the mask. The
-QBO periods at e40 are: control 35.7 months (amplitude 16.3), sfcmask 31.3 (14.1), fluxmask 48.7 (18.0). E3SM's own
-period is ~24 months.
+At epoch 15 it was indistinguishable from Baseline. Therefore the network predicts the two fluxes just as well without
+reading them, but hiding them made the rest of the climate slightly worse at the final checkpoint.
 
-Two things would test this hypothesis:
-- a QBO diagnostic of the e15 rolls, which the readout does not report;
-- the seed-2 runs, `E-eq-hooktrain-e60-seed2` (preemptable 8059774) and `E-eq-hooktrain-sfcmask-e60-seed2`
-  (capacity 8059773).
+**No run drifted.** In every run and window the global-average offset was at most 6.3% of the error (`gmbias/`).
+The differences above are in the spatial pattern, not a global warming, cooling or drying.
 
-**The fluxmask run was worse at e40, broadly but mildly.** As Table 1 shows, 36 channels were higher against 1 lower,
-the median change was +2.7% and PS rose by +5.0% [+1.4, +8.7]. Its own masked channels were unchanged: FSNT −0.4% and
-FSNTOA −0.4%, both n.s. At e15 it was indistinguishable from the control (median −0.0%, 81/99 n.s.). Therefore the
-network predicts the two TOA fluxes equally well without reading them. Withholding them made the rest of the climate
-worse at the final checkpoint.
+## Why the verdict says WORSE for both
 
-**No run had a material global-mean bias.** In every arm and window the global offset was at most 6.3% of the pattern
-MSE (fluxmask Z3_l12, 2070–74; `gmbias/results.txt`). At e40 the sfcmask run's Z3_l12 offset was smaller than the
-control's (+0.60 m vs +0.97 m). It carried a slightly dry PRECT (−0.021 mm/day vs +0.004) and a moister TMQ
-(+0.051 kg/m² vs +0.028), each ≤1.3% of the MSE. Therefore the RMSE changes above are pattern changes, not drifts or
-offsets.
+The pre-registered rule (`PREREG.md`, written before any rollout) calls a masked run **BETTER** only if both of these
+hold:
+1. its 30-year total error is lower than Baseline's by more than the noise margin (log ratio ≤ −0.140);
+2. it clears **the bar**:
+   - no class of channels is worse by more than 5%;
+   - the QBO is not degraded;
+   - PS error ≤ 1.05× Baseline's;
+   - **6-hour and 24-hour weather error ≤ 1.03× Baseline's for every class.**
+
+| condition | Surface inputs hidden | Flux inputs hidden |
+|---|---|---|
+| 30-yr total error (log ratio vs Baseline; BETTER needs ≤ −0.140) | **−0.254** ✅ | +0.373 ❌ |
+| no class worse by > 5% | ✅ | ❌ (stratosphere +0.189, troposphere +0.052) |
+| QBO not degraded | ✅ | ❌ (period 48.7 months, no clear oscillation) |
+| PS error ≤ 1.05× | ✅ (1.15 vs 1.16 hPa) | ✅ (1.21 vs 1.16 hPa) |
+| weather, every class ≤ 1.03× at 6 h and 24 h | ❌ **mass at 6 h: 1.0309** (24 h: 1.0050) | ✅ |
+| **verdict** | **WORSE** | **WORSE** |
+
+Surface inputs hidden misses BETTER by 0.0009 on one weather ratio. The rule is applied as written: the limit is not
+moved after seeing the data. It is a near miss, and the seed-2 run will show whether the 6-hour mass gap is real.
 
 ## Figures
 
 ![Figure 1](figures/annual_rmse_e40_newdates.png)
 
+**Figure 1.** Error of each year's average map, 2045–2074, for 12 channels, at epoch 40 (alternative start dates).
+Line = median of 8 rollouts, band = their range, grey = the final decade used in Figure 3. Blue = Baseline, orange =
+Surface inputs hidden, green = Flux inputs hidden.
+
 ![Figure 2](figures/annual_rmse_e15.png)
+
+**Figure 2.** The same at epoch 15.
 
 ![Figure 3](figures/paired_change_final_decade.png)
 
+**Figure 3.** All 99 channels: the change in error relative to Baseline, final decade, with 95% CIs. Filled = clear
+change. Below zero = better.
 
-- **Figure 1** — `figures/annual_rmse_e40_newdates.png`. Annual pattern RMSE, 2045–2074, for 12 channels, at the
-  e40-newdates checkpoint. Line = member median, band = min–max over 8 members, shaded = the scored final decade.
-  Blue = control, orange = sfcmask, green = fluxmask.
-- **Figure 2** — `figures/annual_rmse_e15.png`. The same at e15.
-- **Figure 3** — `figures/paired_change_final_decade.png`. All 99 channels, four comparisons, with 95% CIs. Filled
-  = significant. Within each variable, levels run from l00 (top) to l17 (surface).
+![Figure 4](figures/z3_by_level.png)
+
+**Figure 4.** Z3 error at every level, final decade. The shaded levels, l15–l17, are recomputed from temperature in
+all three runs.
+
+## Tables
+
+- `tables/paired_change_final_decade.md` (and `.csv`): every channel, every comparison, with CI and verdict.
+- `tables/annual_rmse_headline.md` (and `.csv`): each run's error for 12 key channels, first five years and final
+  decade.
 
 ## Limits
 
-- **One training seed per run.** The e40/e15 agreement shows the effect survives a different checkpoint and different
-  start dates within one training run, not a different run. The seed-2 runs are the test.
-- **Weather is outside this read-out.** The sfcmask run's `SFCDIAG=WORSE` comes from its failure on R2 and from the
-  6-hour weather check on the mass class (median RMSE ratio vs control 1.031 at 6 h, 1.005 at 24 h).
-- **The upper-level U/T differences are not interpretable from this score alone.** RMSE against the mean climate
-  penalises a real QBO. A QBO read of the e15 rolls has not been done.
-
-## Verdict
-
-**Masking the surface-state inputs (`E-eq-hooktrain-sfcmask`) gives a broadly better 30-year climate, with the
-largest gains in the very fields it no longer reads. It costs some short-lead mass accuracy. Its higher upper-level U/T
-error may reflect a different QBO rather than a defect; that is untested. Masking the TOA fluxes (`E-eq-hooktrain-fluxmask`) buys nothing and makes the e40
-climate worse.**
-
-The pre-registered `SFCDIAG=WORSE` rests on R2 and the 6-hour mass check, not on the long-roll climate. Whether to
-accept that trade is the user's call. The seed-2 runs will show whether either side of it is real.
+- **One training seed per run.** Two checkpoints agreeing is not two seeds. Seed-2 runs are queued:
+  - Baseline: `E-eq-hooktrain-e60-seed2`, preemptable 8059774;
+  - Surface inputs hidden: `E-eq-hooktrain-sfcmask-e60-seed2`, capacity 8059773.
+- **The upper-level differences are not interpretable from this score.** It penalises a real QBO. A QBO check of the
+  epoch-15 rollouts has not been done.
 
 ## Reproduce
 
-Copies of these scripts are in `scripts/`. The run directory is
-`runs/makani_eval/ez_fluxdiag_2026-12-04/`, with the analysis outputs in `analysis/`. Submit them from `eval-protocol/makani_sfno/`:
-- `qsub polaris_ez_analysis.pbs` (paired compare + global bias);
-- `qsub polaris_ez_figures.pbs` (`ez_figures.py`: figures and tables).
+These jobs re-rolled nothing, and every recomputed number matches the original roll results exactly:
+- analysis: debug 8059781, `EZ_ANALYSIS_OK`;
+- figures and tables: debug 8060508 and its re-run, `EZ_FIGURES_OK`.
+
+Scripts are in `scripts/`; submit them from `eval-protocol/makani_sfno/`. The run directory is
+`runs/makani_eval/ez_fluxdiag_2026-12-04/`, and the code-name glossary is `runs/makani_eval/NAMES.md`.

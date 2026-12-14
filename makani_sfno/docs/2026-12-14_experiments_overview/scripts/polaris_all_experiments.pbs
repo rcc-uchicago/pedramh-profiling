@@ -1,0 +1,55 @@
+#!/bin/bash -l
+#PBS -N all_experiments
+#PBS -A lighthouse-uchicago
+#PBS -q debug
+#PBS -l select=1:system=polaris
+#PBS -l place=scatter
+#PBS -l filesystems=home:eagle
+#PBS -l walltime=00:50:00
+#PBS -r y
+#PBS -j oe
+# ============================================================================
+# Every makani 30-year rollout experiment on one scale, grouped into studies (the user, 2026-12-14). CPU only,
+# descriptive, nothing re-rolled. all_experiments.py: A0 = each experiment reproduces its results.json.
+# Outputs: ${O}/{figures,tables,cache}/. Submit from eval-protocol/makani_sfno/:
+#   qsub -o "$T/" "$T/polaris_all_experiments.pbs"                PASS = ALL_EXPERIMENTS_OK
+# ============================================================================
+
+# Env bootstrap copied verbatim from polaris_longroll_arm.pbs (itself verbatim from polaris/polaris_climate_run.pbs;
+# CLAUDE.md, "Writing a new submission script").
+cd "${PBS_O_WORKDIR}" || exit 2
+MAKANI_ROOT="$(cd "${PBS_O_WORKDIR}" && pwd)"
+if [ ! -d "${MAKANI_ROOT}/src/sfno_inference" ]; then
+    MAKANI_ROOT="$(cd "${PBS_O_WORKDIR}/.." && pwd)"
+fi
+REPO="$(cd "${MAKANI_ROOT}/.." && pwd)"
+
+# shellcheck disable=SC1091
+source "${REPO}/polaris_env.sh" || exit 2
+# shellcheck disable=SC1091
+source "${MAKANI_ROOT}/polaris/polaris_makani_env.sh" || exit 2
+
+if [ ! -x "${SFNO_VENV}/bin/python" ]; then
+    echo "ERROR SFNO_VENV_MISSING: ${SFNO_VENV}"
+    exit 3
+fi
+# shellcheck disable=SC1091
+source "${SFNO_VENV}/bin/activate"
+export PYTHONNOUSERSITE=1
+export PYTHONPATH="${MAKANI_ROOT}/src:${PYTHONPATH:-}"
+export HDF5_USE_FILE_LOCKING=FALSE
+PY="${SFNO_VENV}/bin/python"
+# --- end of the verbatim block ---
+
+T=/eagle/projects/lighthouse-uchicago/members/mehta5/runs/makani_eval/experiments_overview_2026-12-14
+O="${T}"
+mkdir -p "${O}/logs"
+echo "=== all_experiments: $(date -Iseconds) host=$(hostname) PBS_JOBID=${PBS_JOBID} ==="
+echo "  sha256 $(sha256sum "${T}/all_experiments.py" | cut -c1-16)  all_experiments.py"
+env CUDA_VISIBLE_DEVICES="" OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 MPLCONFIGDIR="${O}/logs/.mpl" \
+    timeout 45m "${PY}" "${T}/all_experiments.py" --out-dir "${O}" --workers 8 > "${O}/logs/all_experiments.log" 2>&1
+rc=$?
+grep -E '^(SECTION|ALL_EXPERIMENTS_OK|ERROR|Traceback)' "${O}/logs/all_experiments.log" | cut -c1-400
+tail -5 "${O}/logs/all_experiments.log"
+[ "${rc}" -eq 0 ] || echo "ERROR ALL_EXPERIMENTS rc=${rc}"
+echo "=== all_experiments done $(date -Iseconds) ==="
