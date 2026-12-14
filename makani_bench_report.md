@@ -18,7 +18,7 @@ The report has two parts:
   four-node configuration we train with now.
 
 Every number comes from **one run per configuration**; none is an average over repeats. The raw data are in
-`$MEMBER_ROOT/bench/` (`makani_multinode_scaling.csv`, `makani_production.csv`, `makani_spatial.csv`) and in the job
+`/eagle/projects/lighthouse-uchicago/members/mehta5/bench/` (`makani_multinode_scaling.csv`, `makani_production.csv`, `makani_spatial.csv`) and in the job
 logs `makani_sfno/makani_mn_scaling.o<job>`. The longer narrative behind each result is in `CHANGELOG.md`.
 
 ## Summary
@@ -1001,7 +1001,7 @@ the 30-year production pack (43,800 samples) covers 182.
 | Study 2, old-plugin ladder | 7554222, 7554241, 7554216, 7564288 | same |
 | Study 2, new-plugin ladder | 7564184, 7564264, 7564185, 7564137 | same |
 | Study 2, warmup-free ladder | 7564492, 7564493, 7564555, 7564566 | same |
-| Study 3, 128-node run | **7566145** | `.o7566145` and `$MEMBER_ROOT/runs/makani_mn_scaling/prod128_alldata_v2.log` |
+| Study 3, 128-node run | **7566145** | `.o7566145` and `/eagle/projects/lighthouse-uchicago/members/mehta5/runs/makani_mn_scaling/prod128_alldata_v2.log` |
 | Study 3, 8-node pair | 7565972 | same |
 | Studies 4–7 | 7580084, 7580122, 7580127, 7580162, 7580297, 7580312, 7580338, 7580404, 7580362, 7582088, 7585983, 7590355, 7580482, 7580507 | same |
 | Study 8 | 7584861, 7584961, 7585026, 7585996, 7586382–7586384, 7587738–7587742, 7587776–7587779 | same |

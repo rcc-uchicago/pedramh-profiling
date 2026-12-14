@@ -36,14 +36,18 @@ that hides four surface variables from the network's inputs is a real improvemen
 
 ## 3. Data
 
-The E3SM data are not in this repository. On Polaris, `source polaris_env.sh` exports `$MEMBER_ROOT`, `$E3SM_ROOT` and
-the other paths every script uses.
+The E3SM data are not in this repository. They live on Eagle:
 
 | what | path on Polaris |
 |---|---|
-| E3SM archive (HDF5) | `$E3SM_ROOT/h5/plev_data` |
-| makani training pack (101 fields; train 2015–2044, validation 2045–2047, test 2048–2049) | `$MEMBER_ROOT/data/e3sm_makani_alldata_production` |
-| makani training runs and checkpoints | `$MEMBER_ROOT/runs/makani_mn_scaling/e3sm_mn_scaling/<run>/` |
+| E3SM archive (HDF5) | `/eagle/lighthouse-uchicago/members/jesswan/AI4SRM/data/E3SMv3_SSP245AMIP_CTL_SST0051_REST0101/h5/plev_data` |
+| makani training pack (101 fields; train 2015–2044, validation 2045–2047, test 2048–2049) | `/eagle/projects/lighthouse-uchicago/members/mehta5/data/e3sm_makani_alldata_production` |
+| makani training runs and checkpoints | `/eagle/projects/lighthouse-uchicago/members/mehta5/runs/makani_mn_scaling/e3sm_mn_scaling/<run>/` |
+| training timing tables | `/eagle/projects/lighthouse-uchicago/members/mehta5/bench/` |
+
+`source polaris_env.sh` sets the same paths as `$E3SM_ROOT` (the E3SM archive) and `$MEMBER_ROOT` (your own
+directory under `members/`; the paths above are for `mehta5`). The scripts use these variables, so they work for any
+member.
 
 Each training config sets the data paths and the normalisation statistics; the launcher fills them in from `PACK`.
 
@@ -88,8 +92,9 @@ Three things silently produce wrong output if ignored:
 The best checkpoint is epoch 40 of the December model:
 
 ```bash
-RUN=$MEMBER_ROOT/runs/makani_mn_scaling/e3sm_mn_scaling/ez_z3diag_4n_b32_e40_scratch_fp32_nf4_seed1
+RUN=/eagle/projects/lighthouse-uchicago/members/mehta5/runs/makani_mn_scaling/e3sm_mn_scaling/ez_z3diag_4n_b32_e40_scratch_fp32_nf4_seed1
 CKPT=$RUN/training_checkpoints/ckpt_mp0_v39.tar     # v39 = epoch 40 (file numbers start at 0)
+OUT=<a directory of your own>                       # where the averaged weights and the simulation are written
 ```
 
 On a compute node, with the environment from section 4, first extract the averaged (EMA) weights, which are the ones
@@ -112,26 +117,35 @@ python -m torch.distributed.run --standalone --nproc_per_node=1 scripts/climate_
 - For an ensemble, run several members with different `--start` frames, for example `1092 + 16 × i`, which is how our
   30-year tests pick their 8 start dates.
 - The 30-year simulations in the overview go past 2049 by repeating the 2049 forcing. They use a wrapper outside this
-  repository, `runs/makani_eval/longroll_2026-11-11/longroll_rollout.py`.
+  repository, `/eagle/projects/lighthouse-uchicago/members/mehta5/runs/makani_eval/longroll_2026-11-11/longroll_rollout.py`.
 
 ### 6.2 Train the Same Model Again
 
+The whole recipe is in [`makani_sfno/polaris/submit_december_model.sh`](makani_sfno/polaris/submit_december_model.sh),
+so a new run needs only a name:
+
 ```bash
 cd makani_sfno
-qsub -q capacity -l select=4:system=polaris -l walltime=14:00:00 -v "\
-TARGET_NODES=4,HPAR=1,WPAR=1,LOCAL_BATCH=2,FULL=1,EPOCHS=40,EVAL_SAMPLES=512,WANDB=0,RUN_NUM=<new_run_name>,\
-LR=2.0E-3,BETA2=0.95,MAX_GRAD_NORM=32,SCHED=CosineAnnealingWarmRestarts,SCHED_T0=20,SCHED_TMULT=1,\
-SCHED_MIN_LR=1.0E-6,WARMUP_EPOCHS=3,LR_START=0.01,CKPT_VERSIONS=250,EMA=1,EMA_DECAY=0.9995,\
-CONFIG_YAML=e3sm_alldata_nosoil.yaml,PACK=$MEMBER_ROOT/data/e3sm_makani_alldata_production,AMP_MODE=none,\
-MULTISTEP=5,SEED=1,Z3_HYPSO_LEVELS=15:16:17,LOSS_ZERO_CHANNELS=Z3_l15:Z3_l16:Z3_l17,\
-MAKANI_SCALING_CSV=$MEMBER_ROOT/bench/makani_production.csv" \
-     polaris/polaris_makani_multinode_scaling.pbs
+DRY_RUN=1 bash polaris/submit_december_model.sh <new_run_name>   # print the qsub command, without submitting
+bash polaris/submit_december_model.sh <new_run_name>             # submit
 ```
 
-`Z3_HYPSO_LEVELS` builds the height fix into training, and `LOSS_ZERO_CHANNELS` gives those three heights zero
-weight in the loss. `MAKANI_SCALING_CSV` sends the timing row to the production table instead of the scaling-study
-table. The training speedups (`LOADER_STATE_SLICE`, `FAST_TRAIN_STEP`, `NO_HOST_SYNC_FWD`) are on by default. Training finishes in about 7.7 hours. The job may then sit idle at exit until the time limit;
-once the last checkpoint and the line `Total training time` are in the log, it is safe to cancel with `qdel`.
+The run is written to
+`/eagle/projects/lighthouse-uchicago/members/mehta5/runs/makani_mn_scaling/e3sm_mn_scaling/<new_run_name>`. The
+script refuses a name that already exists, because the launcher would resume that run instead of starting a new one.
+Each setting in the script has a comment saying what it does. A few can be changed from the command line without
+editing the script:
+
+```bash
+SEED=2 bash polaris/submit_december_model.sh december_seed2                   # a second seed
+EPOCHS=60 WALL=20:00:00 bash polaris/submit_december_model.sh december_e60    # three learning-rate cycles
+QUEUE=preemptable bash polaris/submit_december_model.sh december_preempt      # another queue
+INPUT_MASK_CHANNELS=TMQ:PSL bash polaris/submit_december_model.sh december_hide2   # hide two inputs (section 6.3)
+```
+
+`EXTRA_VARS="NAME=value,NAME=value"` passes any other launcher setting. Training takes about 7.7 hours, and success
+is the line `MAKANI_MN_SCALING_OK` in the job's log. The job may then sit idle at exit until its time limit; once the
+log shows the last checkpoint and the line `Total training time`, it is safe to cancel it with `qdel`.
 
 ### 6.3 Choosing Channels: All, Fewer, or Hidden Inputs
 
@@ -140,11 +154,11 @@ simulation time, so each of these needs a new training run.
 
 | you want | how |
 |---|---|
-| **all channels**, including the two soil fields `SOILWATER_10CM` and `TSOI_10CM` (101 outputs) | `CONFIG_YAML=e3sm_alldata_full.yaml` |
+| **all channels**, including the two soil fields `SOILWATER_10CM` and `TSOI_10CM` (101 outputs) | `CONFIG_YAML=e3sm_alldata_full.yaml bash polaris/submit_december_model.sh <name>` |
 | **the standard set**, without the soil fields (99 outputs, as in the December model) | `CONFIG_YAML=e3sm_alldata_nosoil.yaml` |
-| **remove a field completely** (neither read nor predicted) | Copy `makani_sfno/polaris/e3sm_alldata_nosoil.yaml`, add the field to `dropped_channel_names`, delete it from `channel_names` (keeping the order), and lower `n_state_channels` by one per field. Point `CONFIG_YAML` at the copy. The pack and statistics stay the same, and the launcher's `channel_subset_gate.py` stops the job if the list does not match the pack. |
+| **remove a field completely** (neither read nor predicted) | Copy `makani_sfno/polaris/e3sm_alldata_nosoil.yaml`, add the field to `dropped_channel_names`, delete it from `channel_names` (keeping the order), and lower `n_state_channels` by one per field. Pass the copy's name as `CONFIG_YAML=<copy>.yaml`. The pack and statistics stay the same, and the launcher's `channel_subset_gate.py` stops the job if the list does not match the pack. |
 | **hide an input but still predict it** | `INPUT_MASK_CHANNELS=TMQ:PSL:TREFHT:RHREFHT` (colon-separated). The input is replaced by its long-term average at each grid point; the field is still predicted and still counts in the loss. The setting is saved in the run's config, so simulations apply it automatically. |
-| **stop a field counting in the loss** | `LOSS_ZERO_CHANNELS=<name>:<name>`. The field is still predicted. |
+| **stop a field counting in the loss** | Add it to `LOSS_ZERO_CHANNELS` in the script (keep `Z3_l15:Z3_l16:Z3_l17`). The field is still predicted. |
 
 Results from models with different channel sets are not directly comparable: compare them on the fields they share.
 
