@@ -1,0 +1,62 @@
+#!/bin/bash -l
+#PBS -N flux_diag
+#PBS -A lighthouse-uchicago
+#PBS -q debug
+#PBS -l select=1:system=polaris
+#PBS -l place=scatter
+#PBS -l filesystems=home:eagle
+#PBS -l walltime=01:00:00
+#PBS -r n
+#PBS -j oe
+# ============================================================================
+# flux_diag_probe_2026-12-02/PREREG.md: the three-part diagnostic probe on D-eq e40 (hooked, dry air), 1 GPU of 1 debug node.
+# Submit from the t1-z3hypso worktree's makani_sfno/ (T1's code, the long rolls' tree):
+#   qsub -o "$T/" "$T/polaris_flux_diag.pbs"
+# PASS = FLUX_DIAG_OK, then FLUX24=<...> and one DIAG_<channel>=<call> per candidate (results.json).
+# ============================================================================
+
+# Env bootstrap copied verbatim from polaris_scan.pbs (CLAUDE.md, "Writing a new submission script").
+cd "${PBS_O_WORKDIR}" || exit 2
+MAKANI_ROOT="$(cd "${PBS_O_WORKDIR}" && pwd)"
+if [ ! -d "${MAKANI_ROOT}/src/sfno_inference" ]; then
+    MAKANI_ROOT="$(cd "${PBS_O_WORKDIR}/.." && pwd)"
+fi
+REPO="$(cd "${MAKANI_ROOT}/.." && pwd)"
+
+# shellcheck disable=SC1091
+source "${REPO}/polaris_env.sh" || exit 2
+# shellcheck disable=SC1091
+source "${MAKANI_ROOT}/polaris/polaris_makani_env.sh" || exit 2
+
+if [ ! -x "${SFNO_VENV}/bin/python" ]; then
+    echo "ERROR SFNO_VENV_MISSING: ${SFNO_VENV}"
+    exit 3
+fi
+# shellcheck disable=SC1091
+source "${SFNO_VENV}/bin/activate"
+export PYTHONNOUSERSITE=1
+export PYTHONPATH="${MAKANI_ROOT}/src:${PYTHONPATH:-}"
+export HDF5_USE_FILE_LOCKING=FALSE
+PY="${SFNO_VENV}/bin/python"
+# --- end of the verbatim block ---
+
+T=/lus/eagle/projects/lighthouse-uchicago/members/mehta5/runs/makani_eval/flux_diag_probe_2026-12-02
+EXPECT_TREE=/lus/eagle/projects/lighthouse-uchicago/members/mehta5/pedramh-profiling/.claude/worktrees/t1-z3hypso/makani_sfno
+EXPECT_SHA=a2ce6852c2ba
+J="${T}/job_${PBS_JOBID%%.*}"
+mkdir -p "${J}"
+if [ "$(cd "${MAKANI_ROOT}" && pwd -P)" != "$(cd "${EXPECT_TREE}" && pwd -P)" ]; then
+    echo "ERROR FLUX_DIAG_WRONG_TREE MAKANI_ROOT=${MAKANI_ROOT} (submit from ${EXPECT_TREE})"; exit 2
+fi
+SHA="$(cd "${REPO}" && git rev-parse --short=12 HEAD 2>/dev/null || echo unknown)"
+[ "${SHA}" = "${EXPECT_SHA}" ] || { echo "ERROR FLUX_DIAG_SHA ${SHA} != ${EXPECT_SHA}"; exit 2; }
+[ -e "${T}/results.json" ] && { echo "ERROR FLUX_DIAG_DONE results.json exists; move it aside"; exit 2; }
+echo "=== flux probe: $(date -Iseconds) host=$(hostname) PBS_JOBID=${PBS_JOBID} sha=${SHA} ==="
+for f in PREREG.md flux_diag_probe.py polaris_flux_diag.pbs; do echo "  sha256 $(sha256sum "${T}/${f}" | cut -c1-16)  ${f}"; done
+makani_env_report
+export MAKANI_ROOT
+"${PY}" "${T}/flux_diag_probe.py" --selftest
+CUDA_VISIBLE_DEVICES=0 "${PY}" -m torch.distributed.run --standalone --nproc_per_node=1 \
+    "${T}/flux_diag_probe.py" --out "${T}/results.json" --work "${J}" > "${J}/probe.log" 2>&1
+grep -vE "^(WARNING|INFO)" "${J}/probe.log" | grep -E "^(  |A |B |FLUX|DIAG_|ERROR)" | tail -30
+echo "=== flux probe done $(date -Iseconds) ==="

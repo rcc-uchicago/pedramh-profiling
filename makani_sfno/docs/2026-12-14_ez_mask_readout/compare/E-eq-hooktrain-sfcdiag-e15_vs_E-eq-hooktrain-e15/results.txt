@@ -1,0 +1,11 @@
+LONGROLL_COMPARE E-eq-hooktrain-sfcdiag-e15 vs E-eq-hooktrain-e15, 30-yr perpetual-2049, members paired by start | C0 repro max rel E-eq-hooktrain-sfcdiag-e15 0.0e+00 E-eq-hooktrain-e15 0.0e+00 PASS
+survival: E-eq-hooktrain-sfcdiag-e15 8/8, E-eq-hooktrain-e15 8/8
+annual pattern RMSE vs C, member-median level E-eq-hooktrain-e15 -> E-eq-hooktrain-sfcdiag-e15; paired change [95% CI]; final decade 2065-74 | first window 2045-49
+  PS      1.37 -> 1.29 hPa -5.3% [-8.6, -2.0] LOWER | 1.33 -> 1.25 -7.1% [-15.5, +1.3] NS
+  Z3_l12  9.05 -> 8.74 m -4.4% [-6.1, -2.6] LOWER | 8.96 -> 8.31 -7.9% [-15.9, +0.1] NS
+  TREFHT  0.45 -> 0.384 K -14.5% [-16.8, -12.3] LOWER | 0.453 -> 0.386 -14.9% [-18.3, -11.5] LOWER
+  PRECT   0.512 -> 0.496 mm/day -4.6% [-7.7, -1.6] LOWER | 0.502 -> 0.495 -2.6% [-4.7, -0.5] LOWER
+  T_l17   0.417 -> 0.386 K -7.3% [-10.1, -4.5] LOWER | 0.42 -> 0.387 -8.1% [-11.8, -4.3] LOWER
+  U_l17   0.503 -> 0.489 m/s -3.3% [-7.1, +0.6] NS | 0.502 -> 0.463 -6.6% [-16.1, +3.0] NS
+  final_2065_2074 classes over 99 channels: HIGHER 7, LOWER 46, NS 46
+  first_2045_2049 classes over 99 channels: HIGHER 6, LOWER 28, NS 65

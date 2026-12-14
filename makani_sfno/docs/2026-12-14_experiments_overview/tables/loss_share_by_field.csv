@@ -1,0 +1,100 @@
+field,description,share of training loss
+PS,surface pressure,9.48082e-05
+PSL,sea-level pressure,0.00113892
+TREFHT,2-m temperature,0.000641093
+RHREFHT,2-m relative humidity,0.0138267
+U10,10-m wind speed,0.0171883
+TMQ,column water vapour,0.00216543
+FSNT,"net solar flux, model top",0.00933614
+FSNTOA,"net solar flux, top of atmosphere",0.00933323
+PRECT,precipitation,0.107974
+U_l00,"east-west wind, level 0",0.00550729
+U_l01,"east-west wind, level 1",0.00403511
+U_l02,"east-west wind, level 2",0.00346466
+U_l03,"east-west wind, level 3",0.00420644
+U_l04,"east-west wind, level 4",0.00556209
+U_l05,"east-west wind, level 5",0.00761798
+U_l06,"east-west wind, level 6",0.0113828
+U_l07,"east-west wind, level 7",0.0104008
+U_l08,"east-west wind, level 8",0.00803534
+U_l09,"east-west wind, level 9",0.0071324
+U_l10,"east-west wind, level 10",0.00701261
+U_l11,"east-west wind, level 11",0.00741267
+U_l12,"east-west wind, level 12",0.00770384
+U_l13,"east-west wind, level 13",0.00801333
+U_l14,"east-west wind, level 14",0.00842239
+U_l15,"east-west wind, level 15",0.00866996
+U_l16,"east-west wind, level 16",0.00861103
+U_l17,"east-west wind, level 17",0.0102553
+V_l00,"north-south wind, level 0",0.0182153
+V_l01,"north-south wind, level 1",0.0126185
+V_l02,"north-south wind, level 2",0.0113841
+V_l03,"north-south wind, level 3",0.0138199
+V_l04,"north-south wind, level 4",0.0167267
+V_l05,"north-south wind, level 5",0.0224137
+V_l06,"north-south wind, level 6",0.0282416
+V_l07,"north-south wind, level 7",0.0254576
+V_l08,"north-south wind, level 8",0.016942
+V_l09,"north-south wind, level 9",0.013238
+V_l10,"north-south wind, level 10",0.0120019
+V_l11,"north-south wind, level 11",0.0122042
+V_l12,"north-south wind, level 12",0.0130706
+V_l13,"north-south wind, level 13",0.0137208
+V_l14,"north-south wind, level 14",0.0146162
+V_l15,"north-south wind, level 15",0.0148031
+V_l16,"north-south wind, level 16",0.0137408
+V_l17,"north-south wind, level 17",0.013853
+RELHUM_l00,"relative humidity, level 0",0.00364603
+RELHUM_l01,"relative humidity, level 1",0.0017106
+RELHUM_l02,"relative humidity, level 2",0.00104488
+RELHUM_l03,"relative humidity, level 3",0.000805718
+RELHUM_l04,"relative humidity, level 4",0.00153801
+RELHUM_l05,"relative humidity, level 5",0.0198298
+RELHUM_l06,"relative humidity, level 6",0.0202873
+RELHUM_l07,"relative humidity, level 7",0.03068
+RELHUM_l08,"relative humidity, level 8",0.0340955
+RELHUM_l09,"relative humidity, level 9",0.0350883
+RELHUM_l10,"relative humidity, level 10",0.0367063
+RELHUM_l11,"relative humidity, level 11",0.0338259
+RELHUM_l12,"relative humidity, level 12",0.027265
+RELHUM_l13,"relative humidity, level 13",0.0247892
+RELHUM_l14,"relative humidity, level 14",0.0258339
+RELHUM_l15,"relative humidity, level 15",0.0362234
+RELHUM_l16,"relative humidity, level 16",0.0261913
+RELHUM_l17,"relative humidity, level 17",0.0173062
+T_l00,"temperature, level 0",0.00581061
+T_l01,"temperature, level 1",0.00326197
+T_l02,"temperature, level 2",0.00288193
+T_l03,"temperature, level 3",0.00317637
+T_l04,"temperature, level 4",0.00315554
+T_l05,"temperature, level 5",0.00236919
+T_l06,"temperature, level 6",0.00188476
+T_l07,"temperature, level 7",0.00261409
+T_l08,"temperature, level 8",0.00429622
+T_l09,"temperature, level 9",0.00267466
+T_l10,"temperature, level 10",0.00141215
+T_l11,"temperature, level 11",0.000867069
+T_l12,"temperature, level 12",0.000723593
+T_l13,"temperature, level 13",0.00070398
+T_l14,"temperature, level 14",0.000800648
+T_l15,"temperature, level 15",0.000963954
+T_l16,"temperature, level 16",0.000782073
+T_l17,"temperature, level 17",0.000607826
+Z3_l00,"geopotential height, level 0",0.000215818
+Z3_l01,"geopotential height, level 1",0.000150465
+Z3_l02,"geopotential height, level 2",0.000147701
+Z3_l03,"geopotential height, level 3",0.000144001
+Z3_l04,"geopotential height, level 4",0.000135085
+Z3_l05,"geopotential height, level 5",0.00012802
+Z3_l06,"geopotential height, level 6",0.000116738
+Z3_l07,"geopotential height, level 7",0.000113527
+Z3_l08,"geopotential height, level 8",0.00011218
+Z3_l09,"geopotential height, level 9",0.000117416
+Z3_l10,"geopotential height, level 10",0.000136926
+Z3_l11,"geopotential height, level 11",0.000109431
+Z3_l12,"geopotential height, level 12",7.58286e-05
+Z3_l13,"geopotential height, level 13",7.39278e-05
+Z3_l14,"geopotential height, level 14",5.1903e-05
+Z3_l15,"geopotential height, level 15",3.43951e-05
+Z3_l16,"geopotential height, level 16",3.11539e-05
+Z3_l17,"geopotential height, level 17",3.89227e-05
