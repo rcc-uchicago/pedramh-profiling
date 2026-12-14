@@ -32,6 +32,7 @@ See docs/sfno_training_implementation_plan.md §6 for the full spec.
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import inspect
 import os
@@ -72,6 +73,147 @@ logger = logging.getLogger("sfno_training.trainer")
 _DRIVER_SAVE_TAKES_DATALOADER_STATE = (
     "dataloader_state" in inspect.signature(Driver.save_checkpoint).parameters
 )
+
+
+def _apply_seed(params) -> Optional[int]:
+    """Opt-in config key ``seed`` (int, default unset): seed torch (CPU + every CUDA device), numpy and random before
+    the model is built, so two runs start from the same weights. makani seeds nothing (its model init is unseeded),
+    which made the step A/B calibration's runs start apart (7900799: F = 1.403 at step 0). Unset touches no RNG."""
+    seed = params.get("seed", None) if params is not None else None
+    if seed is None:
+        return None
+    import random
+
+    seed = int(seed)
+    torch.manual_seed(seed)
+    np.random.seed(seed)
+    random.seed(seed)
+    logger.info("seed=%d: torch, numpy and random seeded before the model build", seed)
+    return seed
+
+
+def _resolve_z3_hypso_training(params) -> Optional[list]:
+    """Opt-in config key ``z3_hypso_levels`` in TRAINING: the preprocessor's Z3HypsoFix replaces Z3 at those levels
+    with the hydrostatic value from the predicted T at every step of the training rollout, through the same
+    ``history_denormalize(target=True)`` slot the trained-in dry-air fix uses (makani ``MultiStepWrapper._forward_train``).
+    The fix needs ``z3_hypso_lev_hpa``; ``climate_rollout.py`` sets it from the pack's level table at inference, and
+    this does the same from the training pack, before the model (and so the preprocessor) is built. Unset: no-op.
+    DIAGNOSTIC ARM ONLY (it changes what the model computes): retrain/e-z3diag, HANDOFF_2026-11-30 §5d."""
+    levels = params.get("z3_hypso_levels", None) if params is not None else None
+    if not levels:
+        return None
+    if params.get("z3_hypso_lev_hpa", None) is None:
+        from pathlib import Path
+
+        from sfno_training.models.z3_hypso_fix import pack_level_hpa
+
+        tdp = params.get("train_data_path")
+        pack = Path(tdp[0] if isinstance(tdp, (list, tuple)) else tdp).parent
+        params["z3_hypso_lev_hpa"] = pack_level_hpa(pack)
+    logger.info("z3_hypso_levels=%s in training: Z3 replaced by D1(T) at every training step (lev_hpa from the pack)",
+                list(levels))
+    return list(levels)
+
+
+def _apply_loss_zero_channels(loss_obj, params) -> Optional[list]:
+    """Opt-in config key ``loss_zero_channels`` (channel names): give those channels loss weight 0 and leave every
+    other channel's weight exactly as it was. Only for a single loss term with constant weights (1/N each, makani
+    ``_compute_channel_weighting_helper``), so the other channels keep 1/N and the loss scale does not change. Used to
+    make hook-replaced channels purely diagnostic. Unset: no-op, the buffer is untouched."""
+    names = params.get("loss_zero_channels", None) if params is not None else None
+    if not names:
+        return None
+    chn = list(params.channel_names)
+    cw = loss_obj.channel_weights
+    if cw.dim() != 2 or cw.shape[0] != 1 or cw.shape[1] != len(chn):
+        raise ValueError(f"LOSS_ZERO_CHANNELS: channel_weights {tuple(cw.shape)} is not one loss term over "
+                         f"{len(chn)} channels")
+    if not torch.equal(cw[0], torch.full_like(cw[0], cw[0, 0].item())):
+        raise ValueError("LOSS_ZERO_CHANNELS: needs constant channel weights; refusing to zero within another scheme")
+    missing = [n for n in names if n not in chn]
+    if missing:
+        raise ValueError(f"LOSS_ZERO_CHANNELS: {missing} not in channel_names")
+    idx = [chn.index(n) for n in names]
+    with torch.no_grad():
+        cw[0, idx] = 0.0
+    logger.info("loss_zero_channels=%s: loss weight 0; the other %d channels keep %.8g", list(names),
+                len(chn) - len(idx), float(cw[0, [i for i in range(len(chn)) if i not in idx][0]]))
+    return idx
+
+
+# cuda_graphs: eager steps before the capture (cuFFT plans, cuBLAS handles and DDP's bucket rebuild happen on them).
+_CUDA_GRAPH_EAGER_STEPS = 2
+
+
+def _capture_train_graph(model_train, inp: torch.Tensor, capture_mode=None, capture_stream=None,
+                         rank: int = 0, snapshot_path=None, scope=None, tar=None, loss_obj=None) -> tuple:
+    """``cuda_graphs``: replace the forward of the module inside DDP with a CUDA-graphed forward + backward
+    (``torch.cuda.make_graphed_callables``). The loss, DDP's gradient allreduce (single bucket, after backward, as
+    eager), clipping, the optimizer and the EMA stay eager. Eval mode runs the original forward (makani checks the
+    training flag per call). Returns the captured input shape; the caller refuses any other. ``capture_mode``
+    (``cuda_graphs_capture_mode``, trainer/graph_capture.py) sets both captures' cudaStreamCaptureMode, and
+    ``capture_stream="train"`` (``cuda_graphs_capture_stream``) captures both on the caller's current stream; ``None``
+    is torch's own call. A failed capture prints the allocator's segment lines (and pickles its snapshot to
+    ``snapshot_path``) before re-raising. ``scope="module_loss"`` (``cuda_graphs_scope``) graphs the forward AND
+    ``loss_obj(pred, tar, inp=inp)`` as one ``(inp, tar) -> loss`` callable (graph_capture.GraphedStep), and makes the
+    module's training call ``module(inp, tar)`` run it; ``None``/"module" graph the module alone, as before.
+
+    The warm-up runs once on a side stream, then ``empty_cache`` returns its blocks, so the graph's private pool is
+    not allocated on top of them. The warm-up's forward rewrites the preprocessor's forcing cache in place
+    (``append_history``): the caller must re-cache the batch before the first replay."""
+    from sfno_training.trainer import graph_capture
+
+    module = model_train.module if isinstance(model_train, torch.nn.parallel.DistributedDataParallel) else model_train
+    static_inp = inp.detach().clone()
+    params = [p for p in module.parameters() if p.requires_grad]
+    if graph_capture.check_scope(scope) == "module_loss":
+        if tar is None or loss_obj is None:
+            raise ValueError("cuda_graphs_scope module_loss needs tar and loss_obj")
+        forward_fn = module.forward
+        target = graph_capture.GraphedStep(module, forward_fn, loss_obj)
+        sample = (static_inp, tar.detach().clone())
+    else:
+        target, sample = module, (static_inp,)
+    side = torch.cuda.Stream()
+    side.wait_stream(torch.cuda.current_stream())
+    # The warm-up runs exactly what will be captured, with host syncs made errors: a remaining capture blocker then
+    # fails here with a Python stack naming it, not as an opaque "operation failed during capture" (7901154).
+    sync_mode = torch.cuda.get_sync_debug_mode()
+    torch.cuda.set_sync_debug_mode("error")
+    try:
+        with torch.cuda.stream(side):
+            out = target(*sample)
+            torch.autograd.grad(out, params, grad_outputs=torch.ones_like(out))
+    finally:
+        torch.cuda.set_sync_debug_mode(sync_mode)
+    torch.cuda.current_stream().wait_stream(side)
+    del out
+    torch.cuda.synchronize()
+    torch.cuda.empty_cache()
+    with graph_capture.capture_mode(capture_mode, capture_stream):
+        try:
+            torch.cuda.make_graphed_callables(target, sample, num_warmup_iters=0)
+        except Exception:
+            graph_capture.report_failure(rank, snapshot_path)
+            raise
+    if target is not module:
+        graph_capture.install_step_dispatch(module, target, forward_fn)
+    torch.cuda.synchronize()
+    torch.cuda.empty_cache()
+    return tuple(static_inp.shape)
+
+
+@contextlib.contextmanager
+def _nvtx_detail(name: str, on: bool):
+    """An NVTX range named ``name`` if ``on``, else nothing (``nvtx_detail``, PlasimTrainer._train_one_epoch_fast)."""
+    if not on:
+        yield
+        return
+    torch.cuda.nvtx.range_push(name)
+    try:
+        yield
+    finally:
+        torch.cuda.nvtx.range_pop()
 
 
 # ---------------------------------------------------------------------------
@@ -228,6 +370,8 @@ def _plasim_get_dataloader(params, files_pattern, device, mode: str = "train"):
         enable_s3=params.get("enable_s3", False),
         io_grid=params.get("io_grid", [1, 1, 1]),
         io_rank=params.get("io_rank", [0, 0, 0]),
+        # Opt-in, train loader only: whole-frame state reads, channel pick in numpy (same values).
+        state_slice_read=(mode == "train") and bool(params.get("loader_state_slice", False)),
     )
 
     if mode in ("train", "eval"):
@@ -243,13 +387,15 @@ def _plasim_get_dataloader(params, files_pattern, device, mode: str = "train"):
         )
         # Phase-1 P2 DataLoader knobs (default-on; both kwargs require
         # num_workers > 0, so guard the workerless path).
+        # Opt-in, train loader only: config pin_memory False turns pinning off (unset: as before).
+        pin = params.get("pin_memory", None) if mode == "train" else None
         loader_kwargs = dict(
             batch_size=int(params.batch_size),
             num_workers=params.num_data_workers,
             shuffle=((sampler is None) and (mode == "train")),
             sampler=sampler,
             drop_last=True,
-            pin_memory=torch.cuda.is_available(),
+            pin_memory=torch.cuda.is_available() if pin is None else (bool(pin) and torch.cuda.is_available()),
         )
         if params.num_data_workers > 0:
             loader_kwargs["persistent_workers"] = bool(
@@ -265,6 +411,12 @@ def _plasim_get_dataloader(params, files_pattern, device, mode: str = "train"):
     dataloader.lat_lon = dataset.lat_lon
     dataloader.get_output_normalization = dataset.get_output_normalization
     dataloader.get_input_normalization = dataset.get_input_normalization
+
+    # Opt-in: time the training loop's wait on the train loader (data/loader_timing.py); off returns it unchanged.
+    if mode == "train":
+        from sfno_training.data import loader_timing
+
+        dataloader = loader_timing.maybe_wrap(params, dataloader, dataset)
 
     return dataloader, dataset, sampler
 
@@ -395,13 +547,71 @@ class PlasimTrainer(Trainer):
         # Guarantee the attribute on ALL ranks; driver re-assigns it on rank 0.
         self.logger = logging.getLogger()
 
-        super().__init__(params, world_rank, device)
+        # Opt-in: the same initial weights run to run (``seed``; makani's init is unseeded). Before the model build.
+        _apply_seed(params)
+
+        # Opt-in: Z3HypsoFix inside the training rollout (z3_hypso_levels); its levels' pressures from the pack, before
+        # the model (and its preprocessor) is built.
+        z3_train_levels = _resolve_z3_hypso_training(params)
+
+        # Opt-in: torch_harmonics' irfft without its per-call host sync (models/sync_free.py); the dry-air fix's
+        # weight copy is cached by the preprocessor from the same key. Bitwise the stock forward.
+        if params is not None and params.get("no_host_sync_fwd", False):
+            from sfno_training.models import sync_free
+
+            logger.info("no_host_sync_fwd: irfft mask cached in %s", ", ".join(sync_free.install()))
+
+        # cuda_graphs: makani's torch.compile'd contractions break the capture (7901688); run them eagerly for the
+        # whole run, so the eager warm-up steps and the replays use the same kernels (models/graph_safe.py).
+        if params is not None and params.get("cuda_graphs", False):
+            from sfno_training.models import graph_safe
+
+            logger.info("cuda_graphs: makani contractions run eagerly: %s", ", ".join(graph_safe.install()))
+
+        # cuda_graphs: build everything, DDP included, on a dedicated (non-default) stream. DDP holds the parameters'
+        # AccumulateGrad nodes from construction, and each node keeps the stream it was made on; on the legacy default
+        # stream they make a backward capture fail ("legacy stream depend on a capturing blocking stream", 7901127).
+        # The fast epoch runs on the same stream. Same kernels, another stream.
+        self._train_stream = None
+        if params is not None and params.get("cuda_graphs", False) and torch.cuda.is_available():
+            self._train_stream = torch.cuda.Stream()
+            self._train_stream.wait_stream(torch.cuda.current_stream())
+        with torch.cuda.stream(self._train_stream) if self._train_stream is not None else contextlib.nullcontext():
+            super().__init__(params, world_rank, device)
+        if self._train_stream is not None:
+            torch.cuda.current_stream().wait_stream(self._train_stream)
 
         # Stock's MetricsHandler built ZERO handles on this dataset; rebuild it
         # on the dataset's own channel names. Must run after super().__init__
         # (which constructs the one being replaced) and before the first
         # validation.
         self._rebuild_metrics_for_dataset_channels()
+
+        # Opt-in: hook-replaced channels made purely diagnostic (loss weight 0, the rest unchanged), and proof that the
+        # training wrapper really carries the Z3 hook when z3_hypso_levels is set.
+        _apply_loss_zero_channels(self.loss_obj, self.params)
+        if z3_train_levels:
+            wrapper = self.model
+            while hasattr(wrapper, "module") or hasattr(wrapper, "_orig_mod"):
+                wrapper = getattr(wrapper, "module", None) or getattr(wrapper, "_orig_mod")
+            hook = getattr(getattr(wrapper, "preprocessor", None), "z3_hypso_fix", None)
+            if hook is None or list(hook.levels) != sorted(z3_train_levels):
+                raise RuntimeError(f"Z3_HYPSO_TRAIN: z3_hypso_levels={z3_train_levels} but the training wrapper's "
+                                   f"preprocessor carries {getattr(hook, 'levels', None)}")
+            logger.info("Z3_HYPSO_TRAIN_ACTIVE levels=%s lev_hpa=%s", list(hook.levels),
+                        ",".join("%g" % x for x in self.params.get("z3_hypso_lev_hpa")))
+        # Opt-in: proof that the training wrapper really masks the input_mask_channels (models/input_mask.py).
+        mask_names = self.params.get("input_mask_channels", None) if self.params is not None else None
+        if mask_names:
+            wrapper = self.model
+            while hasattr(wrapper, "module") or hasattr(wrapper, "_orig_mod"):
+                wrapper = getattr(wrapper, "module", None) or getattr(wrapper, "_orig_mod")
+            mask = getattr(getattr(wrapper, "preprocessor", None), "input_mask", None)
+            if mask is None or sorted(mask.names) != sorted(set(mask_names)):
+                raise RuntimeError(f"INPUT_MASK_TRAIN: input_mask_channels={list(mask_names)} but the training "
+                                   f"wrapper's preprocessor masks {getattr(mask, 'names', None)}")
+            logger.info("INPUT_MASK_ACTIVE channels=%s input_index=%s (time-mean fill; still predicted and scored)",
+                        mask.names, mask.idx)
 
         # Pangu-parity per-iteration wandb diagnostics (metrics contract:
         # wandb_metrics_report.md / ai_rossby_finegrained_wandb_handoff.md).
@@ -489,6 +699,8 @@ class PlasimTrainer(Trainer):
             self.optimizer.register_step_post_hook(
                 lambda *_args, **_kwargs: self.ema.update(self.model)
             )
+            # Tier-1 step (train_one_epoch below): the same EMA arithmetic, batched.
+            self.ema.use_foreach = bool(self.params.get("fast_train_step", False))
             if self.log_to_screen:
                 logger.info(
                     "EMA enabled: decay=%s, warmup=%s, shadowed_params=%d",
@@ -499,6 +711,291 @@ class PlasimTrainer(Trainer):
             # Resume: super().__init__ already loaded model_state and set
             # self.checkpoint_version_current; pull ema_* from the SAME version.
             self._maybe_restore_ema_state()
+
+    # ---- Tier-1 training step (perf/train-step-tier1) ------------------------
+    #
+    # ``fast_train_step`` (config bool, default off) swaps makani's
+    # ``Trainer.train_one_epoch`` for ``_train_one_epoch_fast``: the same loop,
+    # the same arithmetic, minus the host stalls that leave the GPU idle:
+    #   - the batch goes to the GPU with ``non_blocking=True`` (the loader pins
+    #     memory; a blocking copy waits for every queued kernel first);
+    #   - ``loss.item()`` / ``grad_norm.item()`` run only on print steps, not every
+    #     step (each one waits for the whole forward/backward to finish);
+    #   - the gradient-clip scaling is one ``_foreach_mul_`` per dtype group
+    #     instead of one kernel per parameter (the norm itself is makani's,
+    #     unchanged);
+    #   - the EMA update is batched the same way (``EMAModel.use_foreach``).
+    # Off, makani's loop runs untouched. ``param_hash`` (config bool) prints a
+    # sha256 of the weights and EMA shadows after every epoch, on both paths, so a
+    # job can show the two paths train bitwise identically. ``param_dump`` (config
+    # path, default unset) also saves those tensors, so a job can measure HOW FAR two
+    # runs differ when the base itself is not bitwise reproducible.
+    # ``param_dump_steps`` ("0,1,5,...") instead saves them after those optimizer
+    # steps, to ``<param_dump>.s<step>`` (step 0 = before the first step): after 100
+    # steps two runs' weights are uncorrelated (7891026), so the gate needs a step
+    # count where the runs still agree.
+    # ``nvtx_detail`` (config bool, default off; fast path only) adds the NVTX ranges ``forward``, ``loss``,
+    # ``backward`` and ``optimizer`` inside each ``train step N`` (idle attribution, perf_idle_2026-11-28 stage 1).
+    # ``optimizer`` holds unscale, clipping, the step with its EMA hook, the scaler update and zero_grad. Host-side
+    # markers only: the arithmetic is unchanged, and off emits nothing new.
+    # ``cuda_graphs`` (config bool, default off; fast path only, fp32, no gradient accumulation) replays forward +
+    # backward as one CUDA graph from step _CUDA_GRAPH_EAGER_STEPS + 1 on (``_capture_train_graph``): the same
+    # kernels, launched without the Python between them (perf_idle_2026-11-28: 6.5% of the step idles in forward).
+    # With it on, __init__ and the fast epoch run on a dedicated stream (see __init__ for why).
+    def train_one_epoch(self, profiler=None):
+        dump, dump_steps = self.params.get("param_dump", None), self.params.get("param_dump_steps", None)
+        if dump and dump_steps and not getattr(self, "_step_dumps_installed", False):
+            self._install_step_dumps(dump, dump_steps)
+        if self.params.get("fast_train_step", False):
+            out = self._train_one_epoch_fast(profiler)
+        else:
+            out = super().train_one_epoch(profiler)
+        if self.params.get("param_hash", False):
+            self._log_param_hash()
+        if dump and not dump_steps:
+            self._dump_params(dump)
+        return out
+
+    def _install_step_dumps(self, path, steps) -> None:
+        """Dump after each listed optimizer step. The hook is registered after the EMA's (in __init__), so each dump
+        holds that step's EMA update too."""
+        wanted = {int(s) for s in str(steps).split(",") if s.strip()}
+        self._step_dumps_installed, self._dump_count = True, 0
+        if 0 in wanted:
+            self._dump_params("%s.s%04d" % (path, 0))
+
+        def _after_step(*_args, **_kwargs):
+            self._dump_count += 1
+            if self._dump_count in wanted:
+                self._dump_params("%s.s%04d" % (path, self._dump_count))
+        self.optimizer.register_step_post_hook(_after_step)
+
+    def _dump_params(self, path) -> None:
+        """Rank 0 saves the weights and EMA shadows (exact copies on the CPU, the dtype unchanged) to ``path``, in the
+        same order ``_log_param_hash`` hashes them. Each epoch overwrites the file, so it holds the last epoch."""
+        if comm.get_world_rank() != 0:
+            return
+        ema = getattr(self, "ema", None)
+        out = {"epoch": self.epoch, "iters": self.iters,
+               "model": {n: p.detach().cpu().clone() for n, p in self.model.named_parameters()},
+               "ema": ({n: s.detach().cpu().clone() for n, s in ema._shadow.items()} if ema is not None else {})}
+        torch.save(out, path)
+        print(f"PARAM_DUMP epoch={self.epoch} iters={self.iters} path={path}", flush=True)
+
+    def _log_param_hash(self) -> None:
+        import hashlib
+
+        if comm.get_world_rank() != 0:
+            return
+        h_model, h_ema = hashlib.sha256(), hashlib.sha256()
+        for name, p in self.model.named_parameters():
+            h_model.update(name.encode())
+            h_model.update(p.detach().contiguous().cpu().view(torch.uint8).numpy().tobytes())
+        ema = getattr(self, "ema", None)
+        if ema is not None:
+            for name, s in ema._shadow.items():
+                h_ema.update(name.encode())
+                h_ema.update(s.detach().contiguous().cpu().view(torch.uint8).numpy().tobytes())
+        print(f"PARAM_HASH epoch={self.epoch} iters={self.iters} model={h_model.hexdigest()[:24]} "
+              f"ema={h_ema.hexdigest()[:24] if ema is not None else 'none'}", flush=True)
+
+    def _clip_grads_foreach(self, model, max_grad_norm):
+        """makani ``clip_grads`` (training_helpers.py:100-115) with the per-parameter ``grad.mul_(clip_factor)`` loop
+        as one ``_foreach_mul_`` per (dtype, device) group. The norm is makani's own function, unchanged."""
+        from makani.utils.training import training_helpers
+
+        with torch.no_grad():
+            total_gnorm = training_helpers._compute_total_grad_norm(model, norm_type=2.0, verbose=False)
+            clip_factor = max_grad_norm / (total_gnorm + 1e-6)
+            clip_factor = torch.clamp(clip_factor, max=1.0)
+            groups: dict = {}
+            for param in model.parameters():
+                if param.grad is None:
+                    continue
+                groups.setdefault((param.grad.dtype, param.grad.device), []).append(param.grad)
+            for grads in groups.values():
+                torch._foreach_mul_(grads, clip_factor)
+        return total_gnorm
+
+    def _train_one_epoch_fast(self, profiler=None):
+        """The fast epoch (``_fast_epoch_body``); with ``cuda_graphs`` on CUDA, run on the trainer's dedicated stream
+        (made in ``__init__``, or here for a trainer built without it), synced with the caller's stream both ways."""
+        if not (self.params.get("cuda_graphs", False) and torch.cuda.is_available()):
+            return PlasimTrainer._fast_epoch_body(self, profiler)
+        stream = getattr(self, "_train_stream", None)
+        if stream is None:
+            stream = self._train_stream = torch.cuda.Stream()
+        stream.wait_stream(torch.cuda.current_stream())
+        with torch.cuda.stream(stream):
+            out = PlasimTrainer._fast_epoch_body(self, profiler)
+        torch.cuda.current_stream().wait_stream(stream)
+        return out
+
+    def _fast_epoch_body(self, profiler=None):
+        """makani ``Trainer.train_one_epoch`` (deterministic_trainer.py:445-575), with the changes listed above. Every
+        other line, including the NVTX range names (a cross-project contract), is the same."""
+        from tqdm import tqdm
+        from torch import amp
+
+        self.epoch += 1
+        total_data_bytes = 0
+        self._set_train()
+
+        accumulated_loss = torch.zeros((2), dtype=torch.float32, device=self.device, requires_grad=False)
+        if self.max_grad_norm > 0.0:
+            accumulated_grad_norm = torch.zeros((2), dtype=torch.float32, device=self.device, requires_grad=False)
+        else:
+            accumulated_grad_norm = None
+
+        train_steps = 0
+        train_start = time.perf_counter_ns()
+        self.model_train.zero_grad(set_to_none=True)
+        progress_bar = tqdm(self.train_dataloader, desc=f"Training progress epoch {self.epoch}", disable=not self.log_to_screen)
+        print_every = int(self.params.print_timings_frequency or 0)
+        detail = torch.cuda.is_available() and bool(self.params.get("nvtx_detail", False))
+        graphs = bool(self.params.get("cuda_graphs", False))
+        if graphs and (self.amp_enabled or self.gscaler.is_enabled() or self.params["gradient_accumulation_steps"] != 1):
+            raise RuntimeError("cuda_graphs: needs fp32 (no AMP, no GradScaler) and gradient_accumulation_steps 1")
+        if graphs and not self.params.get("no_host_sync_fwd", False):
+            raise RuntimeError("cuda_graphs: needs no_host_sync_fwd (torch_harmonics fft.py:86 and mass_fix.py:107 "
+                               "make host syncs that block the capture)")
+        if graphs:
+            from sfno_training.trainer import graph_capture
+
+            capture_mode = graph_capture.check_mode(self.params.get("cuda_graphs_capture_mode", None) or None)
+            capture_stream = graph_capture.check_stream(self.params.get("cuda_graphs_capture_stream", None) or None)
+            scope = graph_capture.check_scope(self.params.get("cuda_graphs_scope", None) or None)
+            rank = torch.distributed.get_rank() if torch.distributed.is_initialized() else 0
+            exp_dir = self.params.get("experiment_dir", None)
+            snapshot_path = os.path.join(str(exp_dir), "cuda_graph_fail_r%d.pickle" % rank) if exp_dir else None
+        # gc_step_control: the cyclic GC at the step boundary instead of mid-forward (trainer/gc_control.py);
+        # off, wrap() returns progress_bar itself.
+        from sfno_training.trainer.gc_control import StepGC
+
+        sgc = StepGC(bool(self.params.get("gc_step_control", False)))
+        for data in sgc.wrap(progress_bar):
+
+            train_steps += 1
+            self.iters += 1
+
+            if torch.cuda.is_available():
+                torch.cuda.nvtx.range_push(f"train step {train_steps}")
+            if graphs and train_steps == _CUDA_GRAPH_EAGER_STEPS and torch.cuda.is_available():
+                torch.cuda.reset_peak_memory_stats()    # CUDA_GRAPH_MEM pre_capture max_alloc = the last eager step's peak
+
+            gdata = [x.to(self.device, non_blocking=True) for x in data]
+
+            inp, tar = self.preprocessor.cache_unpredicted_features(*gdata)
+            inp = self.preprocessor.flatten_history(inp)
+            tar = self.preprocessor.flatten_history(tar)
+
+            if graphs:
+                shape = getattr(self, "_cuda_graph_shape", None)
+                if shape is None and train_steps > _CUDA_GRAPH_EAGER_STEPS:
+                    if not inp.is_cuda:
+                        raise RuntimeError("cuda_graphs: needs CUDA tensors, got %s" % inp.device)
+                    print(graph_capture.mem_line(rank, "pre_capture"), flush=True)   # max_alloc: since eager step 2
+                    self._cuda_graph_shape = shape = _capture_train_graph(
+                        self.model_train, inp, capture_mode, capture_stream, rank=rank, snapshot_path=snapshot_path,
+                        scope=scope, tar=tar, loss_obj=self.loss_obj)
+                    self._cuda_graph_scope = scope
+                    print("CUDA_GRAPH_CAPTURED rank=%d" % rank, flush=True)    # every rank (the G2 readout counts them)
+                    print(graph_capture.mem_line(rank, "post_capture"), flush=True)
+                    self.preprocessor.cache_unpredicted_features(*gdata)    # the warm-up rewrote the forcing cache
+                if shape is not None and tuple(inp.shape) != shape:
+                    raise RuntimeError("CUDA_GRAPHS_SHAPE batch %s != captured %s" % (tuple(inp.shape), shape))
+
+            total_data_bytes += inp.nbytes + tar.nbytes
+
+            do_update = (train_steps % self.params["gradient_accumulation_steps"] == 0)
+            loss_scaling_fact = 1.0
+            if self.params["gradient_accumulation_steps"] > 1:
+                loss_scaling_fact = 1.0 / np.float32(self.params["gradient_accumulation_steps"])
+
+            with amp.autocast(device_type="cuda", enabled=self.amp_enabled, dtype=self.amp_dtype):
+                if do_update and graphs and getattr(self, "_cuda_graph_scope", None) == "module_loss":
+                    with _nvtx_detail("forward", detail):     # cuda_graphs_scope module_loss: forward + loss, one graph
+                        loss = self.model_train(inp, tar)
+                elif do_update:
+                    with _nvtx_detail("forward", detail):
+                        pred = self.model_train(inp)
+                    with _nvtx_detail("loss", detail):
+                        loss = self.loss_obj(pred, tar, inp=inp)
+                else:
+                    with self.model_train.no_sync():
+                        with _nvtx_detail("forward", detail):
+                            pred = self.model_train(inp)
+                        with _nvtx_detail("loss", detail):
+                            loss = self.loss_obj(pred, tar, inp=inp)
+                with _nvtx_detail("loss", detail):
+                    loss = loss * loss_scaling_fact
+
+            with _nvtx_detail("backward", detail):
+                self.gscaler.scale(loss).backward()
+
+            accumulated_loss[0] += loss.detach().clone() * inp.shape[0]
+            accumulated_loss[1] += inp.shape[0]
+
+            print_step = (print_every > 0) and (self.iters % print_every == 0) and self.log_to_screen
+            grad_norm = None
+            if do_update:
+                with _nvtx_detail("optimizer", detail):
+                    if self.max_grad_norm > 0.0:
+                        self.gscaler.unscale_(self.optimizer)
+                        grad_norm = self._clip_grads_foreach(self.model_train, self.max_grad_norm)
+                        accumulated_grad_norm[0] += grad_norm.detach()
+                        accumulated_grad_norm[1] += 1.0
+
+                    self.gscaler.step(self.optimizer)
+                    self.gscaler.update()
+                    self.model_train.zero_grad(set_to_none=True)
+
+            if print_step:
+                pbar_postfix = {"loss": loss.item()}
+                if grad_norm is not None:
+                    pbar_postfix["grad norm"] = grad_norm.item()
+                running_train_time = time.perf_counter_ns() - train_start
+                print("\n")
+                print(f"Average step time after step {self.iters}: {running_train_time / float(train_steps) * 10**(-6):.1f} ms")
+                print(
+                    f"Average effective io rate after step {self.iters}: {total_data_bytes * float(comm.get_world_size()) / (float(running_train_time) * 10**(-9) * 1024. * 1024. * 1024.):.2f} GB/s"
+                )
+                print(f"Current loss {pbar_postfix['loss']}")
+                if sgc.enabled:
+                    print(sgc.summary())
+                print("\n")
+                progress_bar.set_postfix(**pbar_postfix)
+
+            if (self.params.dump_weights_and_grads > 0) and ((self.iters - 1) % self.params.dump_weights_and_grads == 0):
+                weights_and_grads_path = self.params["experiment_dir"]
+                if self.log_to_screen:
+                    self.logger.info(f"Dumping weights and gradients to {weights_and_grads_path}")
+                self.dump_weights_and_grads(weights_and_grads_path, self.model, step=(self.epoch * self.params.num_samples_per_epoch + self.iters))
+
+            if torch.cuda.is_available():
+                torch.cuda.nvtx.range_pop()
+
+            if profiler is not None:
+                profiler.step()
+
+        if dist.is_initialized():
+            dist.all_reduce(accumulated_loss, op=dist.ReduceOp.SUM, group=comm.get_group("data"))
+
+        train_loss = accumulated_loss[0] / (accumulated_loss[1] * loss_scaling_fact)
+        logs = {"loss": train_loss.item()}
+        logs["train_steps"] = train_steps
+        if accumulated_grad_norm is not None:
+            grad_norm = accumulated_grad_norm[0] / accumulated_grad_norm[1]
+            logs["gradient norm"] = grad_norm.item()
+
+        if dist.is_initialized():
+            dist.barrier(device_ids=[self.device.index])
+
+        train_end = time.perf_counter_ns()
+        train_time = (train_end - train_start) * 10 ** (-9)
+        total_data_gb = (total_data_bytes / (1024.0 * 1024.0 * 1024.0)) * float(comm.get_world_size())
+
+        return train_time, total_data_gb, logs
 
     # ---- Per-lead validation metrics on E3SM channel names ------------------
     #

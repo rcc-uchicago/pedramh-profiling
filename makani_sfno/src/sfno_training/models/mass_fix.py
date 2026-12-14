@@ -77,11 +77,17 @@ class DryAirFix:
     """
 
     def __init__(self, *, channel_names, global_means, global_stds, nlat: int,
-                 ps_name: str = "PS", tmq_name: str = "TMQ", stats_index=None):
+                 ps_name: str = "PS", tmq_name: str = "TMQ", stats_index=None,
+                 cache_device_weights: bool = False):
         """``channel_names``: the model's output channels, in tensor order.
         ``stats_index``: the run's ``out_channels`` -- the stats row of each of those
         channels. Needed when the stats are wider than ``channel_names`` (a run on a
-        channel subset of its pack keeps the pack's full-width stats)."""
+        channel subset of its pack keeps the pack's full-width stats).
+        ``cache_device_weights`` (``no_host_sync_fwd``): keep the device copy of the
+        weights instead of copying them from the CPU on every call -- the same values,
+        without a host-blocking copy per call."""
+        self.cache_device_weights = bool(cache_device_weights)
+        self._w_dev = {}
         names = list(channel_names)
         for n in (ps_name, tmq_name):
             if n not in names:
@@ -104,7 +110,14 @@ class DryAirFix:
         ps = x[:, self.i_ps] * self.sd_ps + self.mu_ps
         q = x[:, self.i_q] * self.sd_q + self.mu_q
         dry = ps - GRAVITY * q                                   # (B, H, W)
-        w = self.w.to(dry.device)
+        if self.cache_device_weights:
+            w = self._w_dev.get(dry.device)
+            if w is None:
+                if dry.is_cuda and torch.cuda.is_current_stream_capturing():
+                    raise RuntimeError("NO_HOST_SYNC_FWD: dry-air weights were not cached before the capture")
+                w = self._w_dev[dry.device] = self.w.to(dry.device)
+        else:
+            w = self.w.to(dry.device)
         return dry.mean(dim=-1) @ w
 
     def __call__(self, inp_z: torch.Tensor, pred_z: torch.Tensor) -> torch.Tensor:

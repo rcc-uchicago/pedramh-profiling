@@ -76,6 +76,10 @@ def _parse_args(argv=None) -> argparse.Namespace:
                    help="force_positive_names clamp (rollout_driver.py; DIAGNOSTIC). 'config' = "
                         "the run's own setting (absent = off); 'off' forces it off; 'relhum' "
                         "overrides it to the full RELHUM column")
+    p.add_argument("--z3-hypso-levels", default="",
+                   help="Comma-separated Z3 levels (e.g. 15,16,17) replaced after every step by the hydrostatic "
+                        "value from the prediction's own T column (sfno_training/models/z3_hypso_fix.py; "
+                        "DIAGNOSTIC). Empty (default) = off")
     p.add_argument("--feedback-fp32", action="store_true",
                    help="Feed back the fp32 prediction instead of its native (autocast) dtype; "
                         "the forward pass itself is unchanged. Off by default")
@@ -86,6 +90,25 @@ def _parse_args(argv=None) -> argparse.Namespace:
                         "is not bf16 -- the same pair load_eval_params derives from amp_mode bf16. "
                         "TF32 flags are PyTorch's defaults and are logged")
     return p.parse_args(argv)
+
+
+def parse_z3_hypso_levels(text: str) -> list[int]:
+    """``"15,16,17"`` -> ``[15, 16, 17]``; ``""`` -> ``[]`` (off). Refuses anything outside 0..17 or repeated."""
+    if not text.strip():
+        return []
+    levels = [int(s) for s in text.split(",")]
+    if len(set(levels)) != len(levels) or min(levels) < 0 or max(levels) > 17:
+        raise ValueError(f"--z3-hypso-levels {text!r}: want distinct levels in 0..17")
+    return sorted(levels)
+
+
+def pack_level_hpa(pack: Path) -> list[float]:
+    """The pack's 18 level pressures (hPa), read as z3_hypso.level_table reads them."""
+    meta = json.loads((Path(pack) / "metadata" / "data.json").read_text())
+    if "sigma" not in meta["attrs"].get("level_coordinate", ""):
+        raise ValueError(f"Z3_HYPSO: level_coordinate {meta['attrs'].get('level_coordinate')!r} is not sigma-like")
+    table = sorted(meta["attrs"]["level_table"], key=lambda e: int(e["index"]))
+    return [float(e["exact_dataset_suffix"]) for e in table]
 
 
 def _sha256_prefix(path: Path, n: int = 16) -> str:
@@ -145,6 +168,13 @@ def main(argv=None) -> int:
         tdp = eval_params.train_data_path
         pack = Path(tdp[0] if isinstance(tdp, list) else tdp).parent
     time_means = args.time_means or getattr(eval_params, "time_means_path", None)
+    z3_hypso_levels = parse_z3_hypso_levels(args.z3_hypso_levels)
+    if z3_hypso_levels:
+        if args.time_means is not None:
+            # the hook reads the config's time_means_path; one climatology for both, or refuse
+            raise ValueError("Z3_HYPSO: --time-means override is not supported with --z3-hypso-levels")
+        eval_params.z3_hypso_levels = z3_hypso_levels
+        eval_params.z3_hypso_lev_hpa = pack_level_hpa(pack)
 
     years = cd.years_needed(start[0], start[1], args.n_steps)
     year_files = cd.locate_year_files(pack, years)
@@ -167,6 +197,12 @@ def main(argv=None) -> int:
     )
     if dry_air_fix and wrapper.preprocessor.dry_air_fix is None:
         raise RuntimeError("DRY_AIR_FIX requested but the wrapper's preprocessor has none")
+    if z3_hypso_levels:
+        if getattr(wrapper.preprocessor, "z3_hypso_fix", None) is None:
+            raise RuntimeError("Z3_HYPSO requested but the wrapper's preprocessor has none")
+        provenance["z3_hypso_levels"] = ",".join(str(j) for j in z3_hypso_levels)
+    elif getattr(wrapper.preprocessor, "z3_hypso_fix", None) is not None:
+        raise RuntimeError("Z3_HYPSO active without --z3-hypso-levels (the run config carries z3_hypso_levels)")
     res = cd.run_member(
         wrapper=wrapper, dataset=dataset, eval_params=eval_params, device=device,
         start=start, n_steps=args.n_steps, score_start=score_start,
@@ -188,6 +224,9 @@ def main(argv=None) -> int:
           + ("" if args.amp == "config" else
              f" amp={args.amp} tf32_matmul={int(torch.backends.cuda.matmul.allow_tf32)}"
              f" tf32_cudnn={int(torch.backends.cudnn.allow_tf32)}"))
+    if z3_hypso_levels:
+        print(f"Z3_HYPSO levels={provenance['z3_hypso_levels']} "
+              f"lev_hpa={','.join(f'{x:g}' for x in eval_params.z3_hypso_lev_hpa)}")
     for h in res.handoffs:
         print(f"HANDOFF step={h['step']} {h['from']}->{h['to']} local={h['to_local_idx']} "
               f"forcing_direct_match={h['forcing_direct_match']}")

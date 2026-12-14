@@ -83,6 +83,16 @@
 #   -v AMP_MODE=none     train without autocast (default bf16). The scaling CSV
 #                        has no precision column, so send fp32 timing runs to
 #                        their own -v MAKANI_SCALING_CSV=<file>.
+#   -v LOADER_STATE_SLICE=0 -v FAST_TRAIN_STEP=0 -v NO_HOST_SYNC_FWD=0
+#                        the stock train step; all three default ON (see below)
+#   -v Z3_HYPSO_LEVELS=15:16:17 -v LOSS_ZERO_CHANNELS=Z3_l15:Z3_l16:Z3_l17
+#                        train with Z3 at l15-17 diagnosed from T (the hook in the
+#                        training loop) and those channels unscored. Rollouts of
+#                        such a run must pass --z3-hypso-levels 15,16,17.
+#   -v INPUT_MASK_CHANNELS=FSNT:FSNTOA
+#                        the network never reads those state inputs (each step's
+#                        slot is set to the time mean); they are still predicted
+#                        and scored. The run config carries it into rollouts.
 # ============================================================================
 
 cd "${PBS_O_WORKDIR}" || exit 2
@@ -226,6 +236,17 @@ if [ $(( GLOBAL_BATCH % DATA_RANKS )) -ne 0 ]; then
     exit 2
 fi
 
+# ---- adopted train-step speedups: ON unless the submission sets them ---------
+# Adopted 2026-11-30 (runs/makani_eval/perf_loader_graphs_2026-11-30/LOOP.md):
+# 4 nodes ~700 -> ~447 ms/step (S 1.66), weights + EMA within 2x the A/A noise.
+# Pass -v <KNOB>=0 to get the stock path back, e.g. to re-run an arm submitted
+# before this default existed (those arms left LOADER_STATE_SLICE and
+# NO_HOST_SYNC_FWD unset, which meant OFF).
+export LOADER_STATE_SLICE="${LOADER_STATE_SLICE:-1}"
+export FAST_TRAIN_STEP="${FAST_TRAIN_STEP:-1}"
+export NO_HOST_SYNC_FWD="${NO_HOST_SYNC_FWD:-1}"
+echo "TRAIN_STEP_DEFAULTS LOADER_STATE_SLICE=${LOADER_STATE_SLICE} FAST_TRAIN_STEP=${FAST_TRAIN_STEP} NO_HOST_SYNC_FWD=${NO_HOST_SYNC_FWD}"
+
 EXP_DIR="${MEMBER_ROOT}/runs/makani_mn_scaling"
 # -v RUN_NUM=<name> pins the experiment dir across submissions. REQUIRED for a
 # resumable production run: makani auto-resumes (model+optimizer+scheduler+
@@ -340,6 +361,10 @@ fi
 # it is derived from the filename, which is the repo convention.
 CONFIG_YAML="${CONFIG_YAML:-e3sm_full.yaml}"
 BASE_CFG="${MAKANI_ROOT}/polaris/${CONFIG_YAML}"
+# An absolute -v CONFIG_YAML is used as is: e.g. a past run's rendered
+# e3sm_mn_scaling.<run>.yaml, to re-time exactly that recipe (its root key is
+# already e3sm_mn_scaling, so the rename below is a no-op).
+case "${CONFIG_YAML}" in /*) BASE_CFG="${CONFIG_YAML}" ;; esac
 CFG_KEY="$(basename "${CONFIG_YAML}" .yaml)"
 RENDERED="${EXP_DIR}/e3sm_mn_scaling.${RUN_NUM}.yaml"
 if [ ! -f "${BASE_CFG}" ]; then echo "ERROR BASE_CONFIG_MISSING: ${BASE_CFG}"; exit 2; fi
@@ -494,6 +519,16 @@ _bools = {
     "strict_restore": "STRICT_RESTORE",
     "conserve_dry_air": "CONSERVE_DRY_AIR",   # DIAGNOSTIC mass fix, sfno_training/models/mass_fix.py
     "conserve_soil_moisture": "CONSERVE_SOIL_MOISTURE",   # DIAGNOSTIC fix, sfno_training/models/soil_moisture_fix.py
+    "fast_train_step": "FAST_TRAIN_STEP",   # Tier-1 step, same arithmetic (PlasimTrainer._train_one_epoch_fast)
+    "param_hash": "PARAM_HASH",             # print a weights+EMA sha256 after every epoch (equivalence checks)
+    "nvtx_detail": "NVTX_DETAIL",           # forward/loss/backward/optimizer NVTX ranges in the fast step (markers only)
+    "cuda_graphs": "CUDA_GRAPHS",           # fast step: forward+backward replayed as a CUDA graph (_capture_train_graph)
+    "no_host_sync_fwd": "NO_HOST_SYNC_FWD", # irfft mask + dry-air weights cached: no per-call host sync (sync_free.py)
+    "gc_step_control": "GC_STEP_CONTROL",   # fast step: cyclic GC at the step boundary, heap frozen (gc_control.py)
+    "loader_timing": "LOADER_TIMING",       # print the train loader's wait/cycle per 10 batches (loader_timing.py)
+    "loader_profile": "LOADER_PROFILE",     # + per-sample worker read/total times to <run dir>/loader_profile/
+    "loader_state_slice": "LOADER_STATE_SLICE",   # train loader: whole-frame state reads, channel pick in numpy
+    "pin_memory": "PIN_MEMORY",             # PIN_MEMORY=0: train loader pin_memory=False (unset: pinned, as before)
 }
 for _key, _env in _bools.items():
     _val = _os.environ.get(_env)
@@ -502,6 +537,37 @@ for _key, _env in _bools.items():
 _pck = _os.environ.get("PRETRAINED_CKPT")
 if _pck:
     keys += [("pretrained_checkpoint_path", '"%s"' % _pck)]
+_pdump = _os.environ.get("PARAM_DUMP")       # rank 0 saves weights+EMA here after every epoch (step A/B distances)
+if _pdump:
+    keys += [("param_dump", '"%s"' % _pdump)]
+_pdsteps = _os.environ.get("PARAM_DUMP_STEPS")   # "0,1,5": dump to <PARAM_DUMP>.s<step> after those steps instead
+if _pdsteps:
+    keys += [("param_dump_steps", '"%s"' % _pdsteps)]
+_seed = _os.environ.get("SEED")             # opt-in: seed torch/numpy/random before the model build (PlasimTrainer)
+if _seed:
+    keys += [("seed", str(int(_seed)))]
+# Opt-in, colon-separated (qsub -v splits on commas). DIAGNOSTIC ARM ONLY -- both change what the model computes:
+#   Z3_HYPSO_LEVELS=15:16:17      Z3HypsoFix inside the training rollout (PlasimTrainer._resolve_z3_hypso_training)
+#   LOSS_ZERO_CHANNELS=Z3_l15:Z3_l16:Z3_l17   loss weight 0 on those channels, the rest unchanged (_apply_loss_zero_channels)
+_z3l = _os.environ.get("Z3_HYPSO_LEVELS")
+if _z3l:
+    keys += [("z3_hypso_levels", "[%s]" % ", ".join(str(int(x)) for x in _z3l.split(":")))]
+_lzc = _os.environ.get("LOSS_ZERO_CHANNELS")
+if _lzc:
+    keys += [("loss_zero_channels", "[%s]" % ", ".join('"%s"' % x for x in _lzc.split(":")))]
+#   INPUT_MASK_CHANNELS=FSNT:FSNTOA   the network never reads those inputs (time-mean fill); still predicted and scored
+_imc = _os.environ.get("INPUT_MASK_CHANNELS")
+if _imc:
+    keys += [("input_mask_channels", "[%s]" % ", ".join('"%s"' % x for x in _imc.split(":")))]
+_cgm = _os.environ.get("CUDA_GRAPHS_CAPTURE_MODE")   # opt-in: global|thread_local|relaxed (trainer/graph_capture.py)
+if _cgm:
+    keys += [("cuda_graphs_capture_mode", '"%s"' % _cgm)]
+_cgs = _os.environ.get("CUDA_GRAPHS_CAPTURE_STREAM")   # opt-in: "train" = capture on the trainer's stream (graph_capture.py)
+if _cgs:
+    keys += [("cuda_graphs_capture_stream", '"%s"' % _cgs)]
+_cgsc = _os.environ.get("CUDA_GRAPHS_SCOPE")   # opt-in: module|module_loss (the loss inside the graph, graph_capture.py)
+if _cgsc:
+    keys += [("cuda_graphs_scope", '"%s"' % _cgsc)]
 
 # ---- port D: EMA (polaris_makani_ace2_ports_handoff.md §4) --------------------
 # -v EMA=1 [-v EMA_DECAY=<d>] writes a one-line `ema:` mapping (the fork's

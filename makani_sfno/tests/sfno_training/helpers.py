@@ -130,11 +130,13 @@ def build_dataset(
     split: str = "train",
     in_channels=None,
     out_channels=None,
+    **dataset_kwargs,
 ):
     """Build a PlasimForcingDataset against the packaged synthetic data.
 
     ``in_channels`` / ``out_channels`` default to the full-width contiguous
-    lists; pass pack-relative index lists to build a channel subset."""
+    lists; pass pack-relative index lists to build a channel subset. Extra
+    keyword arguments (e.g. ``state_slice_read=True``) go to the dataset."""
     from sfno_training.data import PlasimForcingDataset
 
     location = {
@@ -164,6 +166,7 @@ def build_dataset(
         scale=np.load(params.global_stds_path),
         forcing_bias=np.load(params.forcing_global_means_path),
         forcing_scale=np.load(params.forcing_global_stds_path),
+        **dataset_kwargs,
     )
 
 
