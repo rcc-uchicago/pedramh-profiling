@@ -36,6 +36,10 @@ NAMES = {
     "eamv3": {"ps": "PS", "ts": "TS", "t7": "T_7", "q7": "specific_total_water_7", "u2": "U_2"},
 }
 ARMS = ("era5_ai2", "eamv3_ai2")
+# Monthly means saved for the EAMv3 arm: every prognostic plus precipitation, so a later
+# accuracy comparison (pre-registered separately) needs no re-roll. The readout uses NAMES only.
+EAMV3_MONTHLY = (["PS", "TS"] + [f"{v}_{k}" for v in ("T", "specific_total_water", "U", "V")
+                                 for k in range(8)] + ["surface_precipitation_rate"])
 
 
 def arm_family(arm: str) -> str:
@@ -51,7 +55,7 @@ def write_config(a) -> None:
         ic = {"path": os.path.join(a.inputs, "ic", "ic.nc"), "start_indices": {"list": [a.start]}}
         forcing = {"dataset": {"data_path": os.path.join(a.inputs, "forcing")},
                    "num_data_workers": 2}
-    names = list(NAMES[fam].values())
+    names = list(NAMES[fam].values()) if fam == "era5" else list(EAMV3_MONTHLY)
     cfg = {
         "experiment_dir": a.out,
         "n_forward_steps": a.steps,
@@ -65,7 +69,10 @@ def write_config(a) -> None:
         "data_writer": {"save_prediction_files": bool(a.save_predictions),
                         "save_monthly_files": not a.save_predictions,
                         "names": [NAMES[fam]["ps"]] if a.save_predictions else names},
-        "aggregator": {"log_zonal_mean_images": False, "log_nino34_index": False},
+        # No "aggregator" block: the installed fme's InferenceAggregatorConfig has only
+        # time_mean_reference_data and log_global_mean_time_series, and dacite rejected the
+        # log_zonal_mean_images / log_nino34_index keys written here before (prep 7704377).
+        # Neither diagnostic exists in this inference path, so the defaults change nothing.
     }
     import yaml
     os.makedirs(a.out, exist_ok=True)
