@@ -1,0 +1,9 @@
+EZ-fluxdiag readout (PREREG.md + A1); control EZ; delta_noU 0.140; R3 noise d 0.140; smoke 7949986 FLUXDIAG_SMOKE_OK
+EZ_GATES arm=EZ R0=True RS=True R1=True R2=True R3=True R4=True | gates15 True gates40 True | ln X_fn_noU(E-eq-hooktrain-e40N/T1Z40N) -0.269 (9.9) | QBO e40N period 35.7 ACF -0.42 amp 16.3 cycles 9.0 | PS FD 1.16 hPa
+EZ_GATES arm=FD R0=True RS=True R1=False R2=False R3=True R4=True | gates15 True gates40 True | ln X_fn_noU(E-eq-hooktrain-fluxdiag-e40N/T1Z40N) +0.104 (14.4) | QBO e40N period 48.7 ACF 0.02 amp 18.0 cycles 6.0 | PS FD 1.21 hPa
+EZ_GATES arm=SD R0=True RS=True R1=True R2=False R3=True R4=True | gates15 True gates40 True | ln X_fn_noU(E-eq-hooktrain-sfcdiag-e40N/T1Z40N) -0.524 (7.7) | QBO e40N period 31.3 ACF -0.48 amp 14.1 cycles 11.0 | PS FD 1.15 hPa
+  FD vs EZ (e40, N dates): RS True | ln X_fn_noU +0.373 | classes strat_TVRH_Z3 +0.189, mass +0.018, troposphere +0.052, PRECT +0.010, radiation -0.018 | worse ['strat_TVRH_Z3', 'troposphere'] | QBO False | PS 1.21 vs 1.16 | weather strat_TVRH_Z3 1.003/0.999; mass 0.996/1.000; troposphere 1.000/1.000; PRECT 1.002/1.000; radiation 1.002/1.000; strat_U 1.006/1.003 | worse none | bar False
+FLUXDIAG=WORSE
+  SD vs EZ (e40, N dates): RS True | ln X_fn_noU -0.254 | classes strat_TVRH_Z3 -0.005, mass -0.085, troposphere -0.016, PRECT -0.030, radiation +0.011 | worse none | QBO True | PS 1.15 vs 1.16 | weather strat_TVRH_Z3 1.005/0.998; mass 1.031/1.005; troposphere 1.005/1.004; PRECT 1.010/1.004; radiation 1.005/1.006; strat_U 1.000/0.995 | worse [('mass', 6)] | bar False
+SFCDIAG=WORSE
+  δ_class strat_TVRH_Z3 0.059, mass 0.050, troposphere 0.050, PRECT 0.050, radiation 0.050

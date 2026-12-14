@@ -1,0 +1,96 @@
+#!/bin/bash -l
+#PBS -N ez_analysis
+#PBS -A lighthouse-uchicago
+#PBS -q debug
+#PBS -l select=1:system=polaris
+#PBS -l place=scatter
+#PBS -l filesystems=home:eagle
+#PBS -l walltime=00:45:00
+#PBS -r y
+#PBS -j oe
+# ============================================================================
+# Descriptive analysis of the six EZ-fluxdiag rolls (the user, 2026-12-14, after EZ_READOUT_OK FLUXDIAG=WORSE
+# SFCDIAG=WORSE). Nothing is re-rolled, nothing is selected; the verdict stays the readout's. CPU only.
+#   G0  longroll_compare.py / gmbias.py --selftest
+#   A1  longroll_compare.py: SD and FD vs EZ at e40N (N dates) and e15 (standard dates), per channel, paired by
+#       member start, 95% CI, final decade 2065-74 and first window 2045-49            LONGROLL_COMPARE_OK x4
+#   A2  gmbias.py: global-mean bias + drift of all six arms vs the 2015-2044 climate     GMBIAS_OK
+# Outputs: ${O}/{compare/<arm>_vs_<base>/, gmbias/, logs/}. Writes only at the end of each step: -r y is safe.
+# Submit from eval-protocol/makani_sfno/ (the env block and longroll_analyze's swp import resolve there):
+#   qsub -o "$T/analysis/" "$T/polaris_ez_analysis.pbs"
+# PASS = EZ_ANALYSIS_OK
+# ============================================================================
+
+# Env bootstrap copied verbatim from polaris_longroll_arm.pbs (itself verbatim from polaris/polaris_climate_run.pbs;
+# CLAUDE.md, "Writing a new submission script").
+cd "${PBS_O_WORKDIR}" || exit 2
+MAKANI_ROOT="$(cd "${PBS_O_WORKDIR}" && pwd)"
+if [ ! -d "${MAKANI_ROOT}/src/sfno_inference" ]; then
+    MAKANI_ROOT="$(cd "${PBS_O_WORKDIR}/.." && pwd)"
+fi
+REPO="$(cd "${MAKANI_ROOT}/.." && pwd)"
+
+# shellcheck disable=SC1091
+source "${REPO}/polaris_env.sh" || exit 2
+# shellcheck disable=SC1091
+source "${MAKANI_ROOT}/polaris/polaris_makani_env.sh" || exit 2
+
+if [ ! -x "${SFNO_VENV}/bin/python" ]; then
+    echo "ERROR SFNO_VENV_MISSING: ${SFNO_VENV}"
+    exit 3
+fi
+# shellcheck disable=SC1091
+source "${SFNO_VENV}/bin/activate"
+export PYTHONNOUSERSITE=1
+export PYTHONPATH="${MAKANI_ROOT}/src:${PYTHONPATH:-}"
+export HDF5_USE_FILE_LOCKING=FALSE
+PY="${SFNO_VENV}/bin/python"
+# --- end of the verbatim block ---
+
+S=/eagle/projects/lighthouse-uchicago/members/mehta5/runs/makani_eval/longroll_2026-11-11
+T=/eagle/projects/lighthouse-uchicago/members/mehta5/runs/makani_eval/ez_fluxdiag_2026-12-04
+O="${T}/analysis"
+LOGS="${O}/logs"
+CPU=(env CUDA_VISIBLE_DEVICES="" OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1)
+mkdir -p "${LOGS}" "${O}/compare"
+T0=$(date +%s)
+el() { echo "t+$(( ($(date +%s) - T0) / 60 ))m"; }
+FAIL=0
+
+echo "=== ez_analysis: $(date -Iseconds) host=$(hostname) PBS_JOBID=${PBS_JOBID} queue=${PBS_QUEUE:-?} ==="
+for f in longroll_compare.py gmbias.py longroll_analyze.py; do
+    echo "  sha256 $(sha256sum "${S}/${f}" | cut -c1-16)  ${f}"
+done
+
+# --- G0 ---
+for st in "LONGROLL_COMPARE_SELFTEST_OK:longroll_compare.py" "GMBIAS_SELFTEST_OK:gmbias.py"; do
+    tok="${st%%:*}"; f="${st#*:}"
+    "${CPU[@]}" "${PY}" "${S}/${f}" --selftest > "${LOGS}/selftest_${f%.py}.log" 2>&1
+    t=$(grep -E '^(.*SELFTEST_OK|ERROR)' "${LOGS}/selftest_${f%.py}.log" | tail -1)
+    echo "G0 ${f}: ${t:-no token} ($(el))"
+    [ "${t}" = "${tok}" ] || { echo "ERROR SELFTEST ${f}: ${t:-no token}"; tail -15 "${LOGS}/selftest_${f%.py}.log"; exit 1; }
+done
+
+# --- A1: paired per-channel comparisons against EZ ---
+for pair in "E-eq-hooktrain-sfcdiag-e40N:E-eq-hooktrain-e40N" "E-eq-hooktrain-fluxdiag-e40N:E-eq-hooktrain-e40N" \
+            "E-eq-hooktrain-sfcdiag-e15:E-eq-hooktrain-e15" "E-eq-hooktrain-fluxdiag-e15:E-eq-hooktrain-e15"; do
+    A="${pair%%:*}"; B="${pair#*:}"; D="${O}/compare/${A}_vs_${B}"
+    "${CPU[@]}" timeout 12m "${PY}" "${S}/longroll_compare.py" --arm "${A}" --arm-dir "${S}/${A}" \
+        --base "${B}" --base-dir "${S}/${B}" --out-dir "${D}" > "${LOGS}/compare_${A}.log" 2>&1
+    t=$(grep -E '^(LONGROLL_COMPARE_OK|ERROR)' "${LOGS}/compare_${A}.log" | tail -1)
+    echo "A1 ${A} vs ${B}: ${t:-no token} ($(el))"
+    [[ "${t}" == LONGROLL_COMPARE_OK* ]] || { FAIL=1; tail -15 "${LOGS}/compare_${A}.log"; }
+    [ -f "${D}/results.txt" ] && cat "${D}/results.txt"
+done
+
+# --- A2: global-mean bias and drift ---
+ARMS=E-eq-hooktrain-e40N,E-eq-hooktrain-fluxdiag-e40N,E-eq-hooktrain-sfcdiag-e40N
+ARMS=${ARMS},E-eq-hooktrain-e15,E-eq-hooktrain-fluxdiag-e15,E-eq-hooktrain-sfcdiag-e15
+"${CPU[@]}" timeout 15m "${PY}" "${S}/gmbias.py" --arms "${ARMS}" --out-dir "${O}/gmbias" > "${LOGS}/gmbias.log" 2>&1
+t=$(grep -E '^(GMBIAS_OK|ERROR)' "${LOGS}/gmbias.log" | tail -1)
+echo "A2 gmbias: ${t:-no token} ($(el))"
+[[ "${t}" == GMBIAS_OK* ]] || FAIL=1
+grep -vE '^\s*$' "${LOGS}/gmbias.log" | tail -40
+
+[ "${FAIL}" -eq 0 ] && echo "EZ_ANALYSIS_OK out=${O}" || echo "ERROR EZ_ANALYSIS (see ${LOGS})"
+echo "=== ez_analysis done $(date -Iseconds) ($(el)) ==="
