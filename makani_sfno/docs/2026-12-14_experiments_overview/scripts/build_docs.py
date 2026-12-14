@@ -47,8 +47,8 @@ def main():
         title, rest = body.split("\n", 1)
         rest = rest.replace("](figures/", "](../figures/")
         rest = renumber_refs(rest)
-        page = "# Study %d — %s\n\n[Back to the overview](../README.md)\n\n%s\n%s" % (new, title.strip(), legend,
-                                                                                    tables(rest))
+        rest = rest.replace("## Results\n", "## Results\n\n" + legend + "\n", 1)
+        page = "# Study %d — %s\n\n[Back to the overview](../README.md)\n\n%s" % (new, title.strip(), tables(rest))
         (out / ("%s.md" % PAGES[new])).write_text(page.rstrip() + "\n")
     for n, src in ((8, "study08_weighting.md"), (10, "study10_hidden.md")):
         s = (D / src).read_text()

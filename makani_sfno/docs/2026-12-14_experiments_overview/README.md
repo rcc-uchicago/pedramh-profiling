@@ -192,8 +192,8 @@ Some caveats on reading the rows:
 | Fine-tune, the ACE2 emulator's loss weights as published | epoch 40 + 2 | epoch 40 + 2 | +2.3% | 1 / 35 |
 | Fine-tune, the ACE2 emulator's weights on core fields only | epoch 40 + 2 | epoch 40 + 2 | +2.0% | 3 / 16 |
 | DECEMBER MODEL: dry-air correction in simulation only, height fix built into training | epoch 40 (alternative dates) | epoch 15, epoch 40 alt. | -2.0% | 16 / 0 |
-| December model, surface inputs hidden | epoch 40 (alternative dates) | epoch 15, epoch 40 alt. | -4.0% | 42 / 1 |
-| December model, flux inputs hidden | epoch 40 (alternative dates) | epoch 15, epoch 40 alt. | -0.1% | 10 / 11 |
+| December model, four surface variables hidden | epoch 40 (alternative dates) | epoch 15, epoch 40 alt. | -4.0% | 42 / 1 |
+| December model, two solar-flux variables hidden | epoch 40 (alternative dates) | epoch 15, epoch 40 alt. | -0.1% | 10 / 11 |
 
 ## The Studies
 
@@ -208,7 +208,7 @@ Some caveats on reading the rows:
 | [7](studies/07_dry_air.md) | Should the dry-air constraint be used during training, or only during simulation? | A trade: better stratospheric wind, worse 2-m temperature. Led to study 9 |
 | [8](studies/08_loss_weighting.md) | Should some fields count more in the training loss? | Stopped: unstable training, or trades between fields, never a clean gain |
 | [9](studies/09_height_fix_in_training.md) | Does building the height fix into training, in a new model trained from scratch, beat adding it afterwards? | **Kept** (the December model). First model to beat the previous best with no field worse |
-| [10](studies/10_hidden_inputs.md) | Can the model do without some surface or radiation inputs? | Hiding four surface inputs gives the best model so far; formally "not better" by a 0.09-point weather margin. Second runs queued |
+| [10](studies/10_hidden_inputs.md) | Can the model do without some surface or radiation inputs? | Hiding four surface variables gives the best model so far; formally "not better" by a 0.09-point weather margin. Second runs queued |
 
 ## Current Status
 
@@ -241,11 +241,11 @@ held up:
 | Constant high or low learning rate after epoch 36 | [5](studies/05_learning_rate.md) | No model better than epoch 40 |
 | Dry-air constraint in training | [7](studies/07_dry_air.md) | A trade rather than a loss: better 2-m temperature, but much worse stratospheric winds. The December model uses the simulation-only correction instead |
 | All five loss-weighting schemes | [8](studies/08_loss_weighting.md) | Unstable training from scratch, or a gain in one field paid for in another, never beyond run-to-run noise |
-| Flux inputs hidden | [10](studies/10_hidden_inputs.md) | 36 fields worse at epoch 40, nothing gained |
+| Two solar-flux variables hidden | [10](studies/10_hidden_inputs.md) | 36 fields worse at epoch 40, nothing gained |
 
 ### Open Questions
 
-1. **Is hiding the four surface inputs a real improvement?** ([study 10](studies/10_hidden_inputs.md)) It is the
+1. **Is hiding the four surface variables a real improvement?** ([study 10](studies/10_hidden_inputs.md)) It is the
    best model so far: 42 fields better and 1 worse against the previous best. Formally it is "not better", because its
    6-hour weather error for the mass fields is 3.09% above the December model's, against a 3% limit. Second, 60-epoch
    training runs with a new seed are queued to tell whether the gain and the small weather gap are real: the December

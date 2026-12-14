@@ -2,13 +2,18 @@
 
 [Back to the overview](../README.md)
 
-In the table: *median change* is over all 99 fields; *better / worse / no clear change* counts fields whose 95% confidence interval excludes zero; *stable simulations* is out of 8; the last five columns are single fields, `~` = no clear change. Negative is better.
 
-**What we compared.** Our first model to be run for 30 years was **dry-air constraint in training, no height fix,
+## What We Compared
+
+Our first model to be run for 30 years was **dry-air constraint in training, no height fix,
 epoch 16**. We compared it with the same training run at three later checkpoints:
 - **dry-air constraint in training, no height fix, epoch 36**;
 - the same at **epoch 40**;
 - the same at **epoch 43**.
+
+## Results
+
+In the table: *median change* is over all 99 fields; *better / worse / no clear change* counts fields whose 95% confidence interval excludes zero; *stable simulations* is out of 8; the last five columns are single fields, `~` = no clear change. Negative is better.
 
 | model | compared with | median change | fields better / worse / no clear change | stable simulations | surface pressure | 2-m temperature | precipitation | height of level 12 (about 500 hPa) | east-west wind, level 4 (stratosphere) |
 |---|---|---|---|---|---|---|---|---|---|
@@ -20,10 +25,13 @@ epoch 16**. We compared it with the same training run at three later checkpoints
 
 ![Study 1 comparison](../figures/s01_first_baseline_comparison.png)
 
-**Why we tried this.** In November we made long stable simulations the goal: the longer a model stays stable, the
+## Why We Tried This
+
+In November we made long stable simulations the goal: the longer a model stays stable, the
 better. We needed to know whether these models drift away over decades or settle.
 
-**What we found.**
+## What We Found
+
 - **All 32 simulations stayed stable for 30 years.** The error grows over the first five years and then levels off;
   it does not keep drifting (the time series).
 - **The level it settles at is high.** Surface pressure ends 12–16 hPa away from the climate, and the height of
@@ -32,6 +40,8 @@ better. We needed to know whether these models drift away over decades or settle
   better.
 - **Epochs 40 and 43 were mixed** against epoch 16, with more fields worse than better.
 
-**Why we did not stop here.** An error review found that about 93% of what remained wrong in these models was a
+## Why We Did Not Stop Here
+
+An error review found that about 93% of what remained wrong in these models was a
 single pattern: surface pressure and the heights of the lowest levels. Those levels follow the terrain (level 17 sits about at
 the ground), so they are hard for the network but easy to compute from physics. That led to study 2.

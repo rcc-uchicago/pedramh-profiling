@@ -2,12 +2,17 @@
 
 [Back to the overview](../README.md)
 
-In the table: *median change* is over all 99 fields; *better / worse / no clear change* counts fields whose 95% confidence interval excludes zero; *stable simulations* is out of 8; the last five columns are single fields, `~` = no clear change. Negative is better.
 
-**What we compared.** Three variants of the height fix, all on the epoch-36 model, each against **dry-air constraint in training, height fix in simulation, epoch 36**:
+## What We Compared
+
+Three variants of the height fix, all on the epoch-36 model, each against **dry-air constraint in training, height fix in simulation, epoch 36**:
 - **height fix on five levels, using temperature, pressure and moisture**;
 - **height fix on three levels, using temperature, pressure and moisture**;
 - **mixed height fix (levels 13–14 with pressure and moisture, 15–17 from temperature)**.
+
+## Results
+
+In the table: *median change* is over all 99 fields; *better / worse / no clear change* counts fields whose 95% confidence interval excludes zero; *stable simulations* is out of 8; the last five columns are single fields, `~` = no clear change. Negative is better.
 
 | model | compared with | median change | fields better / worse / no clear change | stable simulations | surface pressure | 2-m temperature | precipitation | height of level 12 (about 500 hPa) | east-west wind, level 4 (stratosphere) |
 |---|---|---|---|---|---|---|---|---|---|
@@ -19,12 +24,18 @@ In the table: *median change* is over all 99 fields; *better / worse / no clear 
 
 ![Study 3 comparison](../figures/s03_z3_formula_comparison.png)
 
-**Why we tried this.** A fuller formula that also uses surface pressure and moisture was more accurate than the
+## Why We Tried This
+
+A fuller formula that also uses surface pressure and moisture was more accurate than the
 network one step at a time, including at levels 13 and 14. We hoped it would extend the gain of study 2 upward.
 
-**What we found.** Almost nothing changed:
+## What We Found
+
+Almost nothing changed:
 - the five-level height fix lowered surface pressure error by 5.1%, the only clear gain;
 - the fuller formula made level 16 itself 8–9% worse than the temperature-only formula;
 - the mixed version changed nothing clearly, with 4 fields better and none worse.
 
-**Why we stopped.** None of the three cleared the pre-set bar for an improvement, so the simpler temperature-only height fix on three levels stayed.
+## Why We Stopped
+
+None of the three cleared the pre-set bar for an improvement, so the simpler temperature-only height fix on three levels stayed.

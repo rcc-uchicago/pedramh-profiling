@@ -2,9 +2,10 @@
 
 [Back to the overview](../README.md)
 
-In the table: *median change* is over all 99 fields; *better / worse / no clear change* counts fields whose 95% confidence interval excludes zero; *stable simulations* is out of 8; the last five columns are single fields, `~` = no clear change. Negative is better.
 
-**What we compared.** Starting from the epoch-36 checkpoint of the run with dry-air constraint in training, we trained on
+## What We Compared
+
+Starting from the epoch-36 checkpoint of the run with dry-air constraint in training, we trained on
 under three schedules. All of them were then simulated with the height fix in simulation.
 The schedules were:
 - **the same cosine schedule again** (a repeat, to epoch 43);
@@ -12,6 +13,10 @@ The schedules were:
 - **a constant low learning rate** (10⁻⁴), to epochs 43 and 56.
 
 Each is compared with the original run at the same epoch.
+
+## Results
+
+In the table: *median change* is over all 99 fields; *better / worse / no clear change* counts fields whose 95% confidence interval excludes zero; *stable simulations* is out of 8; the last five columns are single fields, `~` = no clear change. Negative is better.
 
 | model | compared with | median change | fields better / worse / no clear change | stable simulations | surface pressure | 2-m temperature | precipitation | height of level 12 (about 500 hPa) | east-west wind, level 4 (stratosphere) |
 |---|---|---|---|---|---|---|---|---|---|
@@ -23,12 +28,17 @@ Each is compared with the original run at the same epoch.
 
 ![Study 5 comparison](../figures/s05_lr_schedule_comparison.png)
 
-**Why we tried this.** Study 4 showed that quality follows the learning-rate cycle. A constant learning rate might
+## Why We Tried This
+
+Study 4 showed that quality follows the learning-rate cycle. A constant learning rate might
 avoid the bad stretches after each restart.
 
-**What we found.**
+## What We Found
+
 - At epoch 43, neither constant schedule differed clearly from the original.
 - At epoch 56 both constant schedules beat the original epoch 56 (17 and 38 fields better). But the original epoch
   56 is itself worse than epoch 40, and the overview shows that none of these models beats epoch 40.
 
-**Why we stopped.** No schedule produced a model better than the one we already had.
+## Why We Stopped
+
+No schedule produced a model better than the one we already had.

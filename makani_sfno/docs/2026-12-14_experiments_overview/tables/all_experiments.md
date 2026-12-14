@@ -40,14 +40,14 @@ Each row is one model rolled out 8 times for 30 years. "Change" is the change in
 | Previous best fine-tuned 2 more epochs, the ACE2 emulator's loss weights as published | standard | 8 of 8 | +2.3% | 1 / 35 / 63 | -5% | +6% | +3% | +4% | +1% ~ |
 | Previous best fine-tuned 2 more epochs, the ACE2 emulator's weights on core fields only | standard | 8 of 8 | +2.0% | 3 / 16 / 80 | -5% | -0% ~ | +1% ~ | +2% ~ | +8% ~ |
 | December model (new training run), epoch 15 | standard | 8 of 8 | +6.3% | 5 / 67 / 27 | +13% | +7% | +8% | +7% | -52% |
-| December model, surface inputs hidden, epoch 15 | standard | 8 of 8 | +2.4% | 6 / 39 / 54 | +7% | -8% | +3% | +2% ~ | -4% ~ |
-| December model, flux inputs hidden, epoch 15 | standard | 8 of 8 | +6.4% | 3 / 71 / 25 | +16% | +9% | +7% | +6% | -26% |
+| December model, four surface variables hidden, epoch 15 | standard | 8 of 8 | +2.4% | 6 / 39 / 54 | +7% | -8% | +3% | +2% ~ | -4% ~ |
+| December model, two solar-flux variables hidden, epoch 15 | standard | 8 of 8 | +6.4% | 3 / 71 / 25 | +16% | +9% | +7% | +6% | -26% |
 | Dry-air constraint in training, no height fix, epoch 40 | alternative | 8 of 8 | +16.4% | 0 / 80 / 19 | +1086% | +143% | +20% | +949% | -1% ~ |
 | **Dry-air constraint in training, height fix in simulation, epoch 40 (previous best)** | alternative | 8 of 8 | reference | | | | | | |
 | Dry-air constraint in training, height fix in simulation, epoch 36 | alternative | 8 of 8 | +2.1% | 0 / 27 / 72 | +8% | +4% | +2% ~ | +6% | -4% ~ |
 | Dry-air correction in simulation only, height fix in simulation, epoch 15 | alternative | 8 of 8 | +6.9% | 4 / 60 / 35 | +11% | +19% | +8% | +8% | -22% |
 | December model (new training run), epoch 40 | alternative | 8 of 8 | -2.0% | 16 / 0 / 83 | -4% ~ | -0% ~ | -2% ~ | -2% ~ | -19% |
-| December model, surface inputs hidden, epoch 40 | alternative | 8 of 8 | -4.0% | 42 / 1 / 56 | -5% | -12% | -3% ~ | -7% | +8% ~ |
-| December model, flux inputs hidden, epoch 40 | alternative | 8 of 8 | -0.1% | 10 / 11 / 78 | +0% ~ | -1% ~ | -0% ~ | -3% ~ | -24% |
+| December model, four surface variables hidden, epoch 40 | alternative | 8 of 8 | -4.0% | 42 / 1 / 56 | -5% | -12% | -3% ~ | -7% | +8% ~ |
+| December model, two solar-flux variables hidden, epoch 40 | alternative | 8 of 8 | -0.1% | 10 / 11 / 78 | +0% ~ | -1% ~ | -0% ~ | -3% ~ | -24% |
 
 `~` = no clear change (95% CI includes 0). Full per-experiment settings and 12 key fields: `all_experiments.csv`.

@@ -57,7 +57,8 @@ The slow-field run from scratch, without the height fix, against the equal-weigh
 
 ![Weighting fine-tunes](../figures/s09_weight_finetunes_comparison.png)
 
-**What we found.**
+## What We Found
+
 - **Slow-field weights from scratch: unstable.** Training blew up at the first learning-rate restart (epoch 24),
   three times out of three. Simulated without the height fix, its epoch-16 model ran away in all 8 simulations,
   10–15 years in, with 2-m temperature ending almost 18 K from the climate (the time series above).

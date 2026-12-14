@@ -2,13 +2,17 @@
 
 [Back to the overview](../README.md)
 
-In the table: *median change* is over all 99 fields; *better / worse / no clear change* counts fields whose 95% confidence interval excludes zero; *stable simulations* is out of 8; the last five columns are single fields, `~` = no clear change. Negative is better.
 
-**What we compared.**
+## What We Compared
+
 - **Second training runs:** an independent second run of the same recipe, against the original, at epochs 16 and 36
   simulated without the height fix, and at epoch 36 simulated with it.
 - **Repeated training:** the epoch 36–43 stretch trained again from the same epoch-36 checkpoint, then simulated
   with and without the height fix.
+
+## Results
+
+In the table: *median change* is over all 99 fields; *better / worse / no clear change* counts fields whose 95% confidence interval excludes zero; *stable simulations* is out of 8; the last five columns are single fields, `~` = no clear change. Negative is better.
 
 | model | compared with | median change | fields better / worse / no clear change | stable simulations | surface pressure | 2-m temperature | precipitation | height of level 12 (about 500 hPa) | east-west wind, level 4 (stratosphere) |
 |---|---|---|---|---|---|---|---|---|---|
@@ -20,14 +24,19 @@ In the table: *median change* is over all 99 fields; *better / worse / no clear 
 
 ![Study 6 comparison](../figures/s06_noise_comparison.png)
 
-**Why we tried this.** To tell a real improvement from luck, we needed to know how much two runs of the same recipe
+## Why We Tried This
+
+To tell a real improvement from luck, we needed to know how much two runs of the same recipe
 differ.
 
-**What we found.**
+## What We Found
+
 - **Without the height fix the noise is large.** A second training run differs on 82–90 of the 99 fields
   (median +5% and +12%), and even repeating seven epochs of training makes 53 fields worse.
 - **With the height fix the models become far more reproducible.** The second run at epoch 36 differs on only
   23 fields (median +0.6%), and the repeated training changes just 1 field.
 - **The exception is the stratospheric wind**, which still differs by about 29% between runs.
 
-**What we kept.** This set the noise margin used by every later decision. It is also a second argument for the height fix: it makes results repeatable.
+## What We Kept
+
+This set the noise margin used by every later decision. It is also a second argument for the height fix: it makes results repeatable.

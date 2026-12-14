@@ -2,11 +2,16 @@
 
 [Back to the overview](../README.md)
 
-In the table: *median change* is over all 99 fields; *better / worse / no clear change* counts fields whose 95% confidence interval excludes zero; *stable simulations* is out of 8; the last five columns are single fields, `~` = no clear change. Negative is better.
 
-**What we compared.** The same training run with the height fix in simulation, at epochs 15,
+## What We Compared
+
+The same training run with the height fix in simulation, at epochs 15,
 23, 32, 35, 36, 37, 43 and 56. Each is compared with **epoch 40** (the reference). Epoch 36 is also compared on the
 alternative start dates.
+
+## Results
+
+In the table: *median change* is over all 99 fields; *better / worse / no clear change* counts fields whose 95% confidence interval excludes zero; *stable simulations* is out of 8; the last five columns are single fields, `~` = no clear change. Negative is better.
 
 | model | compared with | median change | fields better / worse / no clear change | stable simulations | surface pressure | 2-m temperature | precipitation | height of level 12 (about 500 hPa) | east-west wind, level 4 (stratosphere) |
 |---|---|---|---|---|---|---|---|---|---|
@@ -22,10 +27,13 @@ alternative start dates.
 
 ![Study 4 comparison](../figures/s04_epoch_scan_comparison.png)
 
-**Why we tried this.** Once the near-surface error was gone, the remaining differences between checkpoints became
+## Why We Tried This
+
+Once the near-surface error was gone, the remaining differences between checkpoints became
 visible. Our earlier choice of checkpoint had been made on 5-year simulations without the height fix.
 
-**What we found.**
+## What We Found
+
 - **Epoch 40 was the best checkpoint.** Every other epoch was worse on 12–73 fields, except epoch 43.
 - **Epoch 43 was indistinguishable from epoch 40**: no field better or worse.
 - The quality follows the learning-rate cycle. Checkpoints just after a restart (epoch 32) are worse; those near
@@ -34,4 +42,6 @@ visible. Our earlier choice of checkpoint had been made on 5-year simulations wi
 - On the alternative start dates, epoch 36 was again worse than epoch 40 on 27 fields, which confirmed the choice
   on new dates.
 
-**What we kept.** Epoch 40.
+## What We Kept
+
+Epoch 40.
