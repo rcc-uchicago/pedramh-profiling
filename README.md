@@ -122,30 +122,42 @@ python -m torch.distributed.run --standalone --nproc_per_node=1 scripts/climate_
 ### 6.2 Train the Same Model Again
 
 The whole recipe is in [`makani_sfno/polaris/submit_december_model.sh`](makani_sfno/polaris/submit_december_model.sh),
-so a new run needs only a name:
+so a new run needs only a name. Anyone in the `lighthouse-uchicago` project can run it from their own clone:
 
 ```bash
-cd makani_sfno
-DRY_RUN=1 bash polaris/submit_december_model.sh <new_run_name>   # print the qsub command, without submitting
-bash polaris/submit_december_model.sh <new_run_name>             # submit
+git clone git@github.com:rcc-uchicago/pedramh-profiling.git
+cd pedramh-profiling/makani_sfno
+bash polaris/submit_december_model.sh -h                       # every option, with its default
+bash polaris/submit_december_model.sh -n <new_run_name>        # check: print the qsub command without submitting
+bash polaris/submit_december_model.sh <new_run_name>           # submit
 ```
 
-The run is written to
-`/eagle/projects/lighthouse-uchicago/members/mehta5/runs/makani_mn_scaling/e3sm_mn_scaling/<new_run_name>`. The
-script refuses a name that already exists, because the launcher would resume that run instead of starting a new one.
-Each setting in the script has a comment saying what it does. A few can be changed from the command line without
-editing the script:
+By default the script uses the December model's Python environment and training data, both read from
+`/eagle/projects/lighthouse-uchicago/members/mehta5`, so every person trains with exactly the same software and data.
+The run is written to the directory of whoever submits it:
+`/eagle/projects/lighthouse-uchicago/members/<you>/runs/makani_mn_scaling/e3sm_mn_scaling/<new_run_name>`. If your
+folder under `members/` is not your user name, add `--member <folder>`. The script refuses a name that already exists,
+because the launcher would resume that run instead of starting a new one, and it checks every option before
+submitting.
 
-```bash
-SEED=2 bash polaris/submit_december_model.sh december_seed2                   # a second seed
-EPOCHS=60 WALL=20:00:00 bash polaris/submit_december_model.sh december_e60    # three learning-rate cycles
-QUEUE=preemptable bash polaris/submit_december_model.sh december_preempt      # another queue
-INPUT_MASK_CHANNELS=TMQ:PSL bash polaris/submit_december_model.sh december_hide2   # hide two inputs (section 6.3)
-```
+The options change one thing at a time and leave the rest of the recipe alone:
 
-`EXTRA_VARS="NAME=value,NAME=value"` passes any other launcher setting. Training takes about 7.7 hours, and success
-is the line `MAKANI_MN_SCALING_OK` in the job's log. The job may then sit idle at exit until its time limit; once the
-log shows the last checkpoint and the line `Total training time`, it is safe to cancel it with `qdel`.
+| option | default | what it changes |
+|---|---|---|
+| `--epochs N` | 40 | passes over the training years (two learning-rate cycles of 20) |
+| `--seed N` | 1 | the starting weights and the order of the training samples |
+| `--queue NAME` | `capacity` | the Polaris queue |
+| `--walltime HH:MM:SS` | `14:00:00` | the time limit; 40 epochs take about 7.7 hours |
+| `--channels SET` | `nosoil` | `full` adds the two soil fields; or the name of your own config file (section 6.3) |
+| `--hide-inputs A:B` | none | fields hidden from the inputs but still predicted (section 6.3) |
+| `--member NAME` | your user name | your folder under `members/` |
+| `--pack DIR`, `--venv DIR` | the December model's | other training data, or another Python environment |
+| `--extra LIST` | none | any other launcher setting, as `NAME=value` pairs separated by commas |
+
+For example, `bash polaris/submit_december_model.sh --seed 2 december_seed2` trains a second seed. Each setting in
+the script has a comment saying what it does. Success is the line `MAKANI_MN_SCALING_OK` in the job's log. The job
+may then sit idle at exit until its time limit; once the log shows the last checkpoint and the line
+`Total training time`, it is safe to cancel it with `qdel`.
 
 ### 6.3 Choosing Channels: All, Fewer, or Hidden Inputs
 
@@ -154,10 +166,10 @@ simulation time, so each of these needs a new training run.
 
 | you want | how |
 |---|---|
-| **all channels**, including the two soil fields `SOILWATER_10CM` and `TSOI_10CM` (101 outputs) | `CONFIG_YAML=e3sm_alldata_full.yaml bash polaris/submit_december_model.sh <name>` |
-| **the standard set**, without the soil fields (99 outputs, as in the December model) | `CONFIG_YAML=e3sm_alldata_nosoil.yaml` |
-| **remove a field completely** (neither read nor predicted) | Copy `makani_sfno/polaris/e3sm_alldata_nosoil.yaml`, add the field to `dropped_channel_names`, delete it from `channel_names` (keeping the order), and lower `n_state_channels` by one per field. Pass the copy's name as `CONFIG_YAML=<copy>.yaml`. The pack and statistics stay the same, and the launcher's `channel_subset_gate.py` stops the job if the list does not match the pack. |
-| **hide an input but still predict it** | `INPUT_MASK_CHANNELS=TMQ:PSL:TREFHT:RHREFHT` (colon-separated). The input is replaced by its long-term average at each grid point; the field is still predicted and still counts in the loss. The setting is saved in the run's config, so simulations apply it automatically. |
+| **all channels**, including the two soil fields `SOILWATER_10CM` and `TSOI_10CM` (101 outputs) | `--channels full` |
+| **the standard set**, without the soil fields (99 outputs, as in the December model) | `--channels nosoil` (the default) |
+| **remove a field completely** (neither read nor predicted) | Copy `makani_sfno/polaris/e3sm_alldata_nosoil.yaml`, add the field to `dropped_channel_names`, delete it from `channel_names` (keeping the order), and lower `n_state_channels` by one per field. Pass the copy's name as `--channels <copy>.yaml`. The pack and statistics stay the same, and the launcher's `channel_subset_gate.py` stops the job if the list does not match the pack. |
+| **hide an input but still predict it** | `--hide-inputs TMQ:PSL:TREFHT:RHREFHT` (colon-separated). The input is replaced by its long-term average at each grid point; the field is still predicted and still counts in the loss. The setting is saved in the run's config, so simulations apply it automatically. |
 | **stop a field counting in the loss** | Add it to `LOSS_ZERO_CHANNELS` in the script (keep `Z3_l15:Z3_l16:Z3_l17`). The field is still predicted. |
 
 Results from models with different channel sets are not directly comparable: compare them on the fields they share.

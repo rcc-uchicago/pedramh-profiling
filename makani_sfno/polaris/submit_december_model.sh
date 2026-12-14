@@ -8,36 +8,71 @@
 # holds that whole recipe, so a new run needs only a name. It passes the recipe to the general launcher,
 # polaris/polaris_makani_multinode_scaling.pbs, which carries the account and filesystem settings every job needs.
 #
+# Anyone in the lighthouse-uchicago project can run it from their own clone of the repository. By default it trains
+# with the same Python environment and the same training data as the December model, both read from the mehta5
+# directory, and it writes the run into the directory of whoever runs it. Run with -h for the options.
+#
 # Usage:
 #   cd makani_sfno
-#   bash polaris/submit_december_model.sh <run_name>             # submit the job
-#   DRY_RUN=1 bash polaris/submit_december_model.sh <run_name>   # print the qsub command without submitting
+#   bash polaris/submit_december_model.sh [options] <run_name>
 #
 # Arguments:
-#   run_name: The name of the new run. The run is written to
-#     /eagle/projects/lighthouse-uchicago/members/mehta5/runs/makani_mn_scaling/e3sm_mn_scaling/<run_name>
-#     (for another member, their own directory under members/). The name must be new, because the launcher resumes
-#     any run whose directory already exists.
-#
-# Environment overrides (all optional; leave them unset to train the December model exactly):
-#   EPOCHS: Number of passes over the training years. Defaults to 40, two cycles of the learning-rate schedule.
-#   SEED: Seed for the starting weights and the order of the training samples. Defaults to 1.
-#   QUEUE: Polaris queue. Defaults to capacity (one running job per project, up to 168 hours).
-#   WALL: Time limit for the job. Defaults to 14:00:00; 40 epochs take about 7.7 hours.
-#   CONFIG_YAML: Channel set. Defaults to e3sm_alldata_nosoil.yaml (99 outputs); e3sm_alldata_full.yaml adds the two
-#     soil fields (101 outputs).
-#   INPUT_MASK_CHANNELS: Fields to hide from the network's inputs, separated by colons, for example
-#     TMQ:PSL:TREFHT:RHREFHT. A hidden field is still predicted and still counts in the loss.
-#   EXTRA_VARS: Any other launcher settings, written as NAME=value pairs separated by commas.
-#   DRY_RUN: Set to 1 to print the qsub command instead of submitting it.
+#   run_name: The name of the new run, made of letters, digits, dots, dashes and underscores. The run is written to
+#     /eagle/projects/lighthouse-uchicago/members/<you>/runs/makani_mn_scaling/e3sm_mn_scaling/<run_name>. The name
+#     must be new, because the launcher resumes any run whose directory already exists.
 #
 # Outputs:
-#   The job id and the line DECEMBER_MODEL_QUEUED on success, or a line starting with ERROR on failure. The training
-#   itself has succeeded when its log contains MAKANI_MN_SCALING_OK. The job may then sit idle until its time limit;
-#   once the log shows `Total training time`, it is safe to cancel it with qdel.
+#   A short summary of the run, then the job id and the line DECEMBER_MODEL_QUEUED on success, or a line starting with
+#   ERROR on failure. The training itself has succeeded when its log contains MAKANI_MN_SCALING_OK. The job may then
+#   sit idle until its time limit; once the log shows `Total training time`, it is safe to cancel it with qdel.
 
 # Stop at the first failed command, treat an unset variable as an error, and fail a pipeline if any part of it fails.
 set -euo pipefail
+
+# The directory that holds the December model's Python environment and training data. Every member of the project
+# can read it, so other people train with exactly what we trained with.
+readonly SHARED_DIR="/eagle/projects/lighthouse-uchicago/members/mehta5"
+
+#######################################
+# Prints the help text.
+# Outputs:
+#   Writes the usage, the arguments and every option, with its default, to standard output.
+#######################################
+usage() {
+  cat <<EOF
+Submit a training run of the December model (the current best makani-SFNO recipe) to Polaris.
+
+Usage:
+  cd makani_sfno
+  bash polaris/submit_december_model.sh [options] <run_name>
+
+The run is written to
+  /eagle/projects/lighthouse-uchicago/members/<you>/runs/makani_mn_scaling/e3sm_mn_scaling/<run_name>
+and <run_name> must not exist yet. With no options, this trains the December model exactly.
+
+Options:
+  -h, --help             Show this help and exit.
+  -n, --dry-run          Print the qsub command instead of submitting it.
+  --epochs N             Passes over the training years (default 40, two learning-rate cycles of 20 epochs).
+  --seed N               Seed for the starting weights and the order of the training samples (default 1).
+  --queue NAME           Polaris queue (default capacity; preemptable also works).
+  --walltime HH:MM:SS    Time limit for the job (default 14:00:00; 40 epochs take about 7.7 hours).
+  --channels SET         nosoil (default, 99 outputs), full (adds the two soil fields, 101 outputs),
+                         or the name of another config file in makani_sfno/polaris/.
+  --hide-inputs A:B:...  Fields to hide from the network's inputs, for example TMQ:PSL.
+                         A hidden field is still predicted and still counts in the loss.
+  --member NAME          Your folder under members/, if it is not your user name (for example mehta5).
+  --pack DIR             Training data (default: the December model's data, in the mehta5 directory).
+  --venv DIR             Python environment (default: the December model's environment, in the mehta5 directory).
+  --extra LIST           Any other launcher settings, as NAME=value pairs separated by commas.
+
+Examples:
+  bash polaris/submit_december_model.sh december_rerun
+  bash polaris/submit_december_model.sh -n --seed 2 december_seed2
+  bash polaris/submit_december_model.sh --epochs 60 --walltime 20:00:00 december_e60
+  bash polaris/submit_december_model.sh --channels full --hide-inputs TMQ:PSL december_full_hide2
+EOF
+}
 
 #######################################
 # Prints an error line that can be found with grep, then stops the script.
@@ -59,15 +94,12 @@ die() {
 # Each setting is one line below, with a comment saying what it controls. The launcher reads them as environment
 # variables and writes them into the run's config file, so the config of every run records exactly how it was trained.
 # Globals:
-#   MEMBER_ROOT: The member's directory on Eagle, read to build the data and table paths.
-#   EPOCHS, SEED, CONFIG_YAML, INPUT_MASK_CHANNELS, EXTRA_VARS: The optional overrides described at the top.
-# Arguments:
-#   The run name.
+#   MEMBER_ROOT: The directory of whoever runs the script, where the timing table goes.
+#   run_name, epochs, seed, config_yaml, hide_inputs, member, pack, venv, extra: The parsed options.
 # Outputs:
 #   Writes the settings to standard output, as NAME=value pairs separated by commas.
 #######################################
 build_settings() {
-  local run_name="$1"    # the name of the new run, from the command line
   local settings=(       # one NAME=value pair per entry, joined with commas at the end
     # How the job is laid out on the machine.
     "TARGET_NODES=4"     # train on 4 nodes; the launcher first checks every GPU and names any broken node in the log
@@ -75,7 +107,7 @@ build_settings() {
     "WPAR=1"             # ... and the same in longitude, so all 16 GPUs simply share the batch
     "LOCAL_BATCH=2"      # 2 samples per GPU, so 16 GPUs give a global batch of 32
     "FULL=1"             # one epoch is one full pass over the training years (2015 to 2044), 1,368 updates
-    "EPOCHS=${EPOCHS:-40}"  # number of epochs; 40 is two cycles of the learning-rate schedule below
+    "EPOCHS=${epochs}"   # number of epochs; 40 is two cycles of the learning-rate schedule below
     "EVAL_SAMPLES=512"   # validate on 512 samples from the validation years after every epoch
     "WANDB=0"            # no Weights & Biases logging; the log file and the run directory hold everything
     "RUN_NUM=${run_name}"   # the run's directory name, which is also how a restarted job finds and resumes it
@@ -95,24 +127,30 @@ build_settings() {
     "EMA=1"              # also keep a running average of the weights; these averaged weights are the ones we simulate
     "EMA_DECAY=0.9995"   # the average spans about 2,000 updates, roughly 1.5 epochs
     # The data and the channels.
-    "CONFIG_YAML=${CONFIG_YAML:-e3sm_alldata_nosoil.yaml}"  # which fields the model reads and predicts
-    "PACK=${MEMBER_ROOT}/data/e3sm_makani_alldata_production"  # the training data, including its normalisation statistics
+    "CONFIG_YAML=${config_yaml}"   # which fields the model reads and predicts
+    "PACK=${pack}"                 # the training data, including its normalisation statistics
     # The training itself.
     "AMP_MODE=none"      # train in full 32-bit precision; models trained in bfloat16 were less stable in simulations
     "MULTISTEP=5"        # each training example runs the model 5 steps (30 hours), feeding it its own predictions
-    "SEED=${SEED:-1}"    # seed for the starting weights and the order of the training samples
+    "SEED=${seed}"       # seed for the starting weights and the order of the training samples
     "Z3_HYPSO_LEVELS=15:16:17"   # the height fix: compute the heights of levels 15 to 17 from temperature
     "LOSS_ZERO_CHANNELS=Z3_l15:Z3_l16:Z3_l17"  # give those three computed heights no weight in the loss
-    # Where the timing row goes.
-    "MAKANI_SCALING_CSV=${MEMBER_ROOT}/bench/makani_production.csv"  # the production table, not the scaling-study table
+    # The software and where the results go.
+    "POLARIS_SFNO_VENV=${venv}"    # the Python environment the job runs in
+    "MAKANI_H5PY_OVERLAY=${SHARED_DIR}/conda-envs/makani-h5py-overlay"  # the h5py build that environment needs
+    "MAKANI_SCALING_CSV=${MEMBER_ROOT}/bench/makani_production.csv"     # your timing table for production runs
   )
+  # Tell the job which member folder to write to, when it is not the user name.
+  if [ -n "${member}" ]; then
+    settings+=("POLARIS_MEMBER=${member}")
+  fi
   # Hide inputs only when asked; the December model reads every input.
-  if [ -n "${INPUT_MASK_CHANNELS:-}" ]; then
-    settings+=("INPUT_MASK_CHANNELS=${INPUT_MASK_CHANNELS}")
+  if [ -n "${hide_inputs}" ]; then
+    settings+=("INPUT_MASK_CHANNELS=${hide_inputs}")
   fi
   # Add any other launcher settings exactly as given.
-  if [ -n "${EXTRA_VARS:-}" ]; then
-    settings+=("${EXTRA_VARS}")
+  if [ -n "${extra}" ]; then
+    settings+=("${extra}")
   fi
   # Join the entries with commas, which is the form qsub -v expects.
   local IFS=,
@@ -120,30 +158,77 @@ build_settings() {
 }
 
 #######################################
-# Checks the run name, builds the qsub command, and then either prints it or submits it.
-# Globals:
-#   MEMBER_ROOT: Set by polaris_env.sh; the member's directory on Eagle.
-#   QUEUE, WALL, DRY_RUN: The optional overrides described at the top.
+# Reads the options, checks them, builds the qsub command, and then either prints it or submits it.
 # Arguments:
-#   The run name.
+#   The command line: options, then the run name.
 # Outputs:
-#   The qsub command (dry run) or the job id and DECEMBER_MODEL_QUEUED; an ERROR line on failure.
+#   A short summary and the qsub command (dry run), or the job id and DECEMBER_MODEL_QUEUED; an ERROR line on failure.
 # Returns:
 #   0 on success; the script exits with status 2 on any error.
 #######################################
 main() {
-  # The run name is the only required argument.
-  local run_name="${1:-}"
-  [ -n "${run_name}" ] || die "NO_RUN_NAME (usage: bash polaris/submit_december_model.sh <run_name>)"
+  # The options and their defaults. With no options, these train the December model exactly.
+  epochs=40                 # passes over the training years
+  seed=1                    # seed for the starting weights and the sample order
+  queue=capacity            # the Polaris queue
+  walltime=14:00:00         # the time limit for the job
+  channels=nosoil           # the channel set: nosoil, full, or a config file name
+  hide_inputs=""            # fields to hide from the inputs; empty means hide nothing
+  member=""                 # the member folder; empty means let polaris_env.sh find it
+  pack="${SHARED_DIR}/data/e3sm_makani_alldata_production"   # the training data
+  venv="${SHARED_DIR}/conda-envs/sfno-venv"                  # the Python environment
+  extra=""                  # any other launcher settings
+  dry_run=0                 # 1 means print the command instead of submitting it
+  run_name=""               # the name of the new run, the one required argument
+
+  # Read the command line one option at a time. An option that takes a value consumes the next word as well.
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      -h|--help)    usage; exit 0 ;;
+      -n|--dry-run) dry_run=1; shift ;;
+      --epochs)      epochs="${2:?--epochs needs a number}"; shift 2 ;;
+      --seed)        seed="${2:?--seed needs a number}"; shift 2 ;;
+      --queue)       queue="${2:?--queue needs a queue name}"; shift 2 ;;
+      --walltime)    walltime="${2:?--walltime needs HH:MM:SS}"; shift 2 ;;
+      --channels)    channels="${2:?--channels needs nosoil, full or a config file}"; shift 2 ;;
+      --hide-inputs) hide_inputs="${2:?--hide-inputs needs field names}"; shift 2 ;;
+      --member)      member="${2:?--member needs a folder name}"; shift 2 ;;
+      --pack)        pack="${2:?--pack needs a directory}"; shift 2 ;;
+      --venv)        venv="${2:?--venv needs a directory}"; shift 2 ;;
+      --extra)       extra="${2:?--extra needs NAME=value pairs}"; shift 2 ;;
+      -*)            die "UNKNOWN_OPTION $1 (run with -h for the options)" ;;
+      *)             [ -z "${run_name}" ] || die "TWO_RUN_NAMES ${run_name} and $1"
+                     run_name="$1"; shift ;;
+    esac
+  done
+
+  # Check the values before anything is submitted, so a typo fails here and not hours later in the queue.
+  [ -n "${run_name}" ] || { usage; die "NO_RUN_NAME"; }
+  # A comma would split the qsub settings, and a slash would put the run in another directory.
+  [[ "${run_name}" =~ ^[A-Za-z0-9._-]+$ ]] || die "BAD_RUN_NAME ${run_name} (use letters, digits, . _ - only)"
+  [[ "${epochs}" =~ ^[1-9][0-9]*$ ]] || die "BAD_EPOCHS ${epochs}"
+  [[ "${seed}" =~ ^[1-9][0-9]*$ ]] || die "BAD_SEED ${seed} (0 is not the default seed; use 1 or more)"
+  [[ "${walltime}" =~ ^[0-9]+:[0-5][0-9]:[0-5][0-9]$ ]] || die "BAD_WALLTIME ${walltime} (use HH:MM:SS)"
+  # Turn the short channel names into config files; anything else is taken as a config file name.
+  case "${channels}" in
+    nosoil) config_yaml=e3sm_alldata_nosoil.yaml ;;
+    full)   config_yaml=e3sm_alldata_full.yaml ;;
+    *)      config_yaml="${channels}" ;;
+  esac
+  [ -r "${pack}/metadata/data.json" ] || die "PACK_NOT_READABLE ${pack}"
+  [ -x "${venv}/bin/python" ] || die "VENV_NOT_FOUND ${venv}"
 
   # The makani_sfno directory, found from this script's own location, so the script works from any directory.
   local makani_dir
   makani_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+  [ -r "${makani_dir}/polaris/${config_yaml}" ] || [ -r "${config_yaml}" ] || die "CONFIG_NOT_FOUND ${config_yaml}"
 
-  # polaris_env.sh, at the top of the repository, sets MEMBER_ROOT and the other cluster paths.
+  # polaris_env.sh, at the top of the repository, finds your member folder (MEMBER_ROOT) and the other cluster paths.
+  # The job runs it again, with the same POLARIS_MEMBER, so both agree on where the run goes.
+  [ -z "${member}" ] || export POLARIS_MEMBER="${member}"
   # shellcheck disable=SC1091
   source "${makani_dir}/../polaris_env.sh" > /dev/null
-  [ -n "${MEMBER_ROOT:-}" ] || die "MEMBER_ROOT_UNSET (polaris_env.sh did not find a member directory)"
+  [ -n "${MEMBER_ROOT:-}" ] || die "MEMBER_ROOT_UNSET (pass --member <your folder under members/>)"
 
   # Refuse a name that is already taken: the launcher would resume that run instead of starting a new one.
   local run_dir="${MEMBER_ROOT}/runs/makani_mn_scaling/e3sm_mn_scaling/${run_name}"
@@ -151,28 +236,35 @@ main() {
 
   # The full list of settings for this run.
   local settings
-  settings="$(build_settings "${run_name}")"
+  settings="$(build_settings)"
 
   # The qsub command, kept as an array so that no argument is split or reinterpreted by the shell.
   local cmd=(
     qsub
-    -q "${QUEUE:-capacity}"                 # the queue
+    -q "${queue}"                           # the queue
     -r y                                    # let PBS restart the job if a node fails; the run then resumes itself
     -l "select=4:system=polaris"            # 4 nodes, matching TARGET_NODES above
-    -l "walltime=${WALL:-14:00:00}"         # the time limit
+    -l "walltime=${walltime}"               # the time limit
     -v "${settings}"                        # the recipe, passed to the launcher as environment variables
     polaris/polaris_makani_multinode_scaling.pbs   # the launcher, which also sets the account and the filesystems
   )
 
+  # Say what is about to happen, so the run can be checked before it waits in the queue.
+  echo "run:      ${run_dir}"
+  echo "recipe:   December model, ${epochs} epochs, seed ${seed}, channels ${config_yaml}, hidden inputs ${hide_inputs:-none}"
+  echo "data:     ${pack}"
+  echo "python:   ${venv}"
+  echo "queue:    ${queue}, 4 nodes, ${walltime}"
+
   # In a dry run, show the command, quoted so that it can be pasted into a shell, and stop.
-  if [ "${DRY_RUN:-0}" = 1 ]; then
-    echo "DRY_RUN (not submitted), from ${makani_dir}:"
+  if [ "${dry_run}" = 1 ]; then
+    echo "DRY_RUN (not submitted); run this from ${makani_dir}:"
     printf '  %q' "${cmd[@]}"
     echo
     return 0
   fi
 
-  # Submit from makani_sfno, because the launcher's path above is relative to it.
+  # Submit from makani_sfno, because the launcher finds the code from the directory it was submitted from.
   cd "${makani_dir}"
   local qsub_output   # what qsub printed: the job id on success, the reason on failure
   qsub_output="$("${cmd[@]}" 2>&1)" || die "SUBMIT_REFUSED ${qsub_output}"
