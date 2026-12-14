@@ -1,0 +1,135 @@
+#!/bin/bash -l
+#PBS -N bprime_probe_g0
+#PBS -A lighthouse-uchicago
+#PBS -q debug
+#PBS -l select=1:system=polaris
+#PBS -l place=scatter
+#PBS -l filesystems=home:eagle
+#PBS -l walltime=00:45:00
+#PBS -r n
+#PBS -j oe
+# ============================================================================
+# B′ divergence probes, gate G0 (prereg runs/makani_eval/bprime_2026-11-14/prereg_probes_divergence_2026-11-16.md).
+# One debug node, three checks:
+#   1. pytest: the probe module, the summary/decision script, train_plasim      -> BPRIME_PROBE_TESTS_OK
+#   2. probe M: dump B′/S1/G4D per-epoch validation metrics (h5) to JSON      -> BPRIME_PROBE_M_OK
+#   3. smoke: B′'s v22 resumed through the PRODUCTION launcher on 4 ranks, a 12-step e24.
+#      - H at 3 iterations on steps 1 and 5;
+#      - tau forced to 0.01 so the skip path runs;
+#      - SAVE_CKPT=none, with symlinked checkpoints that are never written;
+#      - then the summary script.                                                -> BPRIME_PROBE_SMOKE_OK
+#      Its numbers are NOT probe results: 4 ranks see different batches from the original 16.
+# PASS = BPRIME_PROBE_G0_OK on the last line (CLAUDE.md #14: not the exit code).
+#   cd .claude/worktrees/probe-bprime-div/makani_sfno && qsub polaris/polaris_bprime_probe_g0.pbs
+# ============================================================================
+set -u
+cd "${PBS_O_WORKDIR}" || exit 2
+MAKANI_ROOT="$(cd "${PBS_O_WORKDIR}" && pwd)"
+[ -d "${MAKANI_ROOT}/src/sfno_training" ] || { echo "ERROR MAKANI_ROOT_NOT_FOUND: submit from makani_sfno/"; exit 2; }
+REPO="$(cd "${MAKANI_ROOT}/.." && pwd)"
+JOBID="${PBS_JOBID%%.*}"
+
+# ---- environment (verbatim from polaris_bprime_g0.pbs) ------------------------
+# shellcheck disable=SC1091
+source "${REPO}/polaris_env.sh" || exit 2
+# shellcheck disable=SC1091
+source "${MAKANI_ROOT}/polaris/polaris_makani_env.sh" || exit 2
+
+if [ ! -x "${SFNO_VENV}/bin/python" ]; then
+    echo "ERROR SFNO_VENV_MISSING: ${SFNO_VENV}"
+    echo "  Build it on a LOGIN node:  bash ${REPO}/polaris_setup_sfno_venv.sh"
+    exit 3
+fi
+# shellcheck disable=SC1091
+source "${SFNO_VENV}/bin/activate"
+export PYTHONNOUSERSITE=1
+PY="${SFNO_VENV}/bin/python"
+
+if [ ! -d "${MAKANI_H5PY_OVERLAY:-/nonexistent}" ]; then
+    echo "ERROR MAKANI_H5PY_OVERLAY_MISSING: ${MAKANI_H5PY_OVERLAY:-<unset>}"
+    exit 3
+fi
+
+# sfno_training lives under <root>/src -- NOT <root>.
+export PYTHONPATH="${MAKANI_ROOT}/src:${PYTHONPATH:-}"
+export WANDB_MODE="${WANDB_MODE:-offline}"
+export HDF5_USE_FILE_LOCKING=FALSE
+export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
+# -----------------------------------------------------------------------------
+
+PACK="${PACK:-${MEMBER_ROOT}/data/e3sm_makani_alldata_production}"
+STUDY="${MEMBER_ROOT}/runs/makani_eval/bprime_2026-11-14"
+PREREG="${STUDY}/prereg_probes_divergence_2026-11-16.md"
+OUT="${STUDY}/probes_2026-11-16/g0_${JOBID}"
+EXP="${MEMBER_ROOT}/runs/makani_mn_scaling/e3sm_mn_scaling"
+SRC_BP="${EXP}/f_nosoil_4n_b32_e43_scratch_fp32_dryair_nf4_bprime"
+SRC_S1="${EXP}/f_nosoil_4n_b32_e43_scratch_fp32_dryair_nf4_seed1"
+SRC_G4D="${EXP}/f_nosoil_4n_b32_e23_scratch_fp32_dryair_nf4"
+mkdir -p "${OUT}" || exit 2
+echo "job=${JOBID} makani_root=${MAKANI_ROOT} head=$(git -C "${MAKANI_ROOT}" rev-parse --short=12 HEAD)"
+echo "prereg sha256 $(sha256sum "${PREREG}" | cut -c1-16)"
+declare -A OK
+
+# ---- 1. tests ----------------------------------------------------------------
+echo "=== 1. pytest ==="
+( cd "${MAKANI_ROOT}" && exec "${PY}" -m pytest -q -p no:cacheprovider \
+    tests/probes/test_bprime_probe.py tests/probes/test_bprime_probe_summary.py \
+    tests/sfno_training/test_train_plasim.py ) > "${OUT}/pytest.log" 2>&1
+_prc=$?
+tail -8 "${OUT}/pytest.log"
+if [ "${_prc}" = "0" ]; then OK[tests]=1; echo "BPRIME_PROBE_TESTS_OK"; else echo "ERROR BPRIME_PROBE_TESTS_FAILED (see ${OUT}/pytest.log)"; fi
+
+# ---- 2. probe M ----------------------------------------------------------------
+echo "=== 2. probe M ==="
+# Probe M already ran in G0 7854392 (m_scores.json, 149 files). It is never overwritten: others may be reading it.
+if [ -s "${STUDY}/probes_2026-11-16/m_scores.json" ]; then
+    echo "BPRIME_PROBE_M_OK (kept from an earlier G0: $(sha256sum "${STUDY}/probes_2026-11-16/m_scores.json" | cut -c1-16))"
+    OK[m]=1
+else
+    "${PY}" "${MAKANI_ROOT}/polaris/bprime_probe_read_scores.py" "${STUDY}/probes_2026-11-16/m_scores.json" \
+        "bprime=${SRC_BP}" "s1=${SRC_S1}" "g4d=${SRC_G4D}" 2>&1 | tee "${OUT}/m.log"
+    grep -q "BPRIME_PROBE_M_OK" "${OUT}/m.log" && OK[m]=1
+fi
+
+# ---- 3. smoke ----------------------------------------------------------------------
+echo "=== 3. smoke ==="
+RUN="probe_smoke_${JOBID}"
+CK="${EXP}/${RUN}/training_checkpoints"
+PDIR="${OUT}/smoke_probe"
+mkdir -p "${CK}" "${PDIR}" || exit 2
+ln -s "${SRC_BP}/training_checkpoints/ckpt_mp0_v0.tar" "${CK}/ckpt_mp0_v0.tar"
+ln -s "${SRC_BP}/training_checkpoints/ckpt_mp0_v22.tar" "${CK}/ckpt_mp0_v22.tar"
+env CONFIG_YAML=e3sm_alldata_nosoil_bprime.yaml PACK="${PACK}" RUN_NUM="${RUN}" STEPS=12 LOCAL_BATCH=2 EPOCHS=24 \
+    EVAL_SAMPLES=16 EMA=1 EMA_DECAY=0.9995 WANDB=0 AMP_MODE=none CONSERVE_DRY_AIR=1 MULTISTEP=5 \
+    LR=2.0E-3 BETA2=0.95 MAX_GRAD_NORM=32 SCHED=CosineAnnealingWarmRestarts SCHED_T0=20 SCHED_TMULT=1 \
+    SCHED_MIN_LR=1.0E-6 WARMUP_EPOCHS=3 LR_START=0.01 CKPT_VERSIONS=250 SAVE_CKPT=none \
+    MAKANI_SCALING_CSV="${OUT}/smoke.csv" \
+    BPRIME_PROBE_DIR="${PDIR}" BPRIME_PROBE_ARM=bprime BPRIME_PROBE_TAU=0.01 BPRIME_PROBE_H_STEPS=1,5 \
+    BPRIME_PROBE_H_ITERS=3 \
+    bash "${MAKANI_ROOT}/polaris/polaris_makani_multinode_scaling.pbs" > "${OUT}/smoke.out" 2>&1
+echo "smoke launcher rc=$?"
+grep -v " NCCL INFO " "${OUT}/smoke.out" | grep -E "BPRIME_PROBE|Traceback|Error|ERROR|Resuming|MAKANI_MN_SCALING" | head -40
+"${PY}" "${MAKANI_ROOT}/polaris/bprime_probe_summary.py" run "${PDIR}" "${OUT}/smoke_summary.json" 2>&1 | tee "${OUT}/smoke_summary.log"
+fail=()
+grep -q "BPRIME_PROBE_INSTALL arm=bprime world=4 start_epoch=23 iters=31464 lr=0.002 " "${OUT}/smoke.out" || fail+=(install_state)
+grep -q "BPRIME_PROBE_H_DONE arm=bprime restore_exact=1" "${OUT}/smoke.out" || fail+=(h_restore)
+[ "$(grep -c "BPRIME_PROBE_H arm=bprime" "${OUT}/smoke.out")" -ge 4 ] || fail+=(h_lines)
+grep -q "BPRIME_PROBE_SKIP step=" "${OUT}/smoke.out" || fail+=(no_skip)
+_leak=$(grep -o "BPRIME_PROBE_MEM .*leak_mb=-\?[0-9]*" "${OUT}/smoke.out" | head -1 | sed 's/.*leak_mb=//')
+{ [ -n "${_leak}" ] && [ "${_leak#-}" -le 64 ]; } || fail+=(h_leak_${_leak:-none})
+grep -q "BPRIME_PROBE_R_DONE steps=12 " "${OUT}/smoke.out" || fail+=(r_steps)
+[ "$(ls "${PDIR}"/r_rank0[0-3].npz 2>/dev/null | wc -l)" = "4" ] || fail+=(r_files)
+grep -q "BPRIME_PROBE_SUMMARY arm=bprime" "${OUT}/smoke_summary.log" || fail+=(summary)
+# nothing may have been saved into the run dir: only the two links, plus at most an EMA-best file
+_extra=$(ls "${CK}" | grep -v -E "^ckpt_mp0_v(0|22)\.tar$|^best_ckpt_ema_mp0\.tar$" | wc -l)
+[ "${_extra}" = "0" ] || fail+=(unexpected_ckpt_files)
+[ -L "${CK}/ckpt_mp0_v22.tar" ] && [ -L "${CK}/ckpt_mp0_v0.tar" ] || fail+=(links_replaced)
+rm -f "${CK}/ckpt_mp0_v0.tar" "${CK}/ckpt_mp0_v22.tar" "${CK}/best_ckpt_ema_mp0.tar"
+if [ ${#fail[@]} -eq 0 ]; then OK[smoke]=1; echo "BPRIME_PROBE_SMOKE_OK"; else echo "ERROR BPRIME_PROBE_SMOKE_FAILED ${fail[*]}"; fi
+
+if [ "${OK[tests]:-0}" = 1 ] && [ "${OK[m]:-0}" = 1 ] && [ "${OK[smoke]:-0}" = 1 ]; then
+    echo "BPRIME_PROBE_G0_OK job=${JOBID}"
+    exit 0
+fi
+echo "ERROR BPRIME_PROBE_G0_FAILED tests=${OK[tests]:-0} m=${OK[m]:-0} smoke=${OK[smoke]:-0}"
+exit 1
