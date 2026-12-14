@@ -1,0 +1,128 @@
+#!/bin/bash -l
+#PBS -N bprime_probe_hz
+#PBS -A lighthouse-uchicago
+#PBS -q preemptable
+#PBS -l select=4:system=polaris
+#PBS -l place=scatter
+#PBS -l filesystems=home:eagle
+#PBS -l walltime=00:45:00
+#PBS -r n
+#PBS -j oe
+# ============================================================================
+# Probe HZ (runs/makani_eval/bprime_2026-11-14/prereg_probes_divergence_addendum1_2026-11-16.md): at B′'s v22,
+# lambda_max(D H D) for four loss-weight variants, all with B′'s own Adam preconditioner D:
+#   full, z3low_off (Z3_l13-l17 -> 0), z3low_only (all others -> 0), ps_off (PS -> 0),
+# on B′'s e24 global batches of steps 1 and 447. 4 nodes = 16 ranks = the original batch layout. No training
+# (BPRIME_PROBE_H_ONLY=1); SAVE_CKPT=none, with symlinked checkpoints that are never written.
+# The probe unit tests run first on this node; a failure stops the job before the launcher.
+#   cd .claude/worktrees/probe-bprime-z3/makani_sfno && \
+#     qsub -W depend=afterok:<G0> -v WORKTREE_SHA=<12-char HEAD> polaris/polaris_bprime_probe_hz.pbs
+# PASS = BPRIME_PROBE_HZ_OK on the last line.
+# ============================================================================
+set -u
+cd "${PBS_O_WORKDIR}" || exit 2
+MAKANI_ROOT="$(cd "${PBS_O_WORKDIR}" && pwd)"
+[ -d "${MAKANI_ROOT}/src/sfno_training" ] || { echo "ERROR MAKANI_ROOT_NOT_FOUND: submit from makani_sfno/"; exit 2; }
+REPO="$(cd "${MAKANI_ROOT}/.." && pwd)"
+JOBID="${PBS_JOBID%%.*}"
+[ -n "${WORKTREE_SHA:-}" ] || { echo "ERROR BPRIME_PROBE_KNOB_UNSET: WORKTREE_SHA"; exit 2; }
+
+# ---- environment (verbatim from polaris_bprime_g0.pbs) ------------------------
+# shellcheck disable=SC1091
+source "${REPO}/polaris_env.sh" || exit 2
+# shellcheck disable=SC1091
+source "${MAKANI_ROOT}/polaris/polaris_makani_env.sh" || exit 2
+
+if [ ! -x "${SFNO_VENV}/bin/python" ]; then
+    echo "ERROR SFNO_VENV_MISSING: ${SFNO_VENV}"
+    echo "  Build it on a LOGIN node:  bash ${REPO}/polaris_setup_sfno_venv.sh"
+    exit 3
+fi
+# shellcheck disable=SC1091
+source "${SFNO_VENV}/bin/activate"
+export PYTHONNOUSERSITE=1
+PY="${SFNO_VENV}/bin/python"
+
+if [ ! -d "${MAKANI_H5PY_OVERLAY:-/nonexistent}" ]; then
+    echo "ERROR MAKANI_H5PY_OVERLAY_MISSING: ${MAKANI_H5PY_OVERLAY:-<unset>}"
+    exit 3
+fi
+
+# sfno_training lives under <root>/src -- NOT <root>.
+export PYTHONPATH="${MAKANI_ROOT}/src:${PYTHONPATH:-}"
+export WANDB_MODE="${WANDB_MODE:-offline}"
+export HDF5_USE_FILE_LOCKING=FALSE
+export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
+# -----------------------------------------------------------------------------
+
+STUDY="${MEMBER_ROOT}/runs/makani_eval/bprime_2026-11-14"
+BASE_PREREG="${STUDY}/prereg_probes_divergence_2026-11-16.md"
+PREREG="${STUDY}/prereg_probes_divergence_addendum1_2026-11-16.md"
+PROBES="${STUDY}/probes_2026-11-16"
+EXP="${MEMBER_ROOT}/runs/makani_mn_scaling/e3sm_mn_scaling"
+SRC="${EXP}/f_nosoil_4n_b32_e43_scratch_fp32_dryair_nf4_bprime"
+TAG="bprime_HZ_${JOBID}"
+RUN="probe_${TAG}"
+OUT="${PROBES}/${TAG}"
+mkdir -p "${OUT}" || exit 2
+echo "=== bprime_probe_hz $(date -Iseconds) job ${JOBID} ==="
+echo "prereg sha256 $(sha256sum "${BASE_PREREG}" | cut -c1-16) addendum1 sha256 $(sha256sum "${PREREG}" | cut -c1-16)"
+
+# ---- the code this job imports is the submitted commit, byte for byte (object-only git) ----
+WT_ROOT="$(git -C "${MAKANI_ROOT}" rev-parse --show-toplevel)"
+_head=$(git -C "${WT_ROOT}" rev-parse --short=12 HEAD)
+[ "${_head}" = "${WORKTREE_SHA}" ] || { echo "ERROR WORKTREE_MOVED: HEAD ${_head} != submitted ${WORKTREE_SHA}"; exit 2; }
+_n=0; _drift=()
+while read -r f; do
+    _n=$(( _n + 1 ))
+    [ "$(git -C "${WT_ROOT}" show "HEAD:${f}" | sha256sum | cut -d' ' -f1)" = \
+      "$(sha256sum < "${WT_ROOT}/${f}" | cut -d' ' -f1)" ] || _drift+=("${f}")
+done < <(git -C "${WT_ROOT}" ls-tree -r --name-only HEAD makani_sfno/src makani_sfno/polaris makani_sfno/tests/probes; \
+         echo polaris_env.sh)
+[ "${_n}" -ge 300 ] || { echo "ERROR PINNED_SET_TOO_SMALL: ${_n}"; exit 2; }
+[ ${#_drift[@]} -eq 0 ] || { echo "ERROR WORKTREE_DRIFT: ${_drift[*]:0:10}"; exit 2; }
+echo "worktree ${WT_ROOT} @ ${_head}: ${_n} pinned files match HEAD"
+
+# ---- gate: the probe unit tests -------------------------------------------------------
+( cd "${MAKANI_ROOT}" && exec "${PY}" -m pytest -q -p no:cacheprovider tests/probes ) > "${OUT}/pytest.log" 2>&1
+_prc=$?
+tail -4 "${OUT}/pytest.log"
+[ "${_prc}" = "0" ] || { echo "ERROR BPRIME_PROBE_HZ_TESTS_FAILED (see ${OUT}/pytest.log)"; exit 1; }
+echo "BPRIME_PROBE_HZ_TESTS_OK"
+
+# ---- H with loss variants at B′ v22 ------------------------------------------------------
+CK="${EXP}/${RUN}/training_checkpoints"
+mkdir -p "${CK}" || exit 2
+ln -s "${SRC}/training_checkpoints/ckpt_mp0_v0.tar" "${CK}/ckpt_mp0_v0.tar" || exit 2
+ln -s "${SRC}/training_checkpoints/ckpt_mp0_v22.tar" "${CK}/ckpt_mp0_v22.tar" || exit 2
+Z3LOW="Z3_l13,Z3_l14,Z3_l15,Z3_l16,Z3_l17"
+env TARGET_NODES=4 HPAR=1 WPAR=1 LOCAL_BATCH=2 FULL=1 EPOCHS=24 EVAL_SAMPLES=512 WANDB=0 \
+    RUN_NUM="${RUN}" LR=2.0E-3 BETA2=0.95 MAX_GRAD_NORM=32 \
+    SCHED=CosineAnnealingWarmRestarts SCHED_T0=20 SCHED_TMULT=1 SCHED_MIN_LR=1.0E-6 \
+    WARMUP_EPOCHS=3 LR_START=0.01 CKPT_VERSIONS=250 EMA=1 EMA_DECAY=0.9995 \
+    CONFIG_YAML=e3sm_alldata_nosoil_bprime.yaml PACK="${MEMBER_ROOT}/data/e3sm_makani_alldata_production" \
+    MAKANI_SCALING_CSV="${OUT}.csv" AMP_MODE=none CONSERVE_DRY_AIR=1 MULTISTEP=5 SAVE_CKPT=none \
+    BPRIME_PROBE_DIR="${OUT}" BPRIME_PROBE_ARM=bprime BPRIME_PROBE_H_ONLY=1 \
+    BPRIME_PROBE_H_STEPS=1,447 BPRIME_PROBE_H_ITERS=20 BPRIME_PROBE_H_RMS=1e-5 \
+    BPRIME_PROBE_H_VARIANTS="full;z3low_off=-${Z3LOW};z3low_only=+${Z3LOW};ps_off=-PS" \
+    bash "${MAKANI_ROOT}/polaris/polaris_makani_multinode_scaling.pbs" > "${OUT}.launcher.out" 2>&1
+echo "launcher rc=$?"
+grep -v " NCCL INFO " "${OUT}.launcher.out" | grep -E "BPRIME_PROBE|Traceback|ERROR|Resuming" | head -30
+
+f=()
+grep -q "BPRIME_PROBE_INSTALL arm=bprime world=16 start_epoch=23 iters=31464 lr=0.002 " "${OUT}.launcher.out" || f+=(install_state)
+grep -q "BPRIME_PROBE_H_DONE arm=bprime restore_exact=1" "${OUT}.launcher.out" || f+=(h)
+[ "$(grep -c "BPRIME_PROBE_H arm=bprime step=.* kind=pre:" "${OUT}.launcher.out")" = "8" ] || f+=(h_lines)
+grep -q "BPRIME_PROBE_H_ONLY max_epochs=23" "${OUT}.launcher.out" || f+=(h_only)
+[ -L "${CK}/ckpt_mp0_v22.tar" ] && [ -L "${CK}/ckpt_mp0_v0.tar" ] || f+=(links_replaced)
+rm -f "${CK}/ckpt_mp0_v0.tar" "${CK}/ckpt_mp0_v22.tar"
+G4D_SUMMARY="$(ls "${PROBES}"/g4d_R1_*.summary.json 2>/dev/null | head -1)"
+"${PY}" "${MAKANI_ROOT}/polaris/bprime_probe_summary.py" hz "${OUT}/h_results.json" ${G4D_SUMMARY:+"${G4D_SUMMARY}"} \
+    2>&1 | tee "${OUT}.hz.log"
+grep -q "BPRIME_PROBE_HZ_DECISION" "${OUT}.hz.log" || f+=(decision)
+if [ ${#f[@]} -eq 0 ]; then
+    echo "BPRIME_PROBE_HZ_OK job=${JOBID} $(grep -o 'hz=[A-Z_0-9]*' "${OUT}.hz.log" | head -1)"
+    exit 0
+fi
+echo "ERROR BPRIME_PROBE_HZ_FAILED ${f[*]}"
+exit 1

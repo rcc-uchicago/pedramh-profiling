@@ -170,6 +170,28 @@ def _write_warmstart_provenance(params, exp_dir: str) -> None:
     logger.info("wrote warmstart provenance sidecar: %s", out_path)
 
 
+def _maybe_seed_training(params, world_rank: int = 0) -> int | None:
+    """Seed weight initialization from the config's optional ``seed`` key.
+
+    makani never seeds the global generator, so without a ``seed`` every run starts
+    from torch's fixed default generator state: the same initial weights and, through
+    the sampler's default seed 0, the same data order. That is what keeps an arm
+    paired with the run it is compared to. A ``seed`` (the seed control) changes
+    both; the sampler reads the same key in ``plasim_trainer``. Unset makes no RNG
+    call at all, so existing recipes are untouched.
+
+    Every rank seeds identically; the model sync broadcasts rank 0's weights anyway.
+    """
+    seed = params.get("seed", None)
+    if seed is None:
+        return None
+    seed = int(seed)
+    torch.manual_seed(seed)   # CPU and every CUDA device
+    if world_rank == 0:
+        logging.info("TRAINING_SEED %d (weight init + sampler shuffle)", seed)
+    return seed
+
+
 def _world_size_from_env(names: tuple[str, ...], default: int = 1) -> int:
     """Return the largest positive world-size hint found in the environment."""
     world_size = default
@@ -377,6 +399,9 @@ def main() -> None:
     if world_rank == 0:
         _write_warmstart_provenance(params, expDir)
 
+    # Must run before the trainer builds the model: the seed decides the initial weights.
+    _maybe_seed_training(params, world_rank)
+
     # ---- trainer selection: deterministic vs ensemble/CRPS ------------------
     # `ensemble_size` > 1 routes to makani's EnsembleTrainer, which folds the
     # ensemble dim into the batch and hands probabilistic losses a 5-D
@@ -411,6 +436,11 @@ def main() -> None:
     else:
         params["local_ensemble_size"] = 1
         trainer = PlasimTrainer(params, world_rank)
+
+    # B′ divergence probes: a no-op unless BPRIME_PROBE_DIR is set
+    # (prereg runs/makani_eval/bprime_2026-11-14/prereg_probes_divergence_2026-11-16.md).
+    from sfno_training.probes.bprime_probe import install as _install_bprime_probe
+    _install_bprime_probe(trainer)
 
     # torch.profiler / CUPTI capture branch ported from
     # makani-src/makani/train.py:147-169. Default behaviour
