@@ -190,6 +190,58 @@ KEY = [("PS", "surface pressure"), ("PSL", "sea-level pressure"), ("TREFHT", "2-
        ("FSNT", "net solar flux, model top"), ("T_l17", "temperature, lowest level"),
        ("U_l17", "east-west wind, lowest level"), ("Z3_l12", "height of level 12 (~500 hPa)"),
        ("Z3_l16", "height of level 16 (recomputed in most runs)"), ("U_l04", "east-west wind, level 4 (stratosphere)")]
+# The overview shows ONE row per experiment: its best checkpoint against the previous best model on the same start
+# dates. Best = lowest median change across the 99 fields; ties broken by fewer fields clearly worse. Repeats and
+# second training runs are noise checks (study 6) and are left out, except the one second run that was simulated
+# with the Z3 recomputation.
+OVERVIEW = [
+    ("Dry air fixed in training, all Z3 levels learned", ["G4D16", "G4D36", "G4D40", "G4D43"]),
+    ("Dry air corrected in rollouts, all Z3 levels learned", ["G4E15fix"]),
+    ("Dry air fixed in training, lowest three Z3 levels recomputed in rollouts (PREVIOUS BEST)", ["T1Z40"]),
+    ("The same, second training run", ["T1S36"]),
+    ("Dry air corrected in rollouts, lowest three Z3 levels recomputed in rollouts", ["T1E15", "T1E23", "T1E15N"]),
+    ("Slow-field loss weights from scratch, Z3 recomputed in rollouts", ["T1B16"]),
+    ("Constant high learning rate after epoch 36", ["T1K43", "T1K56"]),
+    ("Constant low learning rate after epoch 36", ["T1L43", "T1L56"]),
+    ("Lowest five Z3 levels recomputed from temperature, pressure and moisture", ["T2D36"]),
+    ("Lowest three Z3 levels recomputed from temperature, pressure and moisture", ["T2bD36"]),
+    ("Z3 levels 13-14 from temperature, pressure and moisture; 15-17 from temperature", ["T2cD36"]),
+    ("Fine-tune, equal loss weights", ["D-floor0-hooktrain-e40-ft2"]),
+    ("Fine-tune, half equal / half slow-field loss weights", ["D-floor0p5-hooktrain-e40-ft2"]),
+    ("Fine-tune, slow-field loss weights", ["D-floor1-hooktrain-e40-ft2"]),
+    ("Fine-tune, the ACE2 emulator's loss weights as published", ["D-ace2lit-hooktrain-e40-ft2"]),
+    ("Fine-tune, the ACE2 emulator's weights on core fields only", ["D-ace2core-hooktrain-e40-ft2"]),
+    ("December retrain: dry air corrected in rollouts, Z3 recomputed in training", ["E-eq-hooktrain-e15", "E-eq-hooktrain-e40N"]),
+    ("December retrain, surface inputs hidden", ["E-eq-hooktrain-sfcdiag-e15", "E-eq-hooktrain-sfcdiag-e40N"]),
+    ("December retrain, flux inputs hidden", ["E-eq-hooktrain-fluxdiag-e15", "E-eq-hooktrain-fluxdiag-e40N"]),
+]
+CKPT = {"G4D16": "epoch 16", "G4D36": "epoch 36", "G4D40": "epoch 40", "G4D43": "epoch 43", "G4E15fix": "epoch 15",
+        "T1Z40": "epoch 40", "T1S36": "epoch 36", "T1E15": "epoch 15", "T1E23": "epoch 23", "T1E15N": "epoch 15",
+        "T1B16": "epoch 16", "T1K43": "epoch 43", "T1K56": "epoch 56", "T1L43": "epoch 43", "T1L56": "epoch 56",
+        "T2D36": "epoch 36", "T2bD36": "epoch 36", "T2cD36": "epoch 36",
+        "D-floor0-hooktrain-e40-ft2": "epoch 40 + 2", "D-floor0p5-hooktrain-e40-ft2": "epoch 40 + 2",
+        "D-floor1-hooktrain-e40-ft2": "epoch 40 + 2", "D-ace2lit-hooktrain-e40-ft2": "epoch 40 + 2",
+        "D-ace2core-hooktrain-e40-ft2": "epoch 40 + 2", "E-eq-hooktrain-e15": "epoch 15",
+        "E-eq-hooktrain-e40N": "epoch 40", "E-eq-hooktrain-sfcdiag-e15": "epoch 15",
+        "E-eq-hooktrain-sfcdiag-e40N": "epoch 40", "E-eq-hooktrain-fluxdiag-e15": "epoch 15",
+        "E-eq-hooktrain-fluxdiag-e40N": "epoch 40"}
+
+
+def best_rows(rows):
+    """One row per OVERVIEW experiment: its best checkpoint (see OVERVIEW). Returns (row, label, considered)."""
+    by = {r["code"]: r for r in rows}
+    out = []
+    for title, codes in OVERVIEW:
+        def key(c):
+            sm = summary(by[c])
+            return (-1e9, 0) if sm is None else (sm["median"], sm["worse"])
+        best = min(codes, key=key)
+        r = by[best]
+        lab = "%s — %s%s" % (title, CKPT[best], ", alternative dates" if r["dates"] != "standard" else "")
+        out.append((r, lab, codes))
+    return out
+
+
 # One section per study in the read-out: (experiment, the experiment it is compared with), same start dates.
 SECTIONS = [
     dict(id="s01_first_baseline", title="The first 30-year models: does the error keep growing, and which epoch is best?",
@@ -313,25 +365,25 @@ def ordered(rows):
 
 
 def fig_overview(rows, path):
-    rows = ordered(rows)
     items = []
-    for r in rows:
+    for r, lab, _ in best_rows(rows):
         sm = summary(r)
-        lab = r["label"] + ("  [alternative start dates]" if r["dates"] != "standard" else "")
         if sm is None:
             items.append((lab, None, "", 0))
         else:
             items.append((lab, sm["median"], "%d better / %d worse" % (sm["better"], sm["worse"]), r["n_unstable"]))
-    fig, ax = plt.subplots(figsize=(19, 0.3 * len(items) + 1.6))
-    change_panel(ax, items, "median change in 30-year error across the 99 channels vs the previous best model on the "
+    fig, ax = plt.subplots(figsize=(17, 0.42 * len(items) + 1.4))
+    change_panel(ax, items, "median change in 30-year error across the 99 fields vs the previous best model on the "
                             "same start dates, final decade 2065-74 (%)   |   left of 0 = better")
-    fig.subplots_adjust(left=0.5, right=0.77, top=0.985, bottom=0.04)
+    fig.subplots_adjust(left=0.45, right=0.74, top=0.98, bottom=0.11)
     fig.savefig(path, dpi=150)
     plt.close(fig)
 
 
 def fig_heatmap(rows, path):
-    rows = [r for r in ordered(rows)]
+    best = best_rows(rows)
+    rows = [b[0] for b in best]
+    labels = [b[1] for b in best]
     M = np.full((len(rows), len(KEY)), np.nan)
     sig = np.zeros_like(M, bool)
     for i, r in enumerate(rows):
@@ -343,7 +395,7 @@ def fig_heatmap(rows, path):
                 M[i, j] = 0.0
     cmap = LinearSegmentedColormap.from_list("div", [BLUE, MID, RED])
     lim = 60.0
-    fig, ax = plt.subplots(figsize=(15, 0.33 * len(rows) + 2.6))
+    fig, ax = plt.subplots(figsize=(15, 0.4 * len(rows) + 2.6))
     ax.imshow(np.clip(M, -lim, lim), cmap=cmap, norm=TwoSlopeNorm(0, -lim, lim), aspect="auto")
     for i in range(len(rows)):
         for j in range(len(KEY)):
@@ -357,8 +409,7 @@ def fig_heatmap(rows, path):
     ax.set_xticks(range(len(KEY)))
     ax.set_xticklabels([n for _, n in KEY], rotation=35, ha="right", fontsize=7.5)
     ax.set_yticks(range(len(rows)))
-    ax.set_yticklabels(["%s%s" % (r["label"], "  [alt. dates]" if r["dates"] != "standard" else "") for r in rows],
-                        fontsize=7)
+    ax.set_yticklabels(labels, fontsize=7.5)
     ax.tick_params(colors=INK2, length=0)
     ax.set_title("Change in 30-year error vs the previous best model on the same start dates, key fields (%), final "
                  "decade 2065-74.\nBlue = better, red = worse (colour clipped at ±60%). Dark numbers = clear change "
@@ -567,9 +618,20 @@ def main():
         print("ERROR ALL_EXPERIMENTS_A0 %s" % bad)
         return 1
     rows = analyse(names, data)
+    by_code = {r["code"]: r for r in rows}
     fig_overview(rows, out / "figures" / "overview_median_change.png")
     fig_heatmap(rows, out / "figures" / "key_fields_heatmap.png")
     write_tables(rows, names, out / "tables")
+    md = ["| experiment | best checkpoint | checkpoints considered | median change vs previous best | better / worse |",
+          "|---|---|---|---|---|"]
+    for r, lab, codes in best_rows(rows):
+        sm = summary(r)
+        md.append("| %s | %s | %s | %s | %s |" % (lab.split(" — ")[0], CKPT[r["code"]] + (
+            " (alternative dates)" if r["dates"] != "standard" else ""), ", ".join(
+            CKPT[c] + (" alt." if by_code[c]["dates"] != "standard" else "") for c in codes),
+            "reference" if sm is None else "%+.1f%%" % sm["median"],
+            "" if sm is None else "%d / %d" % (sm["better"], sm["worse"])))
+    open(out / "tables" / "overview_best.md", "w").write("\n".join(md) + "\n")
     for sec in SECTIONS:
         res = fig_section(sec, names, data, out / "figures" / ("%s.png" % sec["id"]))
         write_section_table(sec, res, out / "tables" / ("%s.md" % sec["id"]))
