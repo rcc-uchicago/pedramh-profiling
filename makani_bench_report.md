@@ -1,32 +1,44 @@
-# makani-SFNO Training Speed on Polaris
+# makani-SFNO Training Speed on Polaris (August–December 2026)
 
-This report gathers what we measured about training makani-SFNO on E3SM on Polaris, between August and September
-2026, and what it led us to. Each node has 4 NVIDIA A100 GPUs (40 GB). The companion reports are
-`polaris_bench_report.md` (PanguWeather) and `si/bench_midway_notes.md` (SI). For the science results of the models
-trained this way, see the experiments overview in
+This report gathers what we measured about training makani-SFNO on E3SM on Polaris, from August to December 2026, and
+what it led us to. Each node has 4 NVIDIA A100 GPUs (40 GB) and connects to the others over the HPE Slingshot 11
+network. The companion reports are:
+- `polaris_bench_report.md` (PanguWeather);
+- [`polaris_nccl_metrics.md`](polaris_nccl_metrics.md) and [`polaris_nccl_debug_info.md`](polaris_nccl_debug_info.md),
+  for network bandwidth and transport evidence;
+- `si/bench_midway_notes.md` (SI).
+
+For the science results of the models trained this way, see the experiments overview in
 [`makani_sfno/docs/2026-12-14_experiments_overview/`](makani_sfno/docs/2026-12-14_experiments_overview/README.md).
 
-Every number below comes from **one run per configuration**; none is an average over repeats. The section "Not
-Measured" says what that costs. The raw data are in `$MEMBER_ROOT/bench/makani_multinode_scaling.csv` (30 rows, 15
-with timings), `makani_production.csv` and `makani_wandb_check.csv`. The logs are `makani_sfno/makani_mn_scaling.o<job>`
-(launcher) and `$MEMBER_ROOT/runs/makani_mn_scaling/*.log` (trainer).
+The report has two parts:
+- **Part I (Studies 1–11), August and September:** the scaling campaign and the move to small batches. All of it ran
+  before we discovered that our multi-node runs were not using Slingshot, so its multi-node numbers are TCP results.
+- **Part II (Studies 12–15), September to December:** putting makani on Slingshot, what that changed, and the
+  four-node configuration we train with now.
+
+Every number comes from **one run per configuration**; none is an average over repeats. The raw data are in
+`$MEMBER_ROOT/bench/` (`makani_multinode_scaling.csv`, `makani_production.csv`, `makani_spatial.csv`) and in the job
+logs `makani_sfno/makani_mn_scaling.o<job>`. The longer narrative behind each result is in `CHANGELOG.md`.
 
 ## Summary
 
-We set out to learn how makani-SFNO scales across Polaris nodes. The answer changed how we train. At a fixed batch
-size, adding nodes made each training step slower, because the fixed cost of synchronising the GPUs grew while the
-work per GPU shrank. The 128-node production run (batch 512, one sample per GPU) bought only 8,500 optimizer updates.
-A single node at batch 32 (eight samples per GPU) ran 332,424 updates in 46.3 node-hours, against 216 for the 128-node
-run, and reached a validation loss 29.8% lower.
+We set out to learn how makani-SFNO scales across Polaris nodes. The first answer changed how we train. At a fixed
+batch size, adding nodes made each step slower. The 128-node production run (batch 512, one sample per GPU) bought
+only 8,500 optimizer updates, while a single node at batch 32 ran 332,424 updates in 46.3 node-hours, against 216, and
+reached a validation loss 29.8% lower. The learning rate cannot rescue large batches: the model's stable ceiling lies
+between 2e-3 and 3e-3 at both batch 32 and batch 48, and a run that crosses it collapses irreversibly.
 
-The learning rate cannot rescue large batches for this model. Its stable ceiling lies between 2e-3 and 3e-3 at both
-batch 32 and batch 48, and a run that crosses it collapses irreversibly. Therefore production moved to small batches
-on few nodes: one node in September, and four nodes for the December model.
+In September we found that the 128-node run had never used Slingshot. Our network plugin silently fell back to TCP,
+which moved data 5.2× slower. With the system's older plugin and HPE's rendezvous settings, makani now crosses nodes
+over Slingshot. Its 4-node step became 2.47× faster than on the TCP stack, and ACE2 weak-scaled at 95.9% to 16 nodes.
+Therefore the network is no longer the reason to prefer few nodes; the batch size is. A batch of 32 fills only a few
+nodes usefully.
 
-Two further findings matter for future work:
-- **Benchmark timings understate production by about 30%**, because short benchmark runs read cached data.
-- **The model spends more GPU time copying data than computing:** 34.9% of compute time goes to copy kernels, against
-  28.5% for matrix multiplications and Fourier transforms together.
+We now train on **4 nodes** at batch 32: fp32 training on the model's own forecasts for 4 extra steps fits only 2
+samples per GPU, so batch 32 needs 16 GPUs. In November we found that this configuration was limited by the data
+loader, not by the GPUs or the network. A loader fix plus a step without host synchronisation made it 1.66× faster,
+to about 447 ms per step. That is how the December model trained 40 epochs in about 7.7 hours.
 
 ## How We Measured
 
@@ -84,6 +96,12 @@ Four pitfalls have already caused mistakes:
 4. **Throughput on split-domain rows was overstated before 2026-09-01.** The parser multiplied by the number of GPUs
    instead of the number of data groups, which overstated those rows by exactly the split factor. It was fixed and the
    five affected rows were corrected; divide any older copy of such a row by `h_par × w_par`.
+
+# Part I — August and September, Before the Network Was Fixed
+
+In this part, every multi-node run on the "new plugin" crossed nodes over TCP, not Slingshot (Study 2). That
+includes the 128-node production run. The "old plugin" rows did use Slingshot, but without the settings that
+later made it reliable (Study 12).
 
 ## Study 1 — On One Node, How Much Do Single Measurements Vary?
 
@@ -646,15 +664,224 @@ is also not wall time (472.1 ms per step); the gap is launch overhead and synchr
 not attribute. No speedup is claimed. Any change to a hot path must first pass a numerical-equivalence check against a
 captured baseline (DESIGN §4).
 
-## After September: the Four-Node Configuration
+# Part II — September to December, on Slingshot
 
-Since this report was first written, production moved from one node to four. The December model and its variants
-train on 4 nodes with 2 samples per GPU (global batch 32), in fp32, and are trained on their own forecasts for 4
-extra steps (`n_future` 4). In November we
-adopted three training-step speedups, now on by default in the launcher: loader state slicing, a fast train step and
-fewer host synchronisations in the forward pass. Together they made 4-node training 1.66× faster, to about 447 ms per
-step (CHANGELOG, 2026-11-30). With them the December model trained 40 epochs in about 7.7 hours. Capturing the step as
-CUDA graphs added only about 1.4% and was not adopted.
+## Study 12 — Putting makani on Slingshot
+
+### What We Compared
+
+NCCL reaches Slingshot through a chain: NCCL, then the aws-ofi-nccl plugin, then libfabric, then its CXI provider,
+then the network card. So the plugin, not any NCCL setting, decides whether Slingshot is used. We first tested the
+network without makani, using NVIDIA's `nccl-tests` on identical nodes and changing one thing at a time. We then
+added HPE's recommended rendezvous settings, and finally re-ran the makani node ladder on the fixed stack.
+
+### Results
+
+| arm | what changed | result |
+|---|---|---|
+| M1 | our build of aws-ofi-nccl **1.21.1** | fails: `No eligible providers were found` |
+| M2 | 1.21.1 + `FI_PROVIDER=cxi` | fails the same way |
+| M3 | 1.21.1 + `OFI_NCCL_PROTOCOL=SENDRECV` | fails |
+| M4 | 1.21.1 + `OFI_NCCL_PROTOCOL=RDMA` | fails |
+| M5 | the system's aws-ofi-nccl **1.6.0** | **works: 18.03 GB/s**, `Selected Provider is cxi` |
+| M6 | `NCCL_NET=Socket` (TCP control) | works: 3.46 GB/s |
+
+**Table 25.** Plugin comparison with `nccl-tests` all-reduce, 2 nodes, 8 ranks (job 7629082).
+
+| message size (bytes) | without HPE settings (7629096) | with HPE settings (7630227) | change |
+|---|---|---|---|
+| 8,388,608 | 24.22 | 23.01 | −5.0% |
+| 33,554,432 | 30.75 | 27.73 | −9.8% |
+| 134,217,728 | 28.67 | 25.16 | −12.2% |
+| 1,073,741,824 | 28.53 | 23.34 | −18.2% |
+
+**Table 26.** The cost of HPE's rendezvous settings: 4-node all-reduce bus bandwidth (GB/s), plugin 1.6.0 with
+`NCCL_PROTO=Simple`.
+
+| nodes | GPUs | job | step_ms | vs 1 node | weak efficiency | samples/s | wireup (s) |
+|---|---|---|---|---|---|---|---|
+| 1 | 4 | 7630420 | 118.6 | — | 100% | 33.73 | 2.81 |
+| 2 | 8 | 7630443 | 146.9 | +23.9% | 80.7% | 54.46 | 14.18 |
+| 4 | 16 | 7630472 | 186.4 | +57.2% | 63.6% | 85.84 | 21.96 |
+
+**Table 27.** The makani ladder re-measured on Slingshot: the 53-channel scaling pack, 60 steps, 1 sample per GPU, the
+same harness as Table 5. Every row records `provider=cxi`.
+
+### What We Found
+
+Our own plugin build could not use Slingshot at all. As Table 25 shows, every variant of version 1.21.1 failed, while
+the system's version 1.6.0 worked at 18.03 GB/s, 5.2× the TCP control. The root cause is in the plugin's source:
+1.21.1 omits a memory-registration flag (`FI_MR_PROV_KEY`) that the CXI provider requires, so no environment variable
+can fix it. Under `nccl-tests` it fails loudly. Inside our training it silently fell back to TCP, which is how the
+128-node run trained over TCP without an error. Therefore the working stack is the system plugin 1.6.0.
+
+Plugin 1.6.0 alone was not reliable: it deadlocked on some message sizes, for example an all-gather at 512 KB. HPE's
+rendezvous settings fixed that. They are `FI_CXI_RDZV_PROTO=alt_read`, `RDZV_EAGER_SIZE=0`, `RDZV_THRESHOLD=0`,
+`RDZV_GET_MIN=0`, `DEFAULT_TX_SIZE=2048` and `RX_MATCH_MODE=hybrid`. With them, all-gather and reduce-scatter ran to 1
+GiB with no errors. As Table 26 shows, they cost 5–18% of all-reduce bandwidth, still about 7× the TCP fallback.
+Therefore we accept that cost in exchange for collectives that finish. HPE's `--disable_rdzv_get` option cannot be used
+on Polaris: its `mpiexec` rejects it (job 7630201).
+
+On the fixed stack, makani's 4-node step became **2.47× faster** than on the TCP stack: 186.4 ms against 460.5 (Tables
+27 and 6). It was also slightly faster than the old-plugin ladder's 199.5 ms. These rows are one-epoch runs that
+include warmup, so the efficiencies are the flattering read (Study 2). The absolute step times and the gap to TCP do
+not depend on that.
+
+GPU-direct transfers also need one library in place. libfabric looks for an unversioned `libcudart.so`. An environment
+built only from pip wheels has just `libcudart.so.12`, so libfabric cannot register GPU memory, and connection setup
+fails with `cxil_map: write error` (SQG job 7815096). makani's environment puts the CUDA toolkit's libraries on the
+path, which ship that file. With a shim link, 2-node all-reduce reached 31.5 GB/s, against 17.2 GB/s when the data was
+staged through host memory: GPU-direct is about 1.8× faster (job 7815637). Therefore a run counts as GPU-direct only
+when its log shows `/GDRDMA` together with a bandwidth line. `Selected Provider is cxi` prints before the connection
+is set up, so it proves nothing on its own.
+
+## Study 13 — Does the Network Still Limit Scaling?
+
+### What We Compared
+
+Two questions. First, how well does a model scale on Slingshot? ACE2 had enough staged data to test this at 16 nodes;
+makani did not. Second, now that the fabric works, would a large-batch run on many nodes become competitive with the
+small-batch run? We answered the second by analysis, not by a 128-node job.
+
+### Results
+
+| | 1 node, 4 GPUs (7633560) | **16 nodes, 64 GPUs (7633410)** |
+|---|---|---|
+| global batch | 8 | **128** |
+| median step (ms) | 716.2 | **746.5 (+4.2%)** |
+| samples/s, total | 11.17 | **171.47 (15.35× for 16× the GPUs)** |
+| weak-scaling efficiency | — | **95.9%** |
+| node-seconds per sample | 0.08952 | 0.09331 (+4.2%) |
+| GPU busy fraction | 0.9431 | 0.9412 |
+
+**Table 28.** ACE2 weak scaling on Slingshot.
+
+### What We Found
+
+On Slingshot, the network costs almost nothing for a model with a long enough step. As Table 28 shows, ACE2 ran 16
+nodes at 95.9% efficiency, costing 4.2% more node-hours per sample. In the TCP era, 8 nodes cost 109% more. The ladder
+was not monotonic: the 2-node rung (815.3 ms) was 9.2% slower than the 16-node rung. This "2-node trough" has now
+appeared on three unrelated models. It fits how ring all-reduce works: each GPU's share of the message shrinks as
+nodes are added, while bandwidth between nodes stays flat, so the smallest multi-node world is the worst case.
+Therefore efficiency at 2 nodes is a poor guide to efficiency at scale.
+
+We could not repeat this test on makani, and we learned something from trying. Only one year of makani data was staged
+for it, which caps a real-data run at 400 samples. A synthetic-data run made communication look worse, not better. At
+1 node synthetic and real data agreed within 4.4% (123.8 against 118.6 ms). At 4 nodes synthetic data was 35% slower
+(252.6 against 186.4 ms, job 7633729), apparently because real data's loading stalls hide part of the all-reduce.
+makani's synthetic mode also uses a fixed set of 384 samples whatever the requested epoch size. Therefore synthetic and
+real rows must not be compared across node counts, and two projections built on synthetic numbers were withdrawn.
+
+The fabric fix does not change the case for few nodes. The quantity that decides it is measured on one node, where
+there is no network. Batch 512 on 128 nodes means 1 sample per GPU, and to beat the one-node run's 229,753 samples per
+node-hour it would need a single-node step under 62.7 ms at 1 sample per GPU. Two independent estimates for the
+101-channel model put that step near 229–233 ms, 3.6–4.6× too slow. In optimizer updates per node-hour, one node at
+batch 32 gives 7,180 against 39.4 for 128 nodes at batch 512, 182× better. Even the full 2.47× fabric gain leaves 74×.
+Therefore the reason to use few nodes is now purely the batch size, a statistical question, not the network. With the
+batch at 32, the remaining lever is the time per step.
+
+We prepared an update-matched retrain of the depth-4 model on 128 nodes over Slingshot (batch 512, 1,008 epochs, so
+the learning-rate curve matches per update). Its 45-minute smoke test, job 7809252, was submitted and released in
+November, but no result was recorded and the job has aged out of the scheduler's history. At batch 512 each update costs
+16× the samples, so even at perfect scaling the retrain would cost about 1,500 node-hours. We did not pursue it.
+
+## Study 14 — Splitting the Grid Across GPUs, on Slingshot
+
+### What We Compared
+
+All four grid splits again, now on the fixed Slingshot stack: 2 nodes (8 GPUs), global batch 32, 4 sample-equivalents
+per GPU in every arm (job 7669001). Part I's split runs had all used the TCP stack.
+
+### Results
+
+| split | step_ms | vs not split | epoch-2 training loss | epoch-2 validation loss |
+|---|---|---|---|---|
+| not split (h1w1) | **225.2** | — | 0.1098–0.1112 | 0.0879–0.0915 |
+| 2 × 2 | 417.9 | +85.6% | in that range | in that range |
+| 4 × 1 | 283.8 | +26.0% | in that range | in that range |
+| 2 × 4 | 616.3 | +173.7% | **0.1394** | **0.1043** |
+
+**Table 29.** Grid splits on Slingshot, 2 nodes, batch 32 (epoch 2 of 2 × 60 steps). The loss ranges cover the three
+arms other than 2 × 4.
+
+### What We Found
+
+Splitting still costs time on Slingshot (Table 29). The unsplit run was fastest. The 4 × 1 split cost 26.0% and the
+2 × 2 split 85.6%. Part I already found an 80.8% cost on one node, where there is no network at all. Therefore
+splitting is a memory tool for this model, not a speed tool.
+
+The 2 × 4 split, which hung on the TCP stack, now trains, but its loss is about 26% higher than the other three:
+training 0.1394 against 0.1098–0.1112. A run that does not hang is not necessarily computing the same thing. Part I
+diagnosed the hang as one rank per group taking a different path through parameter synchronisation. Therefore `w = 4`
+must pass an equivalence check before any production use.
+
+The unsplit 2-node run at batch 32 took 225.2 ms, against 627.1 ms for the same shape over TCP and 365.4 ms for one node
+at batch 32. That is 81.1% of one node's per-GPU throughput.
+
+## Study 15 — The Four-Node Configuration, and Where Its Time Went
+
+### What We Compared
+
+In October we moved to training on the model's own forecasts for 4 extra steps (`MULTISTEP=5`, `n_future` 4), in
+fp32. At 2 samples per GPU that needs 31.4 GB per GPU (probe 7731736); 4 samples per GPU would not fit in 40 GB. So
+batch 32 needs 16 GPUs, which is **4 nodes at 2 samples per GPU**. We then asked where that configuration's time went:
+- **a speed review** of the literature and the code;
+- **Tier 1:** removing host synchronisations from the training step;
+- **Tier 2:** a kernel-level profile at 4 nodes, to decide whether CUDA graphs were worth building;
+- **the data loader**, plus CUDA graphs on the real model.
+
+Every speedup had to pass an equivalence check before adoption: after a fixed number of steps, its weights must sit
+within the run-to-run noise of a seeded repeat (the "within noise" rule; bitwise identity is not required).
+
+### Results
+
+| what | measured | job | outcome |
+|---|---|---|---|
+| the depth-4 run before any speedup | median 922–924 ms per step, 1,306 s per epoch; 63 epochs about 91 node-hours, 22.9 h | G4D training log | baseline |
+| removing host stalls (Tier 1) | speedup 1.0018 at 4 nodes | 7887868 | no gain: the GPU was not waiting on the host |
+| reversed GPU order | speedup 1.0283, then 1.0157, at 1 node | 7889066, 7891026 | no gain |
+| kernel profile (Tier 2), steps 30–40 | 500.1 ms per step; GPU idle 10.6%, exposed NCCL 8.1% of the step; copies and fills 24.1% and matrix multiplications 23.5% of kernel time | 7894158 | CUDA graphs not worth building (idle below the 20% bound) |
+| loader state slicing | speedup 1.5695 at 4 nodes | 7902227 | **adopted** |
+| sync-free fast train step | speedup 1.0554 at 4 nodes | 7902320 | **adopted** |
+| CUDA graphs on the real model | speedups 1.0139 and 1.0131 | 7902471, 7902528 | no gain |
+| combined | **1.6565: 696–738 to about 447 ms per step** (steps 101–300, 4 nodes) | | **adopted, on by default** |
+| the December models in training | about 518 ms per step in the masked variants' first epoch (7950165, 7950166); the December model trained 40 epochs in 7 h 40 min (7980289) | | — |
+
+**Table 30.** The four-node configuration and the speed work of November 2026.
+
+| item | before | after |
+|---|---|---|
+| reading one sample (fancy channel index on the HDF5 state field) | 2,227 ms | 294 ms (whole frame, then select channels in numpy; bitwise the same) |
+| GPU memory outside PyTorch (about 12 four-rank NCCL communicators) | about 8 GB per GPU | 2.3 GB with `NCCL_BUFFSIZE=1048576`, `NCCL_MAX_NCHANNELS=8` |
+
+**Table 31.** The two concrete fixes found along the way.
+
+### What We Found
+
+The four-node configuration was limited by the data loader, not by the GPUs or the network. The kernel profile of
+steps 30–40 found the GPUs busy 89% of the time, at 500.1 ms per step, but the full training log ran at a median of
+922 ms. The difference came later in each epoch: in the one-node screens, the loader fell behind after about step 40,
+once the 32-sample prefetch buffer had drained. The cause was a single read pattern. Picking channels out of the HDF5 state field
+with a fancy index took 2,227 ms per sample; reading the whole frame and selecting channels in numpy took 294 ms, with
+bitwise-identical data (Table 31). Therefore the largest speedup came from the loader, 1.57× on its own.
+
+Removing host synchronisations helped only once the loader was fixed. On the stock step it bought nothing (Tier 1,
+1.0018), because the GPU was not waiting on the host. After the loader fix, the sync-free fast step added a further
+1.055×. CUDA graphs captured and trained on the real model once two problems were solved: capturing on the trainer's
+own stream, and trimming NCCL buffers. Even then they gained only about 1.4%. Therefore the adopted settings are
+`LOADER_STATE_SLICE=1`, `FAST_TRAIN_STEP=1` and `NO_HOST_SYNC_FWD=1`, now the launcher's defaults. Together they took
+4-node training from 696–738 ms to about 447 ms per step.
+
+Along the way we found that NCCL's buffers held about 8 GB per GPU outside PyTorch. Two NCCL settings cut that to 2.3
+GB (Table 31), which matters wherever memory is tight. We also found that makani's stock step is not bitwise
+reproducible from run to run, even unchanged. Equivalence therefore had to be defined against a seeded repeat, which
+needed an opt-in seed because makani's initialisation was unseeded.
+
+The masked December variants trained at about 518 ms per step in their first epoch, and the December model finished
+40 epochs in 7 hours 40 minutes (Table 30). The copy kernels found in Part I (Study 11) are still there, at 24.1% of kernel time at 4 nodes. They
+remain the main code-level opportunity, behind the same equivalence check.
+
+# Across Both Parts
 
 ## Failures the Harness Refused to Time
 
@@ -669,9 +896,9 @@ and the refusals form a catalogue of failures:
 | faulty GPU node | 7563960, 7563991, 7564075, 7564123, 7564227 | `CUDA-capable device(s) busy` at start; fixed by requesting a spare node and pruning sick ones. |
 | harness | 7564377 | no step timing, exit code 143 |
 | message-size deadlock | 7565896, 7629096 | The old plugin deadlocked on a 41,088-element broadcast, the 101-channel encoder weight. This ruled the old plugin out for production. Reconfirmed with `nccl-tests` alone: all-gather deadlocked at 512 KB while all-reduce ran cleanly to 4 GiB. |
-| silent TCP fallback | 7566145 (production) and all new-plugin rows | The new plugin falls back to TCP instead of failing (Study 2). It went unnoticed for three weeks because the CSV records the plugin name, which is the same on both networks. Check for `Selected Provider is cxi` instead. |
+| silent TCP fallback | 7566145 (production) and all new-plugin rows | The new plugin falls back to TCP instead of failing (Studies 2 and 12). It went unnoticed for three weeks because the CSV records the plugin name, which is the same on both networks. Fixed in September: the parser now records the provider and refuses any multi-node row that is not `cxi`. |
 
-**Table 25.** Failures that produced no timing row, by cause.
+**Table 32.** Failures that produced no timing row, by cause.
 
 Two further failures were caught only because the guards exist. The parser reads the number of processes from the
 trainer's own banner, so a set of independent single-process trainers cannot pass as one run. A separate guard rejects
@@ -689,7 +916,7 @@ Before the first multi-node job we recorded five predictions:
 | a synthetic-data run degrades less than a real one | never run |
 | reversing the GPU order changes the step by less than 5% | right at 1 node (+0.88%), wrong at 4 nodes split (−7.0%) |
 
-**Table 26.** The predictions recorded before the multi-node work.
+**Table 33.** The predictions recorded before the multi-node work.
 
 Before the split-grid runs we predicted that the three upstream splits (4 × 1, 2 × 2, 2 × 4) would train, and that all
 of them would be slower than twice the 8-node unsplit step (985 ms). The 4 × 1 and 2 × 2 splits trained, and the cost
@@ -707,13 +934,13 @@ decomposition, and should not be described as an FCN3 reproduction.
 | gap | why it matters | cost |
 |---|---|---|
 | repeats of any ladder | every number here is a single run, and Study 1 shows a 20% unexplained gap on one node | about 3 jobs per rung, up to 10 nodes |
+| the makani Slingshot ladder at 8 nodes and at production shape | Table 27 stops at 4 nodes with 1 sample per GPU and the 53-channel pack | a few `debug-scaling` jobs; needs more staged years for real data |
+| the 128-node Slingshot smoke (7809252) | submitted and released in November, but no result was recorded | 1 job in `large`; not a decision input (Study 13) |
 | a warmup-free ladder with logging off | decides between Tables 5 and 7 | 4 jobs, under 1 hour |
-| a network plugin that uses Slingshot for every operation | the new plugin's TCP fallback is a missing memory-registration flag | a plugin rebuild |
-| a synthetic-data run | separates input cost from communication cost | 1 job |
-| a numerical-equivalence baseline for makani | no change to a hot path may be committed without one | 1 short job |
-| `OMP_NUM_THREADS` | all 30 rows ran with 8× CPU oversubscription, because PBS exports the CPU count. The rows stay comparable, but the absolutes were taken under it. | deliberately unchanged |
+| a captured equivalence baseline for changes to the model's computation | speedups so far changed only how the step runs, and were checked against run-to-run noise; a layout fix for the copy kernels changes the kernels themselves | 1 short job |
+| `OMP_NUM_THREADS` | the Part I rows ran with 8× CPU oversubscription, because PBS exports the CPU count; the rows stay comparable, but the absolutes were taken under it | deliberately unchanged |
 
-**Table 27.** What has not been measured.
+**Table 34.** What has not been measured.
 
 ## Operational Facts
 
@@ -734,6 +961,23 @@ September that failed with `conda: command not found`. ALCF has since fixed the 
 source "${MAKANI_ROOT}/../polaris_env.sh" || exit 2          # first: defines MEMBER_ROOT
 source "${MAKANI_ROOT}/polaris/polaris_makani_env.sh" || exit 2
 ```
+
+**Multi-node network settings.** Use the system plugin aws-ofi-nccl 1.6.0, `NCCL_PROTO=Simple`, and HPE's
+`FI_CXI_RDZV_*` block (Study 12). makani's environment file sets all three. Every multi-node log must show
+`Selected Provider is cxi`, and for GPU-direct transfers also `/GDRDMA`. Any new environment going multi-node needs an
+unversioned `libcudart.so` on the library path.
+
+**NCCL buffers take GPU memory.** About 8 GB per GPU sat outside PyTorch in NCCL's communicator buffers;
+`NCCL_BUFFSIZE=1048576` and `NCCL_MAX_NCHANNELS=8` cut it to 2.3 GB. This matters when a configuration is close to
+the 40 GB limit.
+
+**Training jobs can hang at exit.** Many makani runs finish training and then sit idle until the time limit, with or
+without logging. Once the last checkpoint and the line `Total training time` are in the log, the job is done and can be
+cancelled with `qdel`.
+
+**Long `preemptable` jobs must be submitted with `-r y`.** Preemption kills a job that was submitted without it, and it
+does not restart; with it, the job restarts from its last checkpoint. The `capacity` queue runs one job per project at
+a time.
 
 **Queues.** The authoritative reference is `polaris_pbs_notes.md` §1b, which wins any disagreement. In short:
 - `debug` takes up to 2 nodes;
@@ -764,14 +1008,19 @@ the 30-year production pack (43,800 samples) covers 182.
 | Studies 9–10 | 7585080, 7588118, 7588120 | same |
 | Study 11 | 7591822 | same |
 | network probes | 7553823, 7563854, 7563894, 7554170, 7563925, 7629082 | `makani_sfno/*.o<job>` |
+| Study 12, network fix | 7629082, 7629096, 7630227, 7630201, 7630369, 7630420, 7630443, 7630472; SQG 7815096, 7815637 | `polaris_nccl_metrics.md`, `polaris_nccl_debug_info.md` |
+| Study 13 | ACE2 7633560, 7633410; makani 7633729, 7633649, 7633881; 128-node smoke 7809252 | CHANGELOG 2026-09-18, 2026-09-19, 2026-11-03 |
+| Study 14 | 7669001 | `makani_sfno/docs/2026-09-29_spatial_cxi_result.md` |
+| Study 15 | 7731736, 7887868, 7889066, 7891026, 7894158, 7902227, 7902320, 7902471, 7902528, 7950165, 7980289 | `runs/makani_eval/perf_*` loop ledgers; CHANGELOG 2026-11-24 to 2026-12-09 |
 
-**Table 28.** Where each result came from. The narrative behind each lives in `CHANGELOG.md`, 2026-08-23 to
-2026-09-04.
+**Table 35.** Where each result came from. The narrative behind each lives in `CHANGELOG.md`.
 
 ## Verdict
 
-**For makani-SFNO on Polaris, the batch size, not the node count, decides the cost of training.** Batch 32 on few nodes,
-with several samples per GPU, gave far more learning per node-hour than batch 512 on 128 nodes. The learning-rate
-ceiling of this model rules out the usual large-batch escape. Splitting the grid across GPUs costs time and should be
-used only when memory requires it. The next speedup is a layout fix for the copy kernels, behind a numerical-equivalence
-check.
+**For makani-SFNO on Polaris, the batch size decides the cost of training, not the node count or the network.**
+Batch 32, with several samples per GPU, gave far more learning per node-hour than batch 512 on 128 nodes. The model's
+learning-rate ceiling rules out the usual large-batch escape. Fixing the network (the system plugin, HPE's rendezvous
+settings, GPU-direct transfers) made Slingshot nearly free: it is now an enabler, no longer the bottleneck. We train
+on 4 nodes because fp32 depth-4 training fits only 2 samples per GPU. There the data loader was the bottleneck, and
+fixing it gave most of a 1.66× speedup. Splitting the grid across GPUs costs time and is for memory only. The next speedup
+is a layout fix for the copy kernels, behind an equivalence check.

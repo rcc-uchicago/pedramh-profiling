@@ -12,8 +12,8 @@ Read in this order:
    every 30-year experiment we have run, one page per study, and the current status.
 2. **[`CHANGELOG.md`](CHANGELOG.md)**: what happened, newest first. It holds the measured results, the failed approaches
    and the corrections.
-3. **[`makani_bench_report.md`](makani_bench_report.md)**: how fast makani-SFNO trains on Polaris, and why production
-   moved from 128 nodes to 1.
+3. **[`makani_bench_report.md`](makani_bench_report.md)**: how fast makani-SFNO trains on Polaris. It covers why
+   production moved from 128 nodes to few, how we put makani on Slingshot, and the current 4-node configuration.
 4. **[`polaris_pbs_notes.md`](polaris_pbs_notes.md)**: the durable Polaris reference (cluster facts, queues,
    environment repair). If another document disagrees with it on a cluster fact, the notes win.
 5. **[`CLAUDE.md`](CLAUDE.md)** and **[`DESIGN.md`](DESIGN.md)**: how we work here, and what and why.
