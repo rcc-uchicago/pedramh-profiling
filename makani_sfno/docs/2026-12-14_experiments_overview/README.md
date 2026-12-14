@@ -36,7 +36,7 @@ real atmosphere has a regular two-year oscillation there, the quasi-biennial osc
 score penalises a model that reproduces it while rewarding one whose winds stay still. We report those numbers but do
 not decide on them.
 
-## What We Changed, Explained
+## What We Changed
 
 ### 1. The Height Fix
 
