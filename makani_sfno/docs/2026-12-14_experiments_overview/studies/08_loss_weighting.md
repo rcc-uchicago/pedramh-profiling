@@ -1,4 +1,4 @@
-# Study 8 — Giving some fields more weight in the loss
+# Study 8 — Should some fields count more in the training loss?
 
 [Back to the overview](../README.md)
 
@@ -32,14 +32,14 @@ like surface pressure more weight would help.
 
 | scheme | who gets more weight | how it was tested |
 |---|---|---|
-| **Slow-field weights** | Each field is weighted by how slowly it changes in 6 hours relative to its natural range, so surface pressure and the geopotential heights get much more weight. Capped so no single field dominates. Humidity, precipitation and the radiation fluxes get much less. | A full training run from scratch, simulated at epoch 16 with and without the Z3 recomputation |
+| **Slow-field weights** | Each field is weighted by how slowly it changes in 6 hours relative to its natural range, so surface pressure and the geopotential heights get much more weight. Capped so no single field dominates. Humidity, precipitation and the radiation fluxes get much less. | A full training run from scratch, simulated at epoch 16 with and without the height fix |
 | **Half equal, half slow-field** | A 50/50 mix: every field keeps at least half its equal weight. | 2-epoch fine-tune of the epoch-40 model |
 | **Slow-field, with a 1% floor** | Slow-field weights, but no field drops below 1% of its equal weight. | 2-epoch fine-tune |
 | **The ACE2 emulator's weights, as published** | Slow-field weights on the core fields (surface pressure, temperature, winds, humidity). Every other field (water vapour, precipitation, fluxes, Z3, ...) is cut to about 2% of its equal weight. Temperature then takes 42% of the loss and surface pressure 36%. | 2-epoch fine-tune |
 | **The ACE2 emulator's weights, core fields only** | The same emphasis within the core fields, but every other field keeps its equal weight. Temperature then takes 32% of the loss, surface pressure 27% and Z3 16%. | 2-epoch fine-tune |
 
 All four fine-tunes start from the epoch-40 model, train 2 more epochs at a constant low learning rate with the
-lowest three Z3 levels recomputed in training, and are compared with a fifth fine-tune that uses **equal weights**.
+height fix built into training, and are compared with a fifth fine-tune that uses **equal weights**.
 That control shows what the fine-tune alone does. ACE2 is the climate emulator from the Allen Institute, which
 weights its loss this way.
 
@@ -47,20 +47,20 @@ weights its loss this way.
 
 In the table: *median change* is over all 99 fields; *better / worse / no clear change* counts fields whose 95% confidence interval excludes zero; *stable simulations* is out of 8; the last five columns are single fields, `~` = no clear change. Negative is better.
 
-| model | compared with | median change | channels better / worse / no clear change | stable rollouts | surface pressure | 2-m temperature | precipitation | height of level 12 (about 500 hPa) | east-west wind, level 4 (stratosphere) |
+| model | compared with | median change | fields better / worse / no clear change | stable simulations | surface pressure | 2-m temperature | precipitation | height of level 12 (about 500 hPa) | east-west wind, level 4 (stratosphere) |
 |---|---|---|---|---|---|---|---|---|---|
-| Dry air fixed in training, all Z3 levels learned, slow-field loss weights, epoch 16 | Dry air fixed in training, all Z3 levels learned, epoch 16 | +1228.3% | 0 / 99 / 0 | 0 of 8 | +1670% | +1673% | +848% | +1671% | +451% |
-| Dry air fixed in training, lowest three Z3 levels recomputed in rollouts, slow-field loss weights, epoch 16 | Dry air fixed in training, lowest three Z3 levels recomputed in rollouts, epoch 15 | -4.5% | 49 / 3 / 47 | 8 of 8 | -25% | -8% | -2% ~ | -8% | -32% |
+| Dry-air constraint in training, no height fix, slow-field loss weights, epoch 16 | Dry-air constraint in training, no height fix, epoch 16 | +1228.3% | 0 / 99 / 0 | 0 of 8 | +1670% | +1673% | +848% | +1671% | +451% |
+| Dry-air constraint in training, height fix in simulation, slow-field loss weights, epoch 16 | Dry-air constraint in training, height fix in simulation, epoch 15 | -4.5% | 49 / 3 / 47 | 8 of 8 | -25% | -8% | -2% ~ | -8% | -32% |
 
-| model | compared with | median change | channels better / worse / no clear change | stable rollouts | surface pressure | 2-m temperature | precipitation | height of level 12 (about 500 hPa) | east-west wind, level 4 (stratosphere) |
+| model | compared with | median change | fields better / worse / no clear change | stable simulations | surface pressure | 2-m temperature | precipitation | height of level 12 (about 500 hPa) | east-west wind, level 4 (stratosphere) |
 |---|---|---|---|---|---|---|---|---|---|
-| Epoch-40 model fine-tuned 2 more epochs with the lowest three Z3 levels recomputed in training, equal loss weights | Dry air fixed in training, lowest three Z3 levels recomputed in rollouts, epoch 40 (previous best) | +1.4% | 0 / 3 / 96 | 8 of 8 | +1% ~ | -0% ~ | +1% ~ | +1% ~ | +10% ~ |
-| Epoch-40 model fine-tuned 2 more epochs, loss weights half equal and half slow-field | Epoch-40 model fine-tuned 2 more epochs with the lowest three Z3 levels recomputed in training, equal loss weights | +1.1% | 0 / 0 / 99 | 8 of 8 | -2% ~ | +0% ~ | -0% ~ | +2% ~ | -1% ~ |
-| Epoch-40 model fine-tuned 2 more epochs, slow-field loss weights | Epoch-40 model fine-tuned 2 more epochs with the lowest three Z3 levels recomputed in training, equal loss weights | +0.1% | 11 / 1 / 87 | 7 of 8 | -6% | -2% ~ | -0% ~ | -1% ~ | -6% ~ |
-| Epoch-40 model fine-tuned 2 more epochs, the ACE2 emulator's loss weights as published | Epoch-40 model fine-tuned 2 more epochs with the lowest three Z3 levels recomputed in training, equal loss weights | +0.8% | 3 / 21 / 75 | 8 of 8 | -6% | +6% | +3% | +4% ~ | -8% |
-| Epoch-40 model fine-tuned 2 more epochs, the ACE2 emulator's weights on core state fields only | Epoch-40 model fine-tuned 2 more epochs with the lowest three Z3 levels recomputed in training, equal loss weights | +0.6% | 4 / 9 / 86 | 8 of 8 | -6% | -0% ~ | +0% ~ | +1% ~ | -1% ~ |
+| Previous best fine-tuned 2 more epochs with the height fix built in, equal loss weights | Dry-air constraint in training, height fix in simulation, epoch 40 (previous best) | +1.4% | 0 / 3 / 96 | 8 of 8 | +1% ~ | -0% ~ | +1% ~ | +1% ~ | +10% ~ |
+| Previous best fine-tuned 2 more epochs, half equal / half slow-field loss weights | Previous best fine-tuned 2 more epochs with the height fix built in, equal loss weights | +1.1% | 0 / 0 / 99 | 8 of 8 | -2% ~ | +0% ~ | -0% ~ | +2% ~ | -1% ~ |
+| Previous best fine-tuned 2 more epochs, slow-field loss weights | Previous best fine-tuned 2 more epochs with the height fix built in, equal loss weights | +0.1% | 11 / 1 / 87 | 7 of 8 | -6% | -2% ~ | -0% ~ | -1% ~ | -6% ~ |
+| Previous best fine-tuned 2 more epochs, the ACE2 emulator's loss weights as published | Previous best fine-tuned 2 more epochs with the height fix built in, equal loss weights | +0.8% | 3 / 21 / 75 | 8 of 8 | -6% | +6% | +3% | +4% ~ | -8% |
+| Previous best fine-tuned 2 more epochs, the ACE2 emulator's weights on core fields only | Previous best fine-tuned 2 more epochs with the height fix built in, equal loss weights | +0.6% | 4 / 9 / 86 | 8 of 8 | -6% | -0% ~ | +0% ~ | +1% ~ | -1% ~ |
 
-The slow-field run from scratch, without the Z3 recomputation, against the equal-weight model:
+The slow-field run from scratch, without the height fix, against the equal-weight model:
 
 ![Slow-field weights, 30-year time series](../figures/s08_slow_weights_series.png)
 
@@ -70,9 +70,9 @@ The slow-field run from scratch, without the Z3 recomputation, against the equal
 
 **What we found.**
 - **Slow-field weights from scratch: unstable.** Training blew up at the first learning-rate restart (epoch 24),
-  three times out of three. Simulated without the Z3 recomputation, its epoch-16 model ran away in all 8 simulations,
+  three times out of three. Simulated without the height fix, its epoch-16 model ran away in all 8 simulations,
   10–15 years in, with 2-m temperature ending almost 18 K from the climate (the time series above).
-- **With the Z3 recomputation the same model was stable and better on 49 fields** (surface pressure −25%). But the
+- **With the height fix the same model was stable and better on 49 fields** (surface pressure −25%). But the
   net solar flux got 56% worse: the scheme starves the radiation and moisture fields of weight.
 - **The fine-tunes changed little.**
   - The equal-weight control itself moved 3 fields.
@@ -84,7 +84,7 @@ The slow-field run from scratch, without the Z3 recomputation, against the equal
 ## Why we tried this, and why we stopped
 
 We tried it because surface pressure carried almost no weight, and it was the field with the largest long-run
-error. By the time the fine-tunes ran, the Z3 recomputation (study 2) had already removed about 90% of that error,
+error. By the time the fine-tunes ran, the height fix (study 2) had already removed about 90% of that error,
 so there was much less left to gain.
 
 We stopped for three reasons:

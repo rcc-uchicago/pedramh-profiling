@@ -1,46 +1,46 @@
 experiment,start dates,surface pressure,sea-level pressure,2-m temperature,2-m humidity,column water vapour,precipitation,"net solar flux, model top","temperature, lowest level","east-west wind, lowest level",height of level 12 (~500 hPa),height of level 16 (recomputed in most runs),"east-west wind, level 4 (stratosphere)"
-"Dry air fixed in training, all Z3 levels learned, epoch 16",standard,15.79,135.7,0.9966,1.335,1.34,0.5631,5.575,1.003,0.5207,98.32,142.8,2.394
-"Dry air fixed in training, all Z3 levels learned, epoch 36",standard,12.43,136.6,0.9311,1.255,1.248,0.5299,4.992,0.9259,0.5262,77.07,112.9,3.117
-"Dry air fixed in training, all Z3 levels learned, epoch 40",standard,14.39,152.3,1.011,1.389,1.355,0.583,5.765,1.016,0.5812,89.64,130,2.895
-"Dry air fixed in training, all Z3 levels learned, epoch 43",standard,13.59,162.2,0.9654,1.452,1.372,0.5828,5.782,0.9631,0.6267,83.48,121.6,2.306
-"Dry air fixed in training, all Z3 levels learned, epoch 43, epochs 36-43 retrained (repeat)",standard,14.08,164.1,1.019,1.497,1.43,0.6027,5.964,1.018,0.6448,86.91,126.8,2.461
-"Dry air fixed in training, all Z3 levels learned, epoch 16, second training run",standard,13.31,125,0.9232,1.375,1.733,0.6431,5.692,0.9054,0.5539,79.3,117.3,2.327
-"Dry air fixed in training, all Z3 levels learned, epoch 36, second training run",standard,12.33,124.5,0.9502,1.394,1.724,0.6469,5.464,0.9304,0.5417,72.06,107.7,1.859
-"Dry air fixed in training, all Z3 levels learned, slow-field loss weights, epoch 16",standard,283,5745,17.77,23.13,49.42,5.36,141.4,19.2,8.064,1760,2576,13.37
-"Dry air corrected in rollouts, all Z3 levels learned, epoch 15",standard,14.83,126.9,0.9301,1.366,1.648,0.5879,5.428,0.9219,0.5287,95.21,138.6,3.024
-"Dry air fixed in training, lowest three Z3 levels recomputed in rollouts, epoch 15",standard,1.422,120.3,0.4436,1.146,0.9591,0.5141,4.56,0.4127,0.5113,9.214,0.883,2.555
-"Dry air fixed in training, lowest three Z3 levels recomputed in rollouts, epoch 23",standard,1.251,106,0.4366,1.108,0.9055,0.4956,4.332,0.4039,0.4881,8.581,0.8595,3.166
-"Dry air fixed in training, lowest three Z3 levels recomputed in rollouts, epoch 32",standard,1.497,135.7,0.4604,1.135,0.965,0.5042,4.497,0.4373,0.4914,10,0.945,2.618
-"Dry air fixed in training, lowest three Z3 levels recomputed in rollouts, epoch 35",standard,1.345,120.9,0.4394,1.101,0.9417,0.4914,4.451,0.4147,0.4936,9.113,0.8904,3.182
-"Dry air fixed in training, lowest three Z3 levels recomputed in rollouts, epoch 36",standard,1.296,114.3,0.4347,1.098,0.9107,0.4924,4.396,0.408,0.4856,9.017,0.882,2.843
-"Dry air fixed in training, lowest three Z3 levels recomputed in rollouts, epoch 37",standard,1.25,109,0.4254,1.094,0.9086,0.4874,4.417,0.3987,0.4866,8.666,0.8625,3.17
-"Dry air fixed in training, lowest three Z3 levels recomputed in rollouts, epoch 40 (previous best)",standard,1.212,105.4,0.4199,1.102,0.8899,0.4789,4.295,0.3909,0.4732,8.524,0.8399,2.998
-"Dry air fixed in training, lowest three Z3 levels recomputed in rollouts, epoch 43",standard,1.214,106.2,0.4204,1.109,0.9035,0.4747,4.38,0.3936,0.4729,8.437,0.8463,2.927
-"Dry air fixed in training, lowest three Z3 levels recomputed in rollouts, epoch 56",standard,1.295,115,0.4382,1.091,0.9221,0.4853,4.377,0.4147,0.4813,9.249,0.9063,2.82
-"Dry air fixed in training, lowest three Z3 levels recomputed in rollouts, epoch 36, second training run",standard,1.378,116.7,0.45,1.118,0.931,0.4956,4.43,0.4228,0.491,8.856,0.9049,2.099
-"Dry air fixed in training, lowest three Z3 levels recomputed in rollouts, slow-field loss weights, epoch 16",standard,1.041,102.1,0.4097,1.191,0.9132,0.5058,7.187,0.3803,0.4798,8.427,0.8295,1.735
-"Dry air corrected in rollouts, lowest three Z3 levels recomputed in rollouts, epoch 15",standard,1.343,115.6,0.4977,1.203,1.006,0.5241,4.668,0.4717,0.5044,9.405,0.9929,2.455
-"Dry air corrected in rollouts, lowest three Z3 levels recomputed in rollouts, epoch 23",standard,1.247,107.7,0.4566,1.138,0.933,0.4972,4.417,0.4247,0.4811,8.838,0.9059,2.244
-"Dry air fixed in training, lowest three Z3 levels recomputed in rollouts, epoch 43, epochs 36-43 retrained (repeat)",standard,1.242,109.5,0.4156,1.113,0.9057,0.4877,4.357,0.3882,0.4901,8.522,0.8347,3.018
-"Dry air fixed in training, lowest three Z3 levels recomputed in rollouts, epoch 43, constant high learning rate after epoch 36",standard,1.23,107.7,0.4202,1.112,0.9095,0.4871,4.409,0.3932,0.4769,8.588,0.8468,2.794
-"Dry air fixed in training, lowest three Z3 levels recomputed in rollouts, epoch 56, constant high learning rate after epoch 36",standard,1.26,112.4,0.4235,1.114,0.9196,0.4841,4.431,0.3972,0.4854,8.693,0.8623,2.895
-"Dry air fixed in training, lowest three Z3 levels recomputed in rollouts, epoch 43, constant low learning rate after epoch 36",standard,1.236,108.5,0.4228,1.108,0.8939,0.473,4.322,0.3959,0.4776,8.598,0.8536,3.097
-"Dry air fixed in training, lowest three Z3 levels recomputed in rollouts, epoch 56, constant low learning rate after epoch 36",standard,1.234,108.3,0.422,1.104,0.9052,0.4838,4.435,0.3955,0.4903,8.578,0.8501,3.123
-"Dry air fixed in training, lowest five Z3 levels recomputed in rollouts from temperature, pressure and moisture, epoch 36",standard,1.218,110.3,0.4335,1.107,0.9139,0.4842,4.324,0.4089,0.4734,9.023,0.959,3.018
-"Dry air fixed in training, lowest three Z3 levels recomputed in rollouts from temperature, pressure and moisture, epoch 36",standard,1.25,112.7,0.4315,1.11,0.9228,0.4883,4.377,0.406,0.4797,9.01,0.9514,2.945
-"Dry air fixed in training, Z3 levels 13-14 from temperature, pressure and moisture, levels 15-17 from temperature, epoch 36",standard,1.274,115,0.44,1.115,0.9294,0.4873,4.332,0.4156,0.4847,9.09,0.8981,2.813
-"Epoch-40 model fine-tuned 2 more epochs with the lowest three Z3 levels recomputed in training, equal loss weights",standard,1.225,108.8,0.4197,1.105,0.9048,0.4787,4.34,0.3902,0.4895,8.559,0.8369,3.358
-"Epoch-40 model fine-tuned 2 more epochs, loss weights half equal and half slow-field",standard,1.216,114.7,0.4198,1.102,0.8962,0.4827,4.331,0.3909,0.4903,8.677,0.8424,3.307
-"Epoch-40 model fine-tuned 2 more epochs, slow-field loss weights",standard,1.17,113.5,0.4103,1.111,0.8686,0.4777,4.452,0.3798,0.4849,8.404,0.8187,3.012
-"Epoch-40 model fine-tuned 2 more epochs, the ACE2 emulator's loss weights as published",standard,1.143,116.6,0.4483,1.136,0.9068,0.4888,4.499,0.3916,0.4734,8.873,0.8426,3.014
-"Epoch-40 model fine-tuned 2 more epochs, the ACE2 emulator's weights on core state fields only",standard,1.165,112.6,0.4202,1.083,0.8779,0.4812,4.293,0.3886,0.4922,8.59,0.8282,3.237
-"Dry air corrected in rollouts, lowest three Z3 levels recomputed in training and rollouts, new training run, epoch 15",standard,1.37,121.1,0.4503,1.137,0.9604,0.5124,4.58,0.4166,0.5033,9.05,0.8904,1.343
-"Dry air corrected in rollouts, lowest three Z3 levels recomputed in training and rollouts, surface inputs hidden, new training run, epoch 15",standard,1.295,103.6,0.3837,0.9604,0.8914,0.4964,4.463,0.3856,0.4888,8.744,0.8473,2.907
-"Dry air corrected in rollouts, lowest three Z3 levels recomputed in training and rollouts, flux inputs hidden, new training run, epoch 15",standard,1.43,120.3,0.4598,1.17,0.9358,0.5107,4.56,0.4321,0.5131,9.101,0.9031,2.202
-"Dry air fixed in training, all Z3 levels learned, epoch 40",alternative,14.5,157.7,1.016,1.394,1.346,0.5793,5.738,1.02,0.5969,90.47,131.2,3.065
-"Dry air fixed in training, lowest three Z3 levels recomputed in rollouts, epoch 40 (previous best)",alternative,1.251,108.5,0.4219,1.096,0.891,0.4768,4.281,0.3941,0.4823,8.694,0.8507,3.266
-"Dry air fixed in training, lowest three Z3 levels recomputed in rollouts, epoch 36",alternative,1.331,119.4,0.4334,1.105,0.9106,0.4894,4.408,0.4081,0.4946,9.115,0.8841,2.942
-"Dry air corrected in rollouts, lowest three Z3 levels recomputed in rollouts, epoch 15",alternative,1.349,116.7,0.4957,1.212,1.006,0.5218,4.66,0.4692,0.504,9.254,0.9838,2.395
-"Dry air corrected in rollouts, lowest three Z3 levels recomputed in training and rollouts, new training run, epoch 40",alternative,1.165,104.2,0.4177,1.073,0.8698,0.4741,4.273,0.3863,0.4721,8.416,0.8296,2.493
-"Dry air corrected in rollouts, lowest three Z3 levels recomputed in training and rollouts, surface inputs hidden, new training run, epoch 40",alternative,1.149,98.55,0.3704,0.9404,0.866,0.4677,4.324,0.3713,0.4595,8.019,0.799,3.102
-"Dry air corrected in rollouts, lowest three Z3 levels recomputed in training and rollouts, flux inputs hidden, new training run, epoch 40",alternative,1.242,111,0.4154,1.099,0.8797,0.4828,4.283,0.3846,0.4907,8.319,0.8265,2.339
+"Dry-air constraint in training, no height fix, epoch 16",standard,15.79,135.7,0.9966,1.335,1.34,0.5631,5.575,1.003,0.5207,98.32,142.8,2.394
+"Dry-air constraint in training, no height fix, epoch 36",standard,12.43,136.6,0.9311,1.255,1.248,0.5299,4.992,0.9259,0.5262,77.07,112.9,3.117
+"Dry-air constraint in training, no height fix, epoch 40",standard,14.39,152.3,1.011,1.389,1.355,0.583,5.765,1.016,0.5812,89.64,130,2.895
+"Dry-air constraint in training, no height fix, epoch 43",standard,13.59,162.2,0.9654,1.452,1.372,0.5828,5.782,0.9631,0.6267,83.48,121.6,2.306
+"Dry-air constraint in training, no height fix, epoch 43, epochs 36-43 trained again",standard,14.08,164.1,1.019,1.497,1.43,0.6027,5.964,1.018,0.6448,86.91,126.8,2.461
+"Dry-air constraint in training, no height fix, epoch 16, second training run",standard,13.31,125,0.9232,1.375,1.733,0.6431,5.692,0.9054,0.5539,79.3,117.3,2.327
+"Dry-air constraint in training, no height fix, epoch 36, second training run",standard,12.33,124.5,0.9502,1.394,1.724,0.6469,5.464,0.9304,0.5417,72.06,107.7,1.859
+"Dry-air constraint in training, no height fix, slow-field loss weights, epoch 16",standard,283,5745,17.77,23.13,49.42,5.36,141.4,19.2,8.064,1760,2576,13.37
+"Dry-air correction in simulation only, no height fix, epoch 15",standard,14.83,126.9,0.9301,1.366,1.648,0.5879,5.428,0.9219,0.5287,95.21,138.6,3.024
+"Dry-air constraint in training, height fix in simulation, epoch 15",standard,1.422,120.3,0.4436,1.146,0.9591,0.5141,4.56,0.4127,0.5113,9.214,0.883,2.555
+"Dry-air constraint in training, height fix in simulation, epoch 23",standard,1.251,106,0.4366,1.108,0.9055,0.4956,4.332,0.4039,0.4881,8.581,0.8595,3.166
+"Dry-air constraint in training, height fix in simulation, epoch 32",standard,1.497,135.7,0.4604,1.135,0.965,0.5042,4.497,0.4373,0.4914,10,0.945,2.618
+"Dry-air constraint in training, height fix in simulation, epoch 35",standard,1.345,120.9,0.4394,1.101,0.9417,0.4914,4.451,0.4147,0.4936,9.113,0.8904,3.182
+"Dry-air constraint in training, height fix in simulation, epoch 36",standard,1.296,114.3,0.4347,1.098,0.9107,0.4924,4.396,0.408,0.4856,9.017,0.882,2.843
+"Dry-air constraint in training, height fix in simulation, epoch 37",standard,1.25,109,0.4254,1.094,0.9086,0.4874,4.417,0.3987,0.4866,8.666,0.8625,3.17
+"Dry-air constraint in training, height fix in simulation, epoch 40 (previous best)",standard,1.212,105.4,0.4199,1.102,0.8899,0.4789,4.295,0.3909,0.4732,8.524,0.8399,2.998
+"Dry-air constraint in training, height fix in simulation, epoch 43",standard,1.214,106.2,0.4204,1.109,0.9035,0.4747,4.38,0.3936,0.4729,8.437,0.8463,2.927
+"Dry-air constraint in training, height fix in simulation, epoch 56",standard,1.295,115,0.4382,1.091,0.9221,0.4853,4.377,0.4147,0.4813,9.249,0.9063,2.82
+"Dry-air constraint in training, height fix in simulation, epoch 36, second training run",standard,1.378,116.7,0.45,1.118,0.931,0.4956,4.43,0.4228,0.491,8.856,0.9049,2.099
+"Dry-air constraint in training, height fix in simulation, slow-field loss weights, epoch 16",standard,1.041,102.1,0.4097,1.191,0.9132,0.5058,7.187,0.3803,0.4798,8.427,0.8295,1.735
+"Dry-air correction in simulation only, height fix in simulation, epoch 15",standard,1.343,115.6,0.4977,1.203,1.006,0.5241,4.668,0.4717,0.5044,9.405,0.9929,2.455
+"Dry-air correction in simulation only, height fix in simulation, epoch 23",standard,1.247,107.7,0.4566,1.138,0.933,0.4972,4.417,0.4247,0.4811,8.838,0.9059,2.244
+"Dry-air constraint in training, height fix in simulation, epoch 43, epochs 36-43 trained again",standard,1.242,109.5,0.4156,1.113,0.9057,0.4877,4.357,0.3882,0.4901,8.522,0.8347,3.018
+"Dry-air constraint in training, height fix in simulation, epoch 43, constant high learning rate after epoch 36",standard,1.23,107.7,0.4202,1.112,0.9095,0.4871,4.409,0.3932,0.4769,8.588,0.8468,2.794
+"Dry-air constraint in training, height fix in simulation, epoch 56, constant high learning rate after epoch 36",standard,1.26,112.4,0.4235,1.114,0.9196,0.4841,4.431,0.3972,0.4854,8.693,0.8623,2.895
+"Dry-air constraint in training, height fix in simulation, epoch 43, constant low learning rate after epoch 36",standard,1.236,108.5,0.4228,1.108,0.8939,0.473,4.322,0.3959,0.4776,8.598,0.8536,3.097
+"Dry-air constraint in training, height fix in simulation, epoch 56, constant low learning rate after epoch 36",standard,1.234,108.3,0.422,1.104,0.9052,0.4838,4.435,0.3955,0.4903,8.578,0.8501,3.123
+"Dry-air constraint in training, height fix on five levels using temperature, pressure and moisture, epoch 36",standard,1.218,110.3,0.4335,1.107,0.9139,0.4842,4.324,0.4089,0.4734,9.023,0.959,3.018
+"Dry-air constraint in training, height fix on three levels using temperature, pressure and moisture, epoch 36",standard,1.25,112.7,0.4315,1.11,0.9228,0.4883,4.377,0.406,0.4797,9.01,0.9514,2.945
+"Dry-air constraint in training, mixed height fix (levels 13-14 with pressure and moisture, 15-17 from temperature), epoch 36",standard,1.274,115,0.44,1.115,0.9294,0.4873,4.332,0.4156,0.4847,9.09,0.8981,2.813
+"Previous best fine-tuned 2 more epochs with the height fix built in, equal loss weights",standard,1.225,108.8,0.4197,1.105,0.9048,0.4787,4.34,0.3902,0.4895,8.559,0.8369,3.358
+"Previous best fine-tuned 2 more epochs, half equal / half slow-field loss weights",standard,1.216,114.7,0.4198,1.102,0.8962,0.4827,4.331,0.3909,0.4903,8.677,0.8424,3.307
+"Previous best fine-tuned 2 more epochs, slow-field loss weights",standard,1.17,113.5,0.4103,1.111,0.8686,0.4777,4.452,0.3798,0.4849,8.404,0.8187,3.012
+"Previous best fine-tuned 2 more epochs, the ACE2 emulator's loss weights as published",standard,1.143,116.6,0.4483,1.136,0.9068,0.4888,4.499,0.3916,0.4734,8.873,0.8426,3.014
+"Previous best fine-tuned 2 more epochs, the ACE2 emulator's weights on core fields only",standard,1.165,112.6,0.4202,1.083,0.8779,0.4812,4.293,0.3886,0.4922,8.59,0.8282,3.237
+"December model (new training run), epoch 15",standard,1.37,121.1,0.4503,1.137,0.9604,0.5124,4.58,0.4166,0.5033,9.05,0.8904,1.343
+"December model, surface inputs hidden, epoch 15",standard,1.295,103.6,0.3837,0.9604,0.8914,0.4964,4.463,0.3856,0.4888,8.744,0.8473,2.907
+"December model, flux inputs hidden, epoch 15",standard,1.43,120.3,0.4598,1.17,0.9358,0.5107,4.56,0.4321,0.5131,9.101,0.9031,2.202
+"Dry-air constraint in training, no height fix, epoch 40",alternative,14.5,157.7,1.016,1.394,1.346,0.5793,5.738,1.02,0.5969,90.47,131.2,3.065
+"Dry-air constraint in training, height fix in simulation, epoch 40 (previous best)",alternative,1.251,108.5,0.4219,1.096,0.891,0.4768,4.281,0.3941,0.4823,8.694,0.8507,3.266
+"Dry-air constraint in training, height fix in simulation, epoch 36",alternative,1.331,119.4,0.4334,1.105,0.9106,0.4894,4.408,0.4081,0.4946,9.115,0.8841,2.942
+"Dry-air correction in simulation only, height fix in simulation, epoch 15",alternative,1.349,116.7,0.4957,1.212,1.006,0.5218,4.66,0.4692,0.504,9.254,0.9838,2.395
+"December model (new training run), epoch 40",alternative,1.165,104.2,0.4177,1.073,0.8698,0.4741,4.273,0.3863,0.4721,8.416,0.8296,2.493
+"December model, surface inputs hidden, epoch 40",alternative,1.149,98.55,0.3704,0.9404,0.866,0.4677,4.324,0.3713,0.4595,8.019,0.799,3.102
+"December model, flux inputs hidden, epoch 40",alternative,1.242,111,0.4154,1.099,0.8797,0.4828,4.283,0.3846,0.4907,8.319,0.8265,2.339

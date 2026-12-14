@@ -6,11 +6,11 @@ In every study table:
 
 Negative is better throughout.
 
-## Study 1 — The first 30-year models: does the error keep growing, and which epoch is best?
+## Study 1 — How good were our first 30-year simulations, and which checkpoint was best?
 
-**What we compared.** Our first model to be run for 30 years was **dry air fixed in training, all Z3 levels learned,
+**What we compared.** Our first model to be run for 30 years was **dry-air constraint in training, no height fix,
 epoch 16**. We compared it with the same training run at three later checkpoints:
-- **dry air fixed in training, all Z3 levels learned, epoch 36**;
+- **dry-air constraint in training, no height fix, epoch 36**;
 - the same at **epoch 40**;
 - the same at **epoch 43**.
 
@@ -33,19 +33,17 @@ better. We needed to know whether these models drift away over decades or settle
 - **Epochs 40 and 43 were mixed** against epoch 16, with more fields worse than better.
 
 **Why we did not stop here.** An error review found that about 93% of what remained wrong in these models was a
-single pattern: surface pressure and the lowest Z3 levels. Those levels follow the terrain (level 17 sits about at
+single pattern: surface pressure and the heights of the lowest levels. Those levels follow the terrain (level 17 sits about at
 the ground), so they are hard for the network but easy to compute from physics. That led to study 2.
 
-## Study 2 — Recomputing the lowest three Z3 levels from temperature, versus letting the network predict them
+## Study 2 — Does the height fix help? Computing the three lowest levels' heights from temperature instead of predicting them
 
-**What we compared.** In each pair below the model is the same; the only difference is that, in the first, the
-lowest three Z3 levels are recomputed at every step of the simulation by a hydrostatic calculation from temperature.
+**What we compared.** In each pair below the model is the same; the only difference is that the first has the height fix on: at every step of the simulation, the three lowest heights are computed from temperature instead of taken from the network.
 The pairs are:
-- **dry air fixed in training, lowest three Z3 levels recomputed in rollouts** at epochs 36, 40 and 43, each
-  against **dry air fixed in training, all Z3 levels learned** at the same epoch;
+- **dry-air constraint in training, height fix in simulation** at epochs 36, 40 and 43, each
+  against **dry-air constraint in training, no height fix** at the same epoch;
 - the epoch-40 pair repeated on the alternative start dates;
-- **dry air corrected in rollouts, lowest three Z3 levels recomputed in rollouts, epoch 15** against **dry air
-  corrected in rollouts, all Z3 levels learned, epoch 15**.
+- **dry-air correction in simulation only, height fix in simulation, epoch 15** against **dry-air correction in simulation only, no height fix, epoch 15**.
 
 {{TABLE:s02_z3_hook}}
 
@@ -53,8 +51,8 @@ The pairs are:
 
 ![Study 2 comparison](figures/s02_z3_hook_comparison.png)
 
-**Why we tried this.** An earlier information study found that the network's lowest Z3 levels were nearly copies of
-what temperature and the hydrostatic relation already imply. Recomputing them costs nothing to train, so it can be
+**Why we tried this.** An earlier information study found that the network's three lowest heights were nearly copies of
+what temperature and the hydrostatic relation already imply. Computing them this way needs no retraining, so it can be
 tried on any existing checkpoint.
 
 **What we found.** It is the largest single improvement in this document, and it holds in every pair:
@@ -64,18 +62,16 @@ tried on any existing checkpoint.
 - it does not hurt short-range weather: the 6-hour and 24-hour weather errors were unchanged (median ratio 1.000,
   checked separately).
 
-The stratospheric wind numbers move in both directions; see the caution above.
+The stratospheric wind numbers move in both directions; see the caution on the overview page.
 
-**What we kept.** Every later model recomputes the lowest three Z3 levels. **Dry air fixed in training, lowest three
-Z3 levels recomputed in rollouts, epoch 40** became the reference for the rest of this document.
+**What we kept.** Every later model uses the height fix. **Dry-air constraint in training, height fix in simulation, epoch 40** became the reference for the rest of this document.
 
-## Study 3 — Recomputing Z3 from temperature, surface pressure and moisture, instead of temperature alone
+## Study 3 — Does a more detailed formula for the height fix help more?
 
-**What we compared.** Three variants of the recomputation, all on the epoch-36 model, each against **dry air fixed
-in training, lowest three Z3 levels recomputed in rollouts (from temperature), epoch 36**:
-- **lowest five Z3 levels recomputed in rollouts from temperature, pressure and moisture**;
-- **lowest three Z3 levels recomputed from temperature, pressure and moisture**;
-- **Z3 levels 13–14 from temperature, pressure and moisture, levels 15–17 from temperature**.
+**What we compared.** Three variants of the height fix, all on the epoch-36 model, each against **dry-air constraint in training, height fix in simulation, epoch 36**:
+- **height fix on five levels, using temperature, pressure and moisture**;
+- **height fix on three levels, using temperature, pressure and moisture**;
+- **mixed height fix (levels 13–14 with pressure and moisture, 15–17 from temperature)**.
 
 {{TABLE:s03_z3_formula}}
 
@@ -87,16 +83,15 @@ in training, lowest three Z3 levels recomputed in rollouts (from temperature), e
 network one step at a time, including at levels 13 and 14. We hoped it would extend the gain of study 2 upward.
 
 **What we found.** Almost nothing changed:
-- recomputing five levels lowered surface pressure error by 5.1%, the only clear gain;
+- the five-level height fix lowered surface pressure error by 5.1%, the only clear gain;
 - the fuller formula made level 16 itself 8–9% worse than the temperature-only formula;
 - the mixed version changed nothing clearly, with 4 fields better and none worse.
 
-**Why we stopped.** None of the three cleared the pre-set bar for an improvement, so the simpler temperature-only
-recomputation of three levels stayed.
+**Why we stopped.** None of the three cleared the pre-set bar for an improvement, so the simpler temperature-only height fix on three levels stayed.
 
-## Study 4 — Which training epoch to keep once the lowest three Z3 levels are recomputed
+## Study 4 — With the height fix on, which training checkpoint gives the best climate?
 
-**What we compared.** The same training run with the lowest three Z3 levels recomputed in rollouts, at epochs 15,
+**What we compared.** The same training run with the height fix in simulation, at epochs 15,
 23, 32, 35, 36, 37, 43 and 56. Each is compared with **epoch 40** (the reference). Epoch 36 is also compared on the
 alternative start dates.
 
@@ -105,7 +100,7 @@ alternative start dates.
 ![Study 4 comparison](figures/s04_epoch_scan_comparison.png)
 
 **Why we tried this.** Once the near-surface error was gone, the remaining differences between checkpoints became
-visible. Our earlier choice of checkpoint had been made on 5-year simulations without the recomputation.
+visible. Our earlier choice of checkpoint had been made on 5-year simulations without the height fix.
 
 **What we found.**
 - **Epoch 40 was the best checkpoint.** Every other epoch was worse on 12–73 fields, except epoch 43.
@@ -118,10 +113,10 @@ visible. Our earlier choice of checkpoint had been made on 5-year simulations wi
 
 **What we kept.** Epoch 40.
 
-## Study 5 — Changing the learning-rate schedule after epoch 36
+## Study 5 — Does a different learning-rate schedule after epoch 36 help?
 
-**What we compared.** Starting from the epoch-36 checkpoint of the run with dry air fixed in training, we trained on
-under three schedules. All of them were then simulated with the lowest three Z3 levels recomputed in rollouts.
+**What we compared.** Starting from the epoch-36 checkpoint of the run with dry-air constraint in training, we trained on
+under three schedules. All of them were then simulated with the height fix in simulation.
 The schedules were:
 - **the same cosine schedule again** (a repeat, to epoch 43);
 - **a constant high learning rate** (5.5 × 10⁻⁴), to epochs 43 and 56;
@@ -143,13 +138,13 @@ avoid the bad stretches after each restart.
 
 **Why we stopped.** No schedule produced a model better than the one we already had.
 
-## Study 6 — How large is run-to-run noise? Second training runs and repeated training
+## Study 6 — How much do results change if we simply train again?
 
 **What we compared.**
 - **Second training runs:** an independent second run of the same recipe, against the original, at epochs 16 and 36
-  simulated without the Z3 recomputation, and at epoch 36 simulated with it.
+  simulated without the height fix, and at epoch 36 simulated with it.
 - **Repeated training:** the epoch 36–43 stretch trained again from the same epoch-36 checkpoint, then simulated
-  with and without the Z3 recomputation.
+  with and without the height fix.
 
 {{TABLE:s06_noise}}
 
@@ -159,21 +154,20 @@ avoid the bad stretches after each restart.
 differ.
 
 **What we found.**
-- **Without the Z3 recomputation the noise is large.** A second training run differs on 82–90 of the 99 fields
+- **Without the height fix the noise is large.** A second training run differs on 82–90 of the 99 fields
   (median +5% and +12%), and even repeating seven epochs of training makes 53 fields worse.
-- **With the recomputation the models become far more reproducible.** The second run at epoch 36 differs on only
+- **With the height fix the models become far more reproducible.** The second run at epoch 36 differs on only
   23 fields (median +0.6%), and the repeated training changes just 1 field.
 - **The exception is the stratospheric wind**, which still differs by about 29% between runs.
 
-**What we kept.** This set the noise margin used by every later decision. It is also a second argument for the Z3
-recomputation: it makes results repeatable.
+**What we kept.** This set the noise margin used by every later decision. It is also a second argument for the height fix: it makes results repeatable.
 
-## Study 7 — Keeping dry-air mass fixed during training, versus correcting it only during rollouts
+## Study 7 — Should the dry-air constraint be used during training, or only during simulation?
 
 **What we compared.**
-- **Dry air corrected in rollouts, lowest three Z3 levels recomputed in rollouts** at epochs 15 and 23, each against
-  **dry air fixed in training, lowest three Z3 levels recomputed in rollouts** at the same epoch;
-- the epoch-15 rollout-corrected model against the reference on the alternative start dates.
+- **Dry-air correction in simulation only, height fix in simulation** at epochs 15 and 23, each against
+  **dry-air constraint in training, height fix in simulation** at the same epoch;
+- the epoch-15 model with the dry-air correction in simulation only against the reference on the alternative start dates.
 
 {{TABLE:s07_dry_air}}
 
@@ -187,24 +181,23 @@ roughly like the original model's.
 
 **What we found.**
 - **At matched epochs the two approaches are close overall** (median +1.1% and +0.4%).
-- **The trade is clear.** The rollout-corrected models have stratospheric winds a third closer to the climate
+- **The trade is clear.** The models with the dry-air correction in simulation only have stratospheric winds a third closer to the climate
   (level 2: −33% to −37%), but 2-m temperature 5–11% worse.
-- On the alternative start dates, the epoch-15 rollout-corrected model was worse than the reference on 60 fields.
+- On the alternative start dates, the epoch-15 model with the dry-air correction in simulation only was worse than the reference on 60 fields.
   That is mostly the earlier epoch (study 4).
 
 **What we did next.** We first tried to combine the two models directly: the stratosphere of one with the rest of
 the other. That broke the oscillation, and those simulations are not part of this 30-year set. We then decided to
-retrain from scratch (study 10). The rollout correction of dry air was kept because it costs nothing elsewhere and
+train a new model from scratch (study 10). The dry-air correction in simulation only was kept because it costs nothing elsewhere and
 helps the stratosphere. On 1 December we also decided that the accuracy of the stratospheric oscillation should not
 drive training decisions.
 
 ## Study 8 — Loss weights that favour slowly changing fields, trained from scratch
 
 **What we compared.**
-- **Dry air fixed in training, all Z3 levels learned, slow-field loss weights, epoch 16** against the equal-weight
-  **dry air fixed in training, all Z3 levels learned, epoch 16**;
-- the same slow-field model with the lowest three Z3 levels recomputed in rollouts, against **dry air fixed in
-  training, lowest three Z3 levels recomputed in rollouts, epoch 15**.
+- **Dry-air constraint in training, no height fix, slow-field loss weights, epoch 16** against the equal-weight
+  **dry-air constraint in training, no height fix, epoch 16**;
+- the same slow-field model with the height fix in simulation, against **dry-air constraint in training, height fix in simulation, epoch 15**.
 
 {{TABLE:s08_slow_weights}}
 
@@ -219,9 +212,9 @@ dominates) was meant to make the network care about surface pressure.
 **What we found.**
 - **Training was unstable.** The run blew up at the first learning-rate restart (epoch 24), three times out of three
   attempts.
-- **Without the Z3 recomputation, its epoch-16 model ran away in all 8 simulations**, 10–15 years in.
+- **Without the height fix, its epoch-16 model ran away in all 8 simulations**, 10–15 years in.
   2-m temperature ended almost 18 K from the climate, and every field ended clearly worse.
-- **With the recomputation it was stable, and better on 49 fields** (surface pressure −25%). But the net solar flux
+- **With the height fix it was stable, and better on 49 fields** (surface pressure −25%). But the net solar flux
   at the model top got 56% worse, because the scheme starves the radiation and moisture fields of weight.
 
 **Why we stopped.**
@@ -233,7 +226,7 @@ dominates) was meant to make the network care about surface pressure.
 ## Study 9 — Fine-tuning the epoch-40 model with five different loss-weighting schemes
 
 **What we compared.** Five short fine-tunes of the epoch-40 model: 2 more epochs at a constant low learning rate,
-with the lowest three Z3 levels recomputed during training.
+with the height fix built into training.
 - **Fine-tuned with equal loss weights** is the control. It is compared with the reference to show what the
   fine-tune itself does.
 - Four weighting schemes are compared with that control:
@@ -248,7 +241,7 @@ with the lowest three Z3 levels recomputed during training.
 ![Study 9 comparison](figures/s09_weight_finetunes_comparison.png)
 
 **Why we tried this.** After study 8, the question was whether a gentler weighting would help once the troublesome
-Z3 levels were out of the loss. ACE2 is a successful climate emulator that weights its loss this way. Fine-tunes
+three lowest heights were out of the loss. ACE2 is a successful climate emulator that weights its loss this way. Fine-tunes
 answer the question for a fraction of the cost of retraining.
 
 **What we found.**
@@ -262,14 +255,13 @@ answer the question for a fraction of the cost of retraining.
 **Why we stopped.** No weighting beat equal weights by more than the noise without some field getting worse. This
 closed the weighting question.
 
-## Study 10 — Retraining from scratch with the lowest three Z3 levels recomputed during training
+## Study 10 — Does building the height fix into training, in a new model trained from scratch, beat adding it afterwards?
 
-**What we compared.** A new 40-epoch training run, **dry air corrected in rollouts, lowest three Z3 levels
-recomputed in training and rollouts, new training run**. It was compared three ways:
+**What we compared.** A new 40-epoch training run, **dry-air correction in simulation only, height fix built into training, new training run**. It was compared three ways:
 - at **epoch 40**, against the reference on the alternative start dates;
 - at **epoch 15**, against the reference;
-- at **epoch 15**, against the older **dry air corrected in rollouts, lowest three Z3 levels recomputed in rollouts,
-  epoch 15**. That model differs only in recomputing Z3 at rollout time instead of during training.
+- at **epoch 15**, against the older **dry-air correction in simulation only, height fix in simulation,
+  epoch 15**. That model differs only in adding the height fix only in simulation instead of building it into training.
 
 {{TABLE:s10_retrain_z3_in_training}}
 
@@ -279,24 +271,22 @@ recomputed in training and rollouts, new training run**. It was compared three w
 
 **Why we tried this.** By late November we were patching a model at simulation time that had been trained to predict
 levels we then threw away. A retrain from scratch costs about the same as another round of probes. It brings the
-recomputation into training, so the network spends nothing on those levels. It also uses the rollout correction of
-dry air that helped the stratosphere in study 7.
+height fix into training, so the network spends nothing on those levels. It also uses the dry-air correction in simulation only that helped the stratosphere in study 7.
 
 **What we found.**
-- **At epoch 40 the retrain is the first model to beat the reference with nothing clearly worse**: 16 fields better,
+- **At epoch 40 the December model is the first model to beat the reference with nothing clearly worse**: 16 fields better,
   0 worse, median −2.0%. It passed every gate set in advance, including stability and the stratospheric oscillation.
 - **At epoch 15 it is worse than the reference** (+6.3%), as early epochs always are (study 4).
-- **Against the older epoch-15 model with the same dry-air treatment**, recomputing Z3 in training rather than only
-  in rollouts was better on 21 fields and worse on 8. 2-m temperature improved 8.9%.
+- **Against the older epoch-15 model with the same dry-air treatment**, building the height fix into training rather than only
+  in simulation was better on 21 fields and worse on 8. 2-m temperature improved 8.9%.
 
 **What we kept.** This model is the new base. Study 11 and the queued second training runs build on it.
 
-## Study 11 — Hiding surface or flux fields from the network's inputs
+## Study 11 — Can the model do without some surface or radiation inputs?
 
 ### How we chose which inputs to hide
 
-Before training anything, we ran two short tests on the epoch-40 model: dry air fixed in training, lowest three Z3
-levels recomputed in rollouts. Both ran from 16 start dates in 2044 and followed the forecast for 5 days. Neither
+Before training anything, we ran two short tests on the epoch-40 model: dry-air constraint in training, height fix in simulation. Both ran from 16 start dates in 2044 and followed the forecast for 5 days. Neither
 retrained the model, so they show how much the *existing* model leans on each input, not what a model trained
 without it could do.
 
@@ -355,13 +345,13 @@ The per-group loss shares that motivated the weighting studies are in
 
 ### The comparison
 
-**What we compared.** Two more training runs, identical to the study-10 retrain except that the network cannot read
+**What we compared.** Two more training runs, identical to the December model except that the network cannot read
 some inputs:
 - **surface inputs hidden:** 2-m temperature, 2-m relative humidity, sea-level pressure and column water vapour;
 - **flux inputs hidden:** the net solar flux at the model top and at the top of the atmosphere.
 
 Hidden inputs are replaced by their long-term average at each grid point, but the network still predicts and is
-trained on those fields. Each is compared with the retrain at the same epoch, on the same start dates.
+trained on those fields. Each is compared with the December model at the same epoch, on the same start dates.
 
 {{TABLE:s11_hidden_inputs}}
 
@@ -377,17 +367,17 @@ than fine-tunes, so the answer would not depend on a model trained with the inpu
 - **Hiding the surface inputs gave a better 30-year climate at both epochs**: median −1.8% at epoch 40 and −3.2% at
   epoch 15. The largest gains were in the hidden fields themselves: 2-m temperature and 2-m humidity 12–16% better.
 - **Against the old reference it is the best model in this document**: 42 fields better, 1 worse.
-- **Its losses are in the upper-level winds and temperatures.** As the caution above explains, this score cannot
+- **Its losses are in the upper-level winds and temperatures.** As the caution on the overview page explains, this score cannot
   tell whether that is worse.
 - **Hiding the fluxes gained nothing.** The model predicts the fluxes just as well without reading them, but 36
   other fields got worse at epoch 40.
 
-**Where it stands.** The rule written before the runs requires short-range weather to stay within 3% of the retrain
+**Where it stands.** The rule written before the runs requires short-range weather to stay within 3% of the December model
 for every group of fields.
 - **Flux inputs hidden** fails on several counts.
 - **Surface inputs hidden** passes every condition but one: its 6-hour weather error for the mass fields is 1.0309×
-  the retrain's, against a limit of 1.03.
+  the December model's, against a limit of 1.03.
 
-The rule stands as written, so both are recorded as not better. A second, 60-epoch training run of the retrain and
+The rule stands as written, so both are recorded as not better. A second, 60-epoch training run of the December model and
 of the surface-hidden model is queued to show whether the gain and the 6-hour gap are real. The fuller read-out of
 this study is in `../ez_fluxdiag_2026-12-04/analysis/RESULTS.md`.

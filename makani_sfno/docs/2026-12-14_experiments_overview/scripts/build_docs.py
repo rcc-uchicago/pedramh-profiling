@@ -10,8 +10,8 @@ import re
 from pathlib import Path
 
 D = Path(__file__).resolve().parent
-PAGES = {1: "01_first_models", 2: "02_z3_recomputed", 3: "03_z3_formula", 4: "04_which_epoch", 5: "05_learning_rate",
-         6: "06_noise", 7: "07_dry_air", 8: "08_loss_weighting", 9: "09_retrain_z3_in_training",
+PAGES = {1: "01_first_models", 2: "02_height_fix", 3: "03_height_fix_formula", 4: "04_which_epoch", 5: "05_learning_rate",
+         6: "06_noise", 7: "07_dry_air", 8: "08_loss_weighting", 9: "09_height_fix_in_training",
          10: "10_hidden_inputs"}
 OLD_TO_NEW = {1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 7: 7, 10: 9}     # old template numbering -> new pages
 
@@ -36,6 +36,8 @@ def main():
     parts = re.split(r"(?m)^## Study (\d+) — ", tpl)
     out = D / "studies"
     out.mkdir(exist_ok=True)
+    for old in out.glob("*.md"):
+        old.unlink()                     # pages are rebuilt from scratch, so renamed pages leave no stale copy
     for i in range(1, len(parts), 2):
         old = int(parts[i])
         if old not in OLD_TO_NEW:

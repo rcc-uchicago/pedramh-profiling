@@ -1,4 +1,4 @@
-# Study 10 — Hiding some surface or flux fields from the network's inputs
+# Study 10 — Can the model do without some surface or radiation inputs?
 
 [Back to the overview](../README.md)
 
@@ -10,8 +10,7 @@ feed back into the next step.
 
 ## The two models
 
-Both are copies of the December retrain (study 9): dry air corrected in rollouts, lowest three Z3 levels recomputed
-in training and rollouts, 40 epochs from scratch. Each differs in one thing:
+Both are copies of the December model (study 9): dry-air correction in simulation only, height fix built into training, 40 epochs from scratch. Each differs in one thing:
 
 | model | inputs the network cannot read | the 2 or 4 hidden fields are still… |
 |---|---|---|
@@ -19,7 +18,7 @@ in training and rollouts, 40 epochs from scratch. Each differs in one thing:
 | **Flux inputs hidden** | net solar flux at the model top and at the top of the atmosphere | predicted, and counted in the loss |
 
 "Hidden" means the input is replaced by that field's long-term average at each grid point, so it carries no
-information about the current weather. Each model is compared with the plain retrain at the same epoch and on the
+information about the current weather. Each model is compared with the December model at the same epoch and on the
 same start dates.
 
 ## Results
@@ -45,7 +44,7 @@ other fields got worse at epoch 40.
 
 The rule written before the runs calls a model better only if two things hold. First, its overall 30-year error is
 lower by more than the run-to-run noise. Second, nothing else gets worse, which includes keeping short-range weather
-within 3% of the plain retrain for every group of fields.
+within 3% of the December model for every group of fields.
 
 | condition | surface inputs hidden | flux inputs hidden |
 |---|---|---|
@@ -56,7 +55,7 @@ within 3% of the plain retrain for every group of fields.
 | 6- and 24-hour weather within 3% for every group | **no: mass fields at 6 h are 3.09% worse** | yes |
 | **verdict** | **not better** (missed by 0.09 percentage points) | **worse** |
 
-The rule stays as written. Two second training runs are queued, of the plain retrain and of the surface-hidden model,
+The rule stays as written. Two second training runs are queued, of the December model and of the surface-hidden model,
 each 60 epochs with a different seed. They will show whether the 30-year gain and the small 6-hour loss are real.
 
 ## How we chose these fields
