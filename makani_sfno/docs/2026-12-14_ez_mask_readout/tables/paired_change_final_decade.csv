@@ -1,0 +1,100 @@
+channel,"Surface inputs hidden, epoch 40, alternative start dates: change %","Surface inputs hidden, epoch 40, alternative start dates: CI lo %","Surface inputs hidden, epoch 40, alternative start dates: CI hi %","Surface inputs hidden, epoch 40, alternative start dates: class","Flux inputs hidden, epoch 40, alternative start dates: change %","Flux inputs hidden, epoch 40, alternative start dates: CI lo %","Flux inputs hidden, epoch 40, alternative start dates: CI hi %","Flux inputs hidden, epoch 40, alternative start dates: class","Surface inputs hidden, epoch 15, standard start dates: change %","Surface inputs hidden, epoch 15, standard start dates: CI lo %","Surface inputs hidden, epoch 15, standard start dates: CI hi %","Surface inputs hidden, epoch 15, standard start dates: class","Flux inputs hidden, epoch 15, standard start dates: change %","Flux inputs hidden, epoch 15, standard start dates: CI lo %","Flux inputs hidden, epoch 15, standard start dates: CI hi %","Flux inputs hidden, epoch 15, standard start dates: class"
+PS,-0.72,-4.96,+3.51,no clear change,+5.03,+1.39,+8.68,worse,-5.27,-8.56,-1.97,better,+3.05,-1.11,+7.20,no clear change
+TREFHT,-12.10,-14.82,-9.39,better,-0.92,-3.04,+1.21,no clear change,-14.52,-16.75,-12.28,better,+1.81,-0.91,+4.52,no clear change
+U10,-1.88,-4.85,+1.08,no clear change,+2.70,+0.76,+4.64,worse,-4.31,-5.55,-3.07,better,+0.64,-1.64,+2.91,no clear change
+RHREFHT,-11.98,-13.45,-10.52,better,+3.04,+1.13,+4.95,worse,-16.47,-19.05,-13.89,better,+2.23,-0.27,+4.73,no clear change
+PSL,-3.95,-9.61,+1.71,no clear change,+5.30,+0.33,+10.27,worse,-12.93,-17.84,-8.02,better,-1.61,-7.39,+4.17,no clear change
+TMQ,-0.01,-2.29,+2.26,no clear change,+0.80,-1.82,+3.42,no clear change,-9.15,-12.46,-5.84,better,-4.02,-7.41,-0.64,better
+FSNT,+1.18,-1.06,+3.41,no clear change,-0.40,-2.23,+1.43,no clear change,-3.21,-6.09,-0.34,better,-1.06,-3.75,+1.63,no clear change
+FSNTOA,+1.88,-0.36,+4.11,no clear change,-0.36,-2.19,+1.48,no clear change,-2.45,-5.26,+0.36,no clear change,-0.70,-3.43,+2.03,no clear change
+T_l00,+13.16,+5.35,+20.98,worse,+1.86,-0.80,+4.53,no clear change,+44.40,+34.28,+54.51,worse,+62.93,+51.62,+74.24,worse
+T_l01,-7.35,-17.36,+2.67,no clear change,+24.74,+8.49,+40.99,worse,-17.99,-26.84,-9.14,better,+10.05,+0.72,+19.39,worse
+T_l02,-3.28,-9.43,+2.86,no clear change,-4.36,-13.06,+4.33,no clear change,-0.77,-4.53,+2.99,no clear change,+2.27,-8.53,+13.06,no clear change
+T_l03,+11.72,+0.70,+22.75,worse,+5.72,-0.81,+12.24,no clear change,+28.38,+19.29,+37.48,worse,+20.51,+12.71,+28.31,worse
+T_l04,-6.18,-9.83,-2.53,better,+6.68,-1.38,+14.73,no clear change,-14.54,-18.18,-10.89,better,-4.70,-14.80,+5.39,no clear change
+T_l05,+2.28,-2.73,+7.29,no clear change,+8.92,+1.96,+15.88,worse,+7.38,+1.69,+13.08,worse,+14.87,+7.57,+22.17,worse
+T_l06,-2.24,-9.00,+4.51,no clear change,+10.12,+2.87,+17.38,worse,-5.78,-11.20,-0.35,better,+1.18,-3.28,+5.65,no clear change
+T_l07,-2.00,-7.90,+3.91,no clear change,+8.46,+0.81,+16.11,worse,-2.24,-7.90,+3.42,no clear change,+0.10,-3.79,+3.99,no clear change
+T_l08,-0.54,-7.26,+6.17,no clear change,+7.34,+1.01,+13.66,worse,-3.39,-7.99,+1.21,no clear change,+1.28,-2.75,+5.31,no clear change
+T_l09,-1.30,-6.36,+3.76,no clear change,+6.35,+1.21,+11.49,worse,-4.68,-7.35,-2.01,better,-0.60,-4.10,+2.90,no clear change
+T_l10,-5.10,-8.97,-1.24,better,+3.67,-0.73,+8.08,no clear change,-5.60,-8.36,-2.84,better,-0.74,-4.61,+3.14,no clear change
+T_l11,-6.25,-9.80,-2.69,better,-0.05,-2.05,+1.95,no clear change,-5.33,-7.65,-3.02,better,-3.52,-6.67,-0.37,better
+T_l12,-5.07,-8.80,-1.34,better,-0.76,-2.81,+1.29,no clear change,-4.11,-5.89,-2.33,better,-3.08,-6.43,+0.27,no clear change
+T_l13,-4.33,-8.01,-0.64,better,-0.23,-2.62,+2.15,no clear change,-4.67,-6.15,-3.18,better,-2.38,-6.00,+1.25,no clear change
+T_l14,-5.05,-8.76,-1.34,better,-0.79,-3.20,+1.61,no clear change,-3.77,-5.58,-1.97,better,-2.21,-6.27,+1.84,no clear change
+T_l15,-3.69,-7.06,-0.33,better,-0.71,-3.66,+2.25,no clear change,-2.25,-4.28,-0.22,better,-2.04,-5.51,+1.43,no clear change
+T_l16,-3.89,-7.10,-0.68,better,-0.85,-3.86,+2.17,no clear change,-2.83,-5.26,-0.41,better,-1.16,-4.63,+2.30,no clear change
+T_l17,-4.79,-7.76,-1.82,better,-0.32,-2.78,+2.14,no clear change,-7.29,-10.07,-4.52,better,+3.34,+0.12,+6.55,worse
+U_l00,-20.42,-33.70,-7.14,better,+26.69,+5.21,+48.17,worse,-34.30,-42.58,-26.01,better,+0.94,-7.45,+9.34,no clear change
+U_l01,+0.45,-6.13,+7.04,no clear change,-12.95,-19.00,-6.90,better,+67.50,+52.83,+82.18,worse,+3.11,-5.62,+11.84,no clear change
+U_l02,+8.31,-12.03,+28.65,no clear change,+52.03,+23.13,+80.94,worse,-10.76,-26.43,+4.90,no clear change,+15.37,+2.19,+28.55,worse
+U_l03,-23.06,-28.77,-17.35,better,+25.14,-11.53,+61.82,no clear change,-58.75,-66.13,-51.36,better,-18.24,-46.66,+10.19,no clear change
+U_l04,+32.42,+12.43,+52.41,worse,-4.67,-13.84,+4.49,no clear change,+102.32,+78.84,+125.81,worse,+57.06,+19.49,+94.63,worse
+U_l05,+10.20,-0.57,+20.97,no clear change,+1.38,-5.69,+8.44,no clear change,+25.63,+17.49,+33.78,worse,+14.43,+0.74,+28.12,worse
+U_l06,-0.23,-6.74,+6.28,no clear change,+9.50,+5.15,+13.84,worse,-4.29,-7.11,-1.46,better,+1.55,-2.61,+5.71,no clear change
+U_l07,-0.31,-4.92,+4.30,no clear change,+8.27,+4.33,+12.20,worse,-5.11,-6.98,-3.24,better,+3.85,+0.60,+7.10,worse
+U_l08,-1.56,-5.83,+2.71,no clear change,+4.70,+1.70,+7.70,worse,-3.37,-6.20,-0.54,better,+3.68,-0.60,+7.95,no clear change
+U_l09,-2.01,-6.45,+2.44,no clear change,+3.85,+0.83,+6.86,worse,-1.97,-5.15,+1.21,no clear change,+4.16,-0.57,+8.90,no clear change
+U_l10,-2.05,-6.45,+2.35,no clear change,+3.39,+0.29,+6.49,worse,-1.42,-4.61,+1.77,no clear change,+3.68,-1.07,+8.43,no clear change
+U_l11,-1.76,-6.19,+2.66,no clear change,+2.82,-0.27,+5.91,no clear change,-1.51,-4.53,+1.51,no clear change,+3.29,-1.33,+7.91,no clear change
+U_l12,-1.81,-6.23,+2.60,no clear change,+2.37,-0.62,+5.37,no clear change,-1.73,-4.87,+1.41,no clear change,+3.33,-1.15,+7.80,no clear change
+U_l13,-1.77,-6.05,+2.52,no clear change,+2.41,-0.47,+5.28,no clear change,-2.14,-5.52,+1.24,no clear change,+2.61,-1.50,+6.71,no clear change
+U_l14,-1.71,-5.78,+2.36,no clear change,+2.80,-0.27,+5.88,no clear change,-2.42,-6.05,+1.21,no clear change,+1.77,-2.05,+5.58,no clear change
+U_l15,-1.65,-5.92,+2.63,no clear change,+2.98,-0.28,+6.24,no clear change,-3.37,-7.10,+0.36,no clear change,+1.65,-1.92,+5.21,no clear change
+U_l16,-1.96,-6.14,+2.21,no clear change,+2.77,-0.72,+6.27,no clear change,-3.20,-7.00,+0.60,no clear change,+1.28,-2.04,+4.61,no clear change
+U_l17,-2.26,-6.55,+2.03,no clear change,+2.14,-1.26,+5.55,no clear change,-3.29,-7.13,+0.56,no clear change,+0.55,-2.84,+3.93,no clear change
+V_l00,+3.10,-4.32,+10.53,no clear change,+6.88,+0.67,+13.09,worse,+5.94,-2.53,+14.42,no clear change,+1.06,-4.34,+6.46,no clear change
+V_l01,+2.10,-5.70,+9.90,no clear change,+7.61,+0.83,+14.38,worse,+4.53,-4.26,+13.31,no clear change,+0.04,-4.90,+4.99,no clear change
+V_l02,+0.65,-7.91,+9.22,no clear change,+7.48,+0.60,+14.36,worse,+2.05,-6.23,+10.33,no clear change,-1.46,-5.85,+2.93,no clear change
+V_l03,-0.21,-9.16,+8.74,no clear change,+6.92,+0.15,+13.68,worse,+0.62,-7.24,+8.48,no clear change,-1.46,-6.16,+3.23,no clear change
+V_l04,-0.81,-9.72,+8.09,no clear change,+4.72,-1.24,+10.68,no clear change,-0.40,-7.34,+6.54,no clear change,-0.28,-6.33,+5.78,no clear change
+V_l05,-1.66,-9.46,+6.14,no clear change,+1.94,-2.67,+6.55,no clear change,-1.58,-6.85,+3.69,no clear change,-0.67,-6.96,+5.62,no clear change
+V_l06,-1.97,-7.42,+3.49,no clear change,-0.40,-3.28,+2.49,no clear change,-2.31,-5.94,+1.32,no clear change,-1.50,-6.16,+3.16,no clear change
+V_l07,-0.71,-4.23,+2.81,no clear change,+0.96,-1.39,+3.30,no clear change,-2.98,-5.56,-0.40,better,-0.85,-4.89,+3.19,no clear change
+V_l08,+0.04,-4.64,+4.73,no clear change,-0.41,-3.03,+2.21,no clear change,-2.90,-6.52,+0.72,no clear change,-0.96,-5.10,+3.17,no clear change
+V_l09,-1.65,-6.60,+3.29,no clear change,-1.61,-4.54,+1.33,no clear change,-2.98,-7.21,+1.25,no clear change,-1.55,-6.14,+3.05,no clear change
+V_l10,-2.07,-6.92,+2.77,no clear change,-1.97,-4.97,+1.04,no clear change,-3.38,-7.87,+1.12,no clear change,-1.77,-6.35,+2.80,no clear change
+V_l11,-2.39,-7.15,+2.37,no clear change,-2.29,-5.42,+0.83,no clear change,-3.27,-8.19,+1.64,no clear change,-1.37,-5.97,+3.24,no clear change
+V_l12,-2.49,-7.24,+2.26,no clear change,-2.09,-4.98,+0.81,no clear change,-3.08,-8.47,+2.31,no clear change,-1.20,-6.00,+3.61,no clear change
+V_l13,-2.36,-7.19,+2.47,no clear change,-1.74,-4.48,+1.00,no clear change,-2.77,-8.62,+3.09,no clear change,-0.93,-5.86,+4.01,no clear change
+V_l14,-2.12,-7.01,+2.76,no clear change,-0.99,-3.59,+1.62,no clear change,-2.79,-8.92,+3.35,no clear change,-0.47,-5.50,+4.56,no clear change
+V_l15,-1.61,-6.40,+3.18,no clear change,-0.50,-3.27,+2.28,no clear change,-2.44,-8.48,+3.61,no clear change,-0.16,-4.85,+4.52,no clear change
+V_l16,-1.16,-5.40,+3.08,no clear change,+0.07,-2.42,+2.56,no clear change,-2.33,-7.61,+2.95,no clear change,-0.00,-3.85,+3.85,no clear change
+V_l17,-0.50,-4.38,+3.39,no clear change,+0.72,-1.17,+2.61,no clear change,-1.87,-6.29,+2.55,no clear change,+0.13,-3.31,+3.57,no clear change
+Z3_l00,-1.27,-7.12,+4.59,no clear change,+6.20,+0.70,+11.69,worse,+4.76,-0.46,+9.98,no clear change,+14.67,+7.48,+21.87,worse
+Z3_l01,-1.86,-8.72,+5.00,no clear change,-0.85,-8.18,+6.49,no clear change,+8.31,-0.33,+16.94,no clear change,+1.04,-6.37,+8.45,no clear change
+Z3_l02,-2.91,-9.14,+3.32,no clear change,+6.87,-0.81,+14.55,no clear change,+2.30,-5.89,+10.48,no clear change,-0.44,-7.86,+6.97,no clear change
+Z3_l03,-6.50,-13.38,+0.39,no clear change,+11.65,+2.28,+21.03,worse,-7.74,-16.25,+0.76,no clear change,-3.11,-11.51,+5.29,no clear change
+Z3_l04,-5.52,-13.42,+2.38,no clear change,+10.60,-0.76,+21.96,no clear change,-6.97,-16.52,+2.58,no clear change,-2.24,-11.62,+7.13,no clear change
+Z3_l05,-7.42,-15.27,+0.42,no clear change,+9.65,-0.94,+20.24,no clear change,-8.46,-17.22,+0.29,no clear change,-4.32,-12.86,+4.21,no clear change
+Z3_l06,-6.79,-14.06,+0.48,no clear change,+7.77,-0.41,+15.96,no clear change,-7.28,-14.30,-0.27,better,-4.57,-11.96,+2.82,no clear change
+Z3_l07,-5.54,-11.30,+0.22,no clear change,+4.66,+0.15,+9.17,worse,-7.48,-11.65,-3.32,better,-3.96,-9.62,+1.71,no clear change
+Z3_l08,-4.84,-9.84,+0.15,no clear change,+2.00,-0.68,+4.67,no clear change,-5.56,-8.21,-2.92,better,-2.44,-7.01,+2.13,no clear change
+Z3_l09,-5.02,-9.96,-0.09,better,+0.99,-1.10,+3.08,no clear change,-5.88,-7.99,-3.76,better,-1.70,-5.93,+2.54,no clear change
+Z3_l10,-4.78,-9.50,-0.06,better,+0.28,-1.67,+2.23,no clear change,-4.62,-6.59,-2.65,better,-1.31,-5.42,+2.80,no clear change
+Z3_l11,-4.64,-9.14,-0.13,better,+0.26,-1.59,+2.11,no clear change,-4.38,-6.21,-2.55,better,-0.71,-4.84,+3.41,no clear change
+Z3_l12,-4.83,-9.10,-0.57,better,-0.68,-2.46,+1.10,no clear change,-4.37,-6.11,-2.62,better,-0.42,-4.52,+3.68,no clear change
+Z3_l13,-3.86,-7.92,+0.20,no clear change,-1.01,-2.80,+0.78,no clear change,-2.83,-4.46,-1.20,better,+0.10,-3.89,+4.08,no clear change
+Z3_l14,-5.15,-8.65,-1.65,better,-1.97,-4.26,+0.33,no clear change,-3.64,-5.33,-1.95,better,-1.97,-5.27,+1.33,no clear change
+Z3_l15,-4.74,-8.05,-1.44,better,-1.18,-4.17,+1.81,no clear change,-3.90,-6.42,-1.39,better,-0.74,-4.36,+2.88,no clear change
+Z3_l16,-5.06,-8.12,-2.00,better,-1.17,-3.99,+1.65,no clear change,-5.44,-8.19,-2.69,better,+0.70,-2.80,+4.20,no clear change
+Z3_l17,-4.79,-7.76,-1.82,better,-0.32,-2.78,+2.14,no clear change,-7.29,-10.07,-4.52,better,+3.34,+0.12,+6.55,worse
+RELHUM_l00,-3.86,-11.09,+3.36,no clear change,+9.51,-0.34,+19.36,no clear change,-5.34,-11.70,+1.02,no clear change,-0.97,-7.83,+5.89,no clear change
+RELHUM_l01,-2.82,-8.85,+3.20,no clear change,+18.24,+8.09,+28.38,worse,-1.90,-11.90,+8.11,no clear change,+19.73,+12.51,+26.95,worse
+RELHUM_l02,+4.82,-3.76,+13.39,no clear change,+19.92,+7.15,+32.69,worse,+5.53,-7.62,+18.68,no clear change,+21.53,+11.68,+31.38,worse
+RELHUM_l03,+9.84,-4.01,+23.69,no clear change,+13.45,-0.44,+27.35,no clear change,+9.02,-2.51,+20.55,no clear change,+6.79,-6.19,+19.77,no clear change
+RELHUM_l04,-0.79,-11.33,+9.75,no clear change,+8.40,-0.36,+17.15,no clear change,-6.30,-14.46,+1.85,no clear change,-6.18,-11.34,-1.02,better
+RELHUM_l05,+15.06,+8.24,+21.88,worse,+3.59,-3.88,+11.07,no clear change,+31.67,+23.36,+39.98,worse,+30.68,+12.14,+49.23,worse
+RELHUM_l06,+4.02,-0.67,+8.71,no clear change,+9.49,+1.99,+16.98,worse,-0.04,-5.14,+5.05,no clear change,+4.20,+0.65,+7.75,worse
+RELHUM_l07,+0.65,-1.42,+2.73,no clear change,+5.40,+0.76,+10.04,worse,-2.48,-5.20,+0.23,no clear change,+3.30,-1.48,+8.08,no clear change
+RELHUM_l08,+0.80,-2.31,+3.92,no clear change,+4.52,+1.48,+7.56,worse,-2.93,-5.24,-0.61,better,+2.50,-0.76,+5.76,no clear change
+RELHUM_l09,+2.17,-0.29,+4.62,no clear change,+4.36,+2.10,+6.62,worse,-2.54,-4.41,-0.66,better,+1.62,-0.81,+4.05,no clear change
+RELHUM_l10,+1.42,-0.67,+3.51,no clear change,+3.79,+1.59,+5.98,worse,-2.51,-4.45,-0.57,better,+1.08,-1.49,+3.64,no clear change
+RELHUM_l11,+0.44,-1.18,+2.06,no clear change,+2.72,+0.50,+4.93,worse,-3.51,-6.20,-0.82,better,-0.16,-3.12,+2.80,no clear change
+RELHUM_l12,+0.43,-1.59,+2.45,no clear change,+1.40,-0.57,+3.38,no clear change,-4.30,-6.53,-2.07,better,-1.01,-4.21,+2.18,no clear change
+RELHUM_l13,-0.38,-2.99,+2.23,no clear change,+1.33,-0.78,+3.45,no clear change,-4.11,-6.47,-1.75,better,-0.33,-3.74,+3.08,no clear change
+RELHUM_l14,+0.15,-2.73,+3.03,no clear change,+0.93,-0.77,+2.62,no clear change,-4.91,-7.11,-2.71,better,-2.08,-4.82,+0.65,no clear change
+RELHUM_l15,+2.13,+0.68,+3.57,worse,+1.74,+0.01,+3.47,worse,-0.54,-4.08,+2.99,no clear change,-0.44,-3.61,+2.73,no clear change
+RELHUM_l16,+2.62,+0.71,+4.53,worse,+2.97,+1.18,+4.76,worse,-0.28,-3.87,+3.32,no clear change,+2.97,-0.22,+6.16,no clear change
+RELHUM_l17,-5.13,-6.57,-3.68,better,+2.99,+0.86,+5.11,worse,-9.38,-12.07,-6.69,better,+1.86,-0.94,+4.66,no clear change
+PRECT,-1.28,-3.43,+0.88,no clear change,+1.37,+0.02,+2.72,worse,-4.62,-7.68,-1.56,better,-1.50,-4.74,+1.74,no clear change

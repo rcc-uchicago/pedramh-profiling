@@ -1,0 +1,5 @@
+| model | compared with | median change | fields better / worse / no clear change | stable simulations | surface pressure | 2-m temperature | precipitation | height of level 12 (about 500 hPa) | east-west wind, level 4 (stratosphere) |
+|---|---|---|---|---|---|---|---|---|---|
+| Dry-air constraint in training, height fix on five levels using temperature, pressure and moisture, epoch 36 | Dry-air constraint in training, height fix in simulation, epoch 36 | -0.5% | 6 / 3 / 90 | 8 of 8 | -5% | -1% ~ | -2% ~ | +1% ~ | +3% ~ |
+| Dry-air constraint in training, height fix on three levels using temperature, pressure and moisture, epoch 36 | Dry-air constraint in training, height fix in simulation, epoch 36 | +0.7% | 0 / 6 / 93 | 8 of 8 | -1% ~ | -0% ~ | -1% ~ | +1% ~ | +2% ~ |
+| Dry-air constraint in training, mixed height fix (levels 13-14 with pressure and moisture, 15-17 from temperature), epoch 36 | Dry-air constraint in training, height fix in simulation, epoch 36 | +0.2% | 4 / 0 / 95 | 8 of 8 | -2% ~ | +0% ~ | -2% ~ | +1% ~ | -3% ~ |

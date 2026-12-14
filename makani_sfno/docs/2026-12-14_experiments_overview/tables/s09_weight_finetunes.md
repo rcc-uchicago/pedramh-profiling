@@ -1,0 +1,7 @@
+| model | compared with | median change | fields better / worse / no clear change | stable simulations | surface pressure | 2-m temperature | precipitation | height of level 12 (about 500 hPa) | east-west wind, level 4 (stratosphere) |
+|---|---|---|---|---|---|---|---|---|---|
+| Previous best fine-tuned 2 more epochs with the height fix built in, equal loss weights | Dry-air constraint in training, height fix in simulation, epoch 40 (previous best) | +1.4% | 0 / 3 / 96 | 8 of 8 | +1% ~ | -0% ~ | +1% ~ | +1% ~ | +10% ~ |
+| Previous best fine-tuned 2 more epochs, half equal / half slow-field loss weights | Previous best fine-tuned 2 more epochs with the height fix built in, equal loss weights | +1.1% | 0 / 0 / 99 | 8 of 8 | -2% ~ | +0% ~ | -0% ~ | +2% ~ | -1% ~ |
+| Previous best fine-tuned 2 more epochs, slow-field loss weights | Previous best fine-tuned 2 more epochs with the height fix built in, equal loss weights | +0.1% | 11 / 1 / 87 | 7 of 8 | -6% | -2% ~ | -0% ~ | -1% ~ | -6% ~ |
+| Previous best fine-tuned 2 more epochs, the ACE2 emulator's loss weights as published | Previous best fine-tuned 2 more epochs with the height fix built in, equal loss weights | +0.8% | 3 / 21 / 75 | 8 of 8 | -6% | +6% | +3% | +4% ~ | -8% |
+| Previous best fine-tuned 2 more epochs, the ACE2 emulator's weights on core fields only | Previous best fine-tuned 2 more epochs with the height fix built in, equal loss weights | +0.6% | 4 / 9 / 86 | 8 of 8 | -6% | -0% ~ | +0% ~ | +1% ~ | -1% ~ |

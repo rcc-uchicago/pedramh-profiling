@@ -1,0 +1,11 @@
+| model | compared with | median change | fields better / worse / no clear change | stable simulations | surface pressure | 2-m temperature | precipitation | height of level 12 (about 500 hPa) | east-west wind, level 4 (stratosphere) |
+|---|---|---|---|---|---|---|---|---|---|
+| Dry-air constraint in training, height fix in simulation, epoch 15 | Dry-air constraint in training, height fix in simulation, epoch 40 (previous best) | +5.7% | 3 / 73 / 23 | 8 of 8 | +16% | +7% | +8% | +7% | -10% ~ |
+| Dry-air constraint in training, height fix in simulation, epoch 23 | Dry-air constraint in training, height fix in simulation, epoch 40 (previous best) | +2.2% | 0 / 12 / 87 | 6 of 8 | +4% ~ | +4% | +3% | +2% ~ | +4% ~ |
+| Dry-air constraint in training, height fix in simulation, epoch 32 | Dry-air constraint in training, height fix in simulation, epoch 40 (previous best) | +5.2% | 2 / 61 / 36 | 8 of 8 | +23% | +10% | +4% | +17% | -10% ~ |
+| Dry-air constraint in training, height fix in simulation, epoch 35 | Dry-air constraint in training, height fix in simulation, epoch 40 (previous best) | +2.8% | 2 / 37 / 60 | 8 of 8 | +10% | +5% | +3% | +7% | +5% ~ |
+| Dry-air constraint in training, height fix in simulation, epoch 36 | Dry-air constraint in training, height fix in simulation, epoch 40 (previous best) | +2.3% | 0 / 36 / 63 | 8 of 8 | +6% | +4% | +3% | +5% | -1% ~ |
+| Dry-air constraint in training, height fix in simulation, epoch 37 | Dry-air constraint in training, height fix in simulation, epoch 40 (previous best) | +2.2% | 0 / 18 / 81 | 8 of 8 | +4% ~ | +1% ~ | +2% ~ | +3% ~ | +5% ~ |
+| Dry-air constraint in training, height fix in simulation, epoch 43 | Dry-air constraint in training, height fix in simulation, epoch 40 (previous best) | +0.3% | 0 / 0 / 99 | 8 of 8 | -1% ~ | -0% ~ | +0% ~ | -1% ~ | +1% ~ |
+| Dry-air constraint in training, height fix in simulation, epoch 56 | Dry-air constraint in training, height fix in simulation, epoch 40 (previous best) | +3.1% | 0 / 39 / 60 | 8 of 8 | +7% | +4% | +2% ~ | +8% | -6% ~ |
+| Dry-air constraint in training, height fix in simulation, epoch 36 (alternative start dates) | Dry-air constraint in training, height fix in simulation, epoch 40 (previous best) (alternative start dates) | +2.1% | 0 / 27 / 72 | 8 of 8 | +8% | +4% | +2% ~ | +6% | -4% ~ |
