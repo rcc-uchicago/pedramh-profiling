@@ -1,4 +1,4 @@
-# Study 3 — Does a more detailed formula for the height fix help more?
+# Study 3 — Does a More Detailed Formula for the Height Fix Help More?
 
 [Back to the overview](../README.md)
 

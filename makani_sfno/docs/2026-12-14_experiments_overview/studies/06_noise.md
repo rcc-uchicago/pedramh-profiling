@@ -1,4 +1,4 @@
-# Study 6 — How much do results change if we simply train again?
+# Study 6 — How Much Do Results Change If We Simply Train Again?
 
 [Back to the overview](../README.md)
 

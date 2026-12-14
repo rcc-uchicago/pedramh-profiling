@@ -1,4 +1,4 @@
-# Study 9 — Does building the height fix into training, in a new model trained from scratch, beat adding it afterwards?
+# Study 9 — Does Building the Height Fix into Training, in a New Model Trained from Scratch, Beat Adding It Afterwards?
 
 [Back to the overview](../README.md)
 

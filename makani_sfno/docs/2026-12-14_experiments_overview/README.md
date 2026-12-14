@@ -1,4 +1,4 @@
-# Every 30-year makani experiment (2026-12-14)
+# Every 30-Year makani Experiment (2026-12-14)
 
 Since November we have been trying to make our makani model produce stable, accurate 30-year climate simulations.
 This page explains what we varied, shows the best version of every experiment side by side, and links to one page
@@ -8,7 +8,7 @@ per study. Each study page covers:
 - why we tried it;
 - why we kept it or stopped.
 
-## The model
+## The Model
 
 makani is a neural network that emulates the E3SM climate model on a 1° grid, one step every 6 hours. It is trained
 on the years **2015–2044**; 2045–2047 are used for validation and 2048–2049 are held out.
@@ -24,54 +24,7 @@ The 98 atmospheric fields are eight surface fields plus five variables on 18 lev
 - **On 18 levels:** temperature, two wind components, humidity, and geopotential height (Z3). Level 0 is the model
   top and level 17 is next to the ground.
 
-## What we changed, explained
-
-### 1. The height fix
-
-Z3 is the height of each model level above sea level. The three lowest levels (15, 16 and 17) follow the terrain:
-level 17 sits almost on the ground, so its height is mostly the mountain underneath. Physics gives these heights
-directly from the temperature of the air below them (warm air is thicker). We call computing them this way, instead
-of letting the network predict them, **the height fix**.
-
-| name used in this document | during training | during a 30-year simulation |
-|---|---|---|
-| **no height fix** | The network predicts all 18 heights. All of them count in the loss. | The network's predicted heights are used and fed back into the next step. |
-| **height fix in simulation** | Same as above: the network still learns to predict the three lowest heights. | After every 6-hour step, the network's three lowest heights are thrown away and computed from that step's predicted temperatures. The computed values are fed into the next step. |
-| **height fix built into training** | At every training step the network's three lowest heights are replaced by the computed values, and these three heights get zero weight in the loss. The network never has to learn them. | The same replacement after every step. |
-
-*Height fix in simulation* can be added to any model that already exists. *Height fix built into training* needs a
-new training run. All three use the same calculation, from that step's own predicted temperatures only.
-
-### 2. The dry-air constraint
-
-The total mass of dry air in the atmosphere should stay the same. After each 6-hour step, a correction shifts the
-predicted surface pressure by the same small amount everywhere, so that the global dry-air mass equals the input's.
-Dry-air mass here is surface pressure minus the weight of the water column. The water itself is left untouched.
-
-| name used in this document | during training | during a 30-year simulation |
-|---|---|---|
-| **dry-air constraint in training** | The correction is on while the network trains, so it learns with it. | The correction is applied after every step. |
-| **dry-air correction in simulation only** | No correction: the network trains without it. | The correction is applied after every step. |
-
-Both versions correct dry air during simulations. The only difference is whether the network was trained with the
-correction in place.
-
-### Model names used throughout
-
-- **Previous best model:** dry-air constraint in training, height fix in simulation, epoch 40 (a November training
-  run, with the height fix added afterwards).
-- **December model:** a new training run from scratch with the dry-air correction in simulation only and the height
-  fix built into training, 40 epochs.
-
-### 3. Other things we varied
-
-- **Loss weights:** how much each of the 99 outputs counts in training. Normally all are equal (see study 8).
-- **Hidden inputs:** in study 10, a few inputs are replaced by their long-term average, so the network cannot read
-  them. It still predicts those fields.
-- **Checkpoint and schedule:** which epoch is simulated, and the learning-rate schedule. Training normally uses a
-  cosine learning-rate cycle that restarts every 20 epochs, at epochs 24 and 44.
-
-## How every model was tested
+### How Every Model Was Tested
 
 **The test.**
 - Each model was run **8 times for 30 years** (2045–2074), starting from 8 different dates. From 2050 on, the 2049
@@ -89,7 +42,121 @@ correction in place.
 regular two-year oscillation there (the quasi-biennial oscillation). A distance-from-average score penalises a model
 that reproduces it and rewards one whose winds stay still. We report those numbers but do not decide on them.
 
-## The best version of every experiment
+## What We Changed, Explained
+
+### 1. The Height Fix
+
+Z3 is the height of each model level above sea level. The three lowest levels (15, 16 and 17) follow the terrain:
+level 17 sits almost on the ground, so its height is mostly the mountain underneath. Physics gives these heights
+directly from the temperature of the air below them (warm air is thicker). When calculating Z3 from the physical equation, we call it **the height fix**.
+
+The physical equation is the hypsometric relation: the height of a level above the ground is set by the
+temperature of the air column below it, because warm air is less dense and takes up more height.
+
+$$
+Z_j = Z_{\mathrm{sfc}} + \frac{R}{g} \int_{\sigma_j}^{1} T \, \frac{d\sigma}{\sigma}
+$$
+
+Here $Z_j$ is the height of level $j$ and $Z_{\mathrm{sfc}}$ the height of the ground. $T$ is temperature, and
+$\sigma = p / 1000\ \mathrm{hPa}$ is the level's pressure as a fraction of 1000 hPa, using each level's nominal
+pressure. $R = 287.05$ J kg⁻¹ K⁻¹ is the gas constant of dry air and $g = 9.80665$ m s⁻² is gravity.
+
+The model uses this in a discrete form, written as a change from each grid point's 2015–2044 average (marked with
+a bar). Because the ground does not move, its height drops out:
+
+$$
+Z_j = \bar{Z}_j + \sum_{k=j}^{17} M_{jk} \, \left( T_k - \bar{T}_k \right), \qquad j = 15, 16, 17
+$$
+
+$M_{jk}$ are fixed weights, $R/g$ times the trapezoid rule in $\ln \sigma$ from level $j$ down to the ground.
+The ground point takes the temperature of level 17. Only that step's own predicted temperatures are used. The
+formula ignores changes in surface pressure, which is why it is applied only to the three levels nearest the
+ground, where it is most accurate.
+
+| name used in this document | during training | during a 30-year simulation |
+|---|---|---|
+| **no height fix** | The network predicts all 18 heights. All of them count in the loss. | The network's predicted heights are used and fed back into the next step. |
+| **height fix in simulation** | Same as above: the network still learns to predict the three lowest heights. | After every 6-hour step, the network's three lowest heights are thrown away and computed from that step's predicted temperatures. The computed values are fed into the next step. |
+| **height fix built into training** | At every training step the network's three lowest heights are replaced by the computed values, and these three heights get zero weight in the loss. The network never has to learn them. | The same replacement after every step. |
+
+*Height fix in simulation* can be added to any model that already exists. *Height fix built into training* needs a
+new training run. All three use the same calculation, from that step's own predicted temperatures only.
+
+### 2. The Dry-Air Constraint
+
+The total mass of dry air in the atmosphere should stay the same. After each 6-hour step, a correction shifts the
+predicted surface pressure by the same small amount everywhere, so that the global dry-air mass equals the input's.
+Dry-air mass here is surface pressure minus the weight of the water column. The water itself is left untouched.
+
+| name used in this document | during training | during a 30-year simulation |
+|---|---|---|
+| **dry-air constraint in training** | The correction is on while the network trains, so it learns with it. | The correction is applied after every step. |
+| **dry-air correction in simulation only** | No correction: the network trains without it. | The correction is applied after every step. |
+
+Both versions correct dry air during simulations. The only difference is whether the network was trained with the
+correction in place.
+
+### 3. Other Things We Varied
+
+- **Loss weights:** how much each of the 99 outputs counts in training. Normally all are equal (see study 8).
+- **Hidden inputs:** in study 10, a few inputs are replaced by their long-term average, so the network cannot read
+  them. It still predicts those fields.
+- **Checkpoint and schedule:** which epoch is simulated, and the learning-rate schedule. Training normally uses a
+  cosine learning-rate cycle that restarts every 20 epochs, at epochs 24 and 44.
+
+### Model Names Used Throughout
+
+- **Previous best model:** dry-air constraint in training, height fix in simulation, epoch 40 (a November training
+  run, with the height fix added afterwards).
+- **December model:** a new training run from scratch with the dry-air correction in simulation only and the height
+  fix built into training, 40 epochs.
+
+## How Much Each Field Counts in Training
+
+During training the model's error on each of the 99 output fields is squared and added up into one number, the loss.
+Every field gets the same weight, 1/99, but that does not mean every field counts equally. Each field is first scaled
+by its natural range across the globe, and for some fields that range is dominated by things that never change. Surface
+pressure's range is set mostly by the mountains, so its 6-hour changes look tiny once scaled.
+
+We measured how much of the loss each field actually makes up. The measurement used the first 30-year baseline (dry-air
+constraint in training, no height fix, epoch 16), averaged over its training forecasts (Z3 information study, 11-05).
+An equal share would be 1/99 = 1.01%.
+
+| field | share of the loss | compared with an equal share |
+|---|---|---|
+| precipitation | 10.8% | 10.7× |
+| 10-m wind speed | 1.72% | 1.7× |
+| 2-m relative humidity | 1.38% | 1.4× |
+| net solar flux, model top / top of atmosphere | 0.93% each | 0.9× |
+| column water vapour | 0.22% | 0.2× |
+| sea-level pressure | 0.11% | 0.1× |
+| 2-m temperature | 0.064% | 0.06× |
+| **surface pressure** | **0.0095%** | **0.009×** |
+| north-south wind, all 18 levels | 28.7% | 1.6× per level |
+| relative humidity, all 18 levels | 37.7% | 2.1× per level |
+| east-west wind, all 18 levels | 13.3% | 0.7× per level |
+| temperature, all 18 levels | 3.9% | 0.2× per level |
+| **geopotential height (Z3), all 18 levels** | **0.19%** | **0.01× per level** |
+
+![Share of the training loss for each field](figures/loss_share_by_field.png)
+
+What this shows:
+- **Humidity, wind and precipitation make up about 90% of the loss.**
+- **Surface pressure, the heights and 2-m temperature are nearly invisible to training.** The three lowest heights
+  (levels 15–17) make up only about 0.003% each. Giving them zero weight, as the height fix built into training does,
+  therefore changes very little about what the network is trained on.
+- **Being nearly invisible to the loss does not mean being badly predicted, with one exception.** Over a single
+  6-hour step, most of these fields are still learned reasonably well. For surface pressure, the error is roughly 0.6
+  of its typical 6-hour change (an estimate). The exception is the two lowest heights (levels 16 and 17): the network
+  did worse on them than simply repeating the previous value. What went wrong in long simulations was surface pressure
+  and those near-surface heights drifting, and that is what the height fix addressed (study 2).
+- **This imbalance is what the weighting experiments tried to correct** (study 8). None of them helped.
+
+The full table for all 99 fields is [`tables/loss_share_by_field.md`](tables/loss_share_by_field.md). The weighting
+review that discussed these numbers is
+[`../2026-12-01_channel_weighting/SYNTHESIS.md`](../2026-12-01_channel_weighting/SYNTHESIS.md).
+
+## The Best Version of Every Experiment
 
 One row per experiment, at its best checkpoint, compared with the previous best model:
 
@@ -128,7 +195,7 @@ Some caveats on reading the rows:
 | December model, surface inputs hidden | epoch 40 (alternative dates) | epoch 15, epoch 40 alt. | -4.0% | 42 / 1 |
 | December model, flux inputs hidden | epoch 40 (alternative dates) | epoch 15, epoch 40 alt. | -0.1% | 10 / 11 |
 
-## The studies
+## The Studies
 
 | study | question | outcome |
 |---|---|---|
@@ -143,18 +210,55 @@ Some caveats on reading the rows:
 | [9](studies/09_height_fix_in_training.md) | Does building the height fix into training, in a new model trained from scratch, beat adding it afterwards? | **Kept** (the December model). First model to beat the previous best with no field worse |
 | [10](studies/10_hidden_inputs.md) | Can the model do without some surface or radiation inputs? | Hiding four surface inputs gives the best model so far; formally "not better" by a 0.09-point weather margin. Second runs queued |
 
-## Where this leaves us
+## Current Status
 
-**Kept:**
-- the height fix (study 2);
-- epoch 40 (study 4);
-- the December model (study 9).
+### Current Best Model
 
-**Stopped:** other height-fix formulas, learning-rate schedules and every loss-weighting scheme. None gave a gain beyond
-run-to-run noise without a trade somewhere else.
+**The December model, epoch 40:** dry-air correction in simulation only, height fix built into training, trained
+from scratch for 40 epochs with equal loss weights and all 105 inputs. It brings together the three results that
+held up:
 
-**Open:** hiding the four surface inputs (study 10). Second, 60-epoch training runs of the December model and of the
-surface-hidden model are queued to tell whether the difference is real.
+- **The height fix** ([study 2](studies/02_height_fix.md)). The heights of the three lowest levels are calculated from
+  temperature instead of predicted. Added to the November model, it cut the surface-pressure error by about 90%
+  (from 14.4 to 1.2 hPa at epoch 40), made 73–84 of the 99 fields better and at most 2 worse, and left 6- and 24-hour
+  weather unchanged. In the December model it is built into training, so the network never spends effort on those
+  three heights.
+- **Training to epoch 40** ([study 4](studies/04_which_epoch.md)). For the November model, epoch 40 was the best
+  checkpoint: every other epoch was worse on 12–73 fields except epoch 43, which tied. The December model is trained
+  to 40 epochs and its final epoch is the one used.
+- **The December model itself** ([study 9](studies/09_height_fix_in_training.md)). On the alternative start dates it
+  beats the previous best model with 16 fields better, none worse, and a median change of −2.0%. It is the first
+  model to improve on the previous best without any field getting clearly worse, and it passed every test set in
+  advance, including stability and the stratospheric oscillation.
+
+### Experiments Demoted
+
+| experiment | study | why it was demoted |
+|---|---|---|
+| No height fix (the network predicts all 18 heights) | [1](studies/01_first_models.md), [2](studies/02_height_fix.md) | Surface-pressure error of 12–16 hPa; replaced by the height fix |
+| More detailed height-fix formulas (with surface pressure and moisture, or on five levels) | [3](studies/03_height_fix_formula.md) | No clear gain over the temperature-only formula |
+| Other checkpoints of the November model (epochs 15–37 and 56) | [4](studies/04_which_epoch.md) | Worse than epoch 40 on 12–73 fields |
+| Constant high or low learning rate after epoch 36 | [5](studies/05_learning_rate.md) | No model better than epoch 40 |
+| Dry-air constraint in training | [7](studies/07_dry_air.md) | A trade rather than a loss: better 2-m temperature, but much worse stratospheric winds. The December model uses the simulation-only correction instead |
+| All five loss-weighting schemes | [8](studies/08_loss_weighting.md) | Unstable training from scratch, or a gain in one field paid for in another, never beyond run-to-run noise |
+| Flux inputs hidden | [10](studies/10_hidden_inputs.md) | 36 fields worse at epoch 40, nothing gained |
+
+### Open Questions
+
+1. **Is hiding the four surface inputs a real improvement?** ([study 10](studies/10_hidden_inputs.md)) It is the
+   best model so far: 42 fields better and 1 worse against the previous best. Formally it is "not better", because its
+   6-hour weather error for the mass fields is 3.09% above the December model's, against a 3% limit. Second, 60-epoch
+   training runs with a new seed are queued to tell whether the gain and the small weather gap are real: the December
+   model (job 8059774) and the surface-hidden model (job 8059773).
+2. **Was the dry-air choice itself responsible for any of the December model's gain?** The December model changed two
+   things at once: the dry-air correction moved to simulation only, and the height fix moved into training. A
+   December model trained with the dry-air constraint has never been run, so the dry-air effect has not been
+   isolated.
+3. **Can 10-m wind speed be dropped as an input?** It was the only clear candidate in the input tests (study 10), but
+   no model has been trained without it.
+4. **Are the upper-level wind differences good or bad?** The 30-year score cannot judge the stratospheric winds,
+   because it penalises a realistic oscillation. Those differences need to be checked with the oscillation statistics
+   instead.
 
 Code names used in run directories and older notes are listed in [studies/code_names.md](studies/code_names.md).
 Numbers come from `scripts/all_experiments.py` (pages assembled by `scripts/build_docs.py` from `scripts/templates/`), a CPU-only debug job of about 6 minutes. Nothing was re-run, and

@@ -1,4 +1,4 @@
-# Study 5 — Does a different learning-rate schedule after epoch 36 help?
+# Study 5 — Does a Different Learning-Rate Schedule After Epoch 36 Help?
 
 [Back to the overview](../README.md)
 

@@ -55,7 +55,7 @@ def main():
         s = s.replace("## Results\n", "## Results\n\n" + legend + "\n", 1)
         (out / ("%s.md" % PAGES[n])).write_text(tables(s).rstrip() + "\n")
     cat = (D / "tables" / "catalogue.md").read_text().split("\n", 2)[2].strip()
-    (out / "code_names.md").write_text("# Code names\n\n[Back to the overview](../README.md)\n\nRun directories and "
+    (out / "code_names.md").write_text("# Code Names\n\n[Back to the overview](../README.md)\n\nRun directories and "
                                        "older notes use short code names. Each maps to a full name and its settings."
                                        "\n\n" + cat + "\n")
     readme = (D / "README_template.md").read_text().replace(

@@ -1,4 +1,4 @@
-# Study 4 — With the height fix on, which training checkpoint gives the best climate?
+# Study 4 — With the Height Fix On, Which Training Checkpoint Gives the Best Climate?
 
 [Back to the overview](../README.md)
 

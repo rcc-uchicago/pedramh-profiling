@@ -6,7 +6,7 @@ In every study table:
 
 Negative is better throughout.
 
-## Study 1 — How good were our first 30-year simulations, and which checkpoint was best?
+## Study 1 — How Good Were Our First 30-Year Simulations, and Which Checkpoint Was Best?
 
 **What we compared.** Our first model to be run for 30 years was **dry-air constraint in training, no height fix,
 epoch 16**. We compared it with the same training run at three later checkpoints:
@@ -36,7 +36,7 @@ better. We needed to know whether these models drift away over decades or settle
 single pattern: surface pressure and the heights of the lowest levels. Those levels follow the terrain (level 17 sits about at
 the ground), so they are hard for the network but easy to compute from physics. That led to study 2.
 
-## Study 2 — Does the height fix help? Computing the three lowest levels' heights from temperature instead of predicting them
+## Study 2 — Does the Height Fix Help? Computing the Three Lowest Levels' Heights from Temperature Instead of Predicting Them
 
 **What we compared.** In each pair below the model is the same; the only difference is that the first has the height fix on: at every step of the simulation, the three lowest heights are computed from temperature instead of taken from the network.
 The pairs are:
@@ -66,7 +66,7 @@ The stratospheric wind numbers move in both directions; see the caution on the o
 
 **What we kept.** Every later model uses the height fix. **Dry-air constraint in training, height fix in simulation, epoch 40** became the reference for the rest of this document.
 
-## Study 3 — Does a more detailed formula for the height fix help more?
+## Study 3 — Does a More Detailed Formula for the Height Fix Help More?
 
 **What we compared.** Three variants of the height fix, all on the epoch-36 model, each against **dry-air constraint in training, height fix in simulation, epoch 36**:
 - **height fix on five levels, using temperature, pressure and moisture**;
@@ -89,7 +89,7 @@ network one step at a time, including at levels 13 and 14. We hoped it would ext
 
 **Why we stopped.** None of the three cleared the pre-set bar for an improvement, so the simpler temperature-only height fix on three levels stayed.
 
-## Study 4 — With the height fix on, which training checkpoint gives the best climate?
+## Study 4 — With the Height Fix On, Which Training Checkpoint Gives the Best Climate?
 
 **What we compared.** The same training run with the height fix in simulation, at epochs 15,
 23, 32, 35, 36, 37, 43 and 56. Each is compared with **epoch 40** (the reference). Epoch 36 is also compared on the
@@ -113,7 +113,7 @@ visible. Our earlier choice of checkpoint had been made on 5-year simulations wi
 
 **What we kept.** Epoch 40.
 
-## Study 5 — Does a different learning-rate schedule after epoch 36 help?
+## Study 5 — Does a Different Learning-Rate Schedule After Epoch 36 Help?
 
 **What we compared.** Starting from the epoch-36 checkpoint of the run with dry-air constraint in training, we trained on
 under three schedules. All of them were then simulated with the height fix in simulation.
@@ -138,7 +138,7 @@ avoid the bad stretches after each restart.
 
 **Why we stopped.** No schedule produced a model better than the one we already had.
 
-## Study 6 — How much do results change if we simply train again?
+## Study 6 — How Much Do Results Change If We Simply Train Again?
 
 **What we compared.**
 - **Second training runs:** an independent second run of the same recipe, against the original, at epochs 16 and 36
@@ -162,7 +162,7 @@ differ.
 
 **What we kept.** This set the noise margin used by every later decision. It is also a second argument for the height fix: it makes results repeatable.
 
-## Study 7 — Should the dry-air constraint be used during training, or only during simulation?
+## Study 7 — Should the Dry-Air Constraint Be Used During Training, or Only During Simulation?
 
 **What we compared.**
 - **Dry-air correction in simulation only, height fix in simulation** at epochs 15 and 23, each against
@@ -192,7 +192,7 @@ train a new model from scratch (study 10). The dry-air correction in simulation 
 helps the stratosphere. On 1 December we also decided that the accuracy of the stratospheric oscillation should not
 drive training decisions.
 
-## Study 8 — Loss weights that favour slowly changing fields, trained from scratch
+## Study 8 — Loss Weights That Favour Slowly Changing Fields, Trained from Scratch
 
 **What we compared.**
 - **Dry-air constraint in training, no height fix, slow-field loss weights, epoch 16** against the equal-weight
@@ -223,7 +223,7 @@ dominates) was meant to make the network care about surface pressure.
   trades.
 - Its overall gain did not clear the pre-set noise margin.
 
-## Study 9 — Fine-tuning the epoch-40 model with five different loss-weighting schemes
+## Study 9 — Fine-Tuning the Epoch-40 Model with Five Different Loss-Weighting Schemes
 
 **What we compared.** Five short fine-tunes of the epoch-40 model: 2 more epochs at a constant low learning rate,
 with the height fix built into training.
@@ -255,7 +255,7 @@ answer the question for a fraction of the cost of retraining.
 **Why we stopped.** No weighting beat equal weights by more than the noise without some field getting worse. This
 closed the weighting question.
 
-## Study 10 — Does building the height fix into training, in a new model trained from scratch, beat adding it afterwards?
+## Study 10 — Does Building the Height Fix into Training, in a New Model Trained from Scratch, Beat Adding It Afterwards?
 
 **What we compared.** A new 40-epoch training run, **dry-air correction in simulation only, height fix built into training, new training run**. It was compared three ways:
 - at **epoch 40**, against the reference on the alternative start dates;
@@ -282,9 +282,9 @@ height fix into training, so the network spends nothing on those levels. It also
 
 **What we kept.** This model is the new base. Study 11 and the queued second training runs build on it.
 
-## Study 11 — Can the model do without some surface or radiation inputs?
+## Study 11 — Can the Model Do Without Some Surface or Radiation Inputs?
 
-### How we chose which inputs to hide
+### How We Chose Which Inputs to Hide
 
 Before training anything, we ran two short tests on the epoch-40 model: dry-air constraint in training, height fix in simulation. Both ran from 16 start dates in 2044 and followed the forecast for 5 days. Neither
 retrained the model, so they show how much the *existing* model leans on each input, not what a model trained
@@ -343,7 +343,7 @@ Each folder has the test plan written before the run (`PREREG.md`), the script, 
 The per-group loss shares that motivated the weighting studies are in
 [`../2026-12-01_channel_weighting/SYNTHESIS.md`](../2026-12-01_channel_weighting/SYNTHESIS.md).
 
-### The comparison
+### The Comparison
 
 **What we compared.** Two more training runs, identical to the December model except that the network cannot read
 some inputs:

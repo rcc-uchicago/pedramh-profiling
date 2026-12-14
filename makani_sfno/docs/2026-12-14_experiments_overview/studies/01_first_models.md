@@ -1,4 +1,4 @@
-# Study 1 — How good were our first 30-year simulations, and which checkpoint was best?
+# Study 1 — How Good Were Our First 30-Year Simulations, and Which Checkpoint Was Best?
 
 [Back to the overview](../README.md)
 

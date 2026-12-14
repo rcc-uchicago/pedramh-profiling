@@ -1,4 +1,4 @@
-# Code names
+# Code Names
 
 [Back to the overview](../README.md)
 

@@ -1,4 +1,4 @@
-# Study 2 — Does the height fix help? Computing the three lowest levels' heights from temperature instead of predicting them
+# Study 2 — Does the Height Fix Help? Computing the Three Lowest Levels' Heights from Temperature Instead of Predicting Them
 
 [Back to the overview](../README.md)
 

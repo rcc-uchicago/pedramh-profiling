@@ -1,8 +1,8 @@
-# Study 8 — Should some fields count more in the training loss?
+# Study 8 — Should Some Fields Count More in the Training Loss?
 
 [Back to the overview](../README.md)
 
-## What a loss weight is, and why we looked at it
+## What a Loss Weight Is, and Why We Looked at It
 
 During training the network predicts all 99 fields 6 hours ahead. Its error on each field is squared and added up
 into one number, the loss, which training then reduces. A field's **weight** is how much its error counts in that
@@ -28,7 +28,7 @@ These are group totals; a breakdown for each single field was not computed.)
 Surface pressure was our worst 30-year error at the time. So the question was whether giving slowly changing fields
 like surface pressure more weight would help.
 
-## The weighting schemes we tried
+## The Weighting Schemes We Tried
 
 | scheme | who gets more weight | how it was tested |
 |---|---|---|
@@ -81,7 +81,7 @@ The slow-field run from scratch, without the height fix, against the equal-weigh
   - ACE2's published weights made 21 fields worse (2-m temperature +6%).
   - ACE2's weights on core fields only made 9 worse and 4 better.
 
-## Why we tried this, and why we stopped
+## Why We Tried This, and Why We Stopped
 
 We tried it because surface pressure carried almost no weight, and it was the field with the largest long-run
 error. By the time the fine-tunes ran, the height fix (study 2) had already removed about 90% of that error,

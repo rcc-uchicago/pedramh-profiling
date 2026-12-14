@@ -1,4 +1,4 @@
-# Study 7 — Should the dry-air constraint be used during training, or only during simulation?
+# Study 7 — Should the Dry-Air Constraint Be Used During Training, or Only During Simulation?
 
 [Back to the overview](../README.md)
 
