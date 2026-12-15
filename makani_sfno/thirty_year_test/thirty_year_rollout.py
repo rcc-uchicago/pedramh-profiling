@@ -1,0 +1,66 @@
+#!/usr/bin/env python3
+"""Runs one simulation past the end of the data, by repeating the last year's forcing.
+
+This is scripts/climate_rollout.py, unchanged, with one difference: the data end at 2049, and here every later year
+reads the 2049 file. The 30-year test therefore runs 2045-2074 with the 2049 forcing (sea-surface temperature, sea
+ice and incoming sunlight) repeating every year from 2050 on. That is exact for this data set, because those fields
+are identical in every year at the same day of the year, and the land-sea mask and topography never change. Only the
+forcing and the starting state are read from the files; the simulation never sees the true state after it starts.
+
+It takes the same arguments and prints the same success line (CLIMATE_ROLLOUT_OK) as climate_rollout.py, plus one
+LONGROLL_PERPETUAL line when it maps later years onto 2049. Launch it the same way:
+
+    python -m torch.distributed.run --standalone --nproc_per_node=1 thirty_year_test/thirty_year_rollout.py \\
+        --run-dir RUN --ckpt CKPT --start 2044 1092 --n-steps 44167 --score-start 2045 0 --member-id m00 --out m00.nc
+
+The logic is that of runs/makani_eval/longroll_2026-11-11/longroll_rollout.py, which ran every 30-year simulation in
+the experiments overview.
+"""
+import os
+import sys
+from pathlib import Path
+
+# The makani_sfno directory: from the environment if set, otherwise the parent of this file's directory.
+MAKANI_ROOT = Path(os.environ.get("MAKANI_ROOT") or Path(__file__).resolve().parent.parent)
+sys.path.insert(0, str(MAKANI_ROOT / "src"))        # the fork's own code (sfno_inference)
+sys.path.insert(0, str(MAKANI_ROOT / "scripts"))    # climate_rollout.py
+
+import climate_rollout  # noqa: E402
+from sfno_inference import climate_driver  # noqa: E402
+
+LAST_YEAR = int(os.environ.get("LONGROLL_LAST_YEAR", "2049"))   # the last year with its own data file
+_locate_year_files = climate_driver.locate_year_files            # the original lookup, kept for the real years
+
+
+def locate_year_files_perpetual(pack, years, splits=climate_driver.PACK_SPLITS):
+    """Finds each year's data file, using LAST_YEAR's file for every later year.
+
+    Args:
+        pack: The training-data directory.
+        years: The years the simulation needs.
+        splits: The data splits to search, as in climate_driver.locate_year_files.
+
+    Returns:
+        A dict from year to data file.
+    """
+    real = [y for y in years if y <= LAST_YEAR]
+    extra = [y for y in years if y > LAST_YEAR]
+    found = _locate_year_files(pack, real, splits) if real else {}
+    if extra:
+        source = _locate_year_files(pack, [LAST_YEAR], splits)[LAST_YEAR]
+        for y in extra:
+            found[y] = source
+        print("LONGROLL_PERPETUAL last_pack_year=%d mapped=%d..%d -> %s"
+              % (LAST_YEAR, extra[0], extra[-1], source), flush=True)
+    return found
+
+
+# climate_rollout.main() looks the function up on the module each time it is called, so replacing it here is enough.
+climate_driver.locate_year_files = locate_year_files_perpetual
+
+if __name__ == "__main__":
+    try:
+        sys.exit(climate_rollout.main())
+    except Exception as exc:  # noqa: BLE001 -- one line that grep can find, then the traceback
+        print("ERROR CLIMATE_ROLLOUT_FAILED %s: %s" % (type(exc).__name__, str(exc).splitlines()[0][:300]))
+        raise
