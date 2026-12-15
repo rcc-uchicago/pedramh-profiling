@@ -52,7 +52,11 @@ What to simulate:
                          (default: the December model, ${DECEMBER_RUN}).
                          A name is looked up in your runs first, then in the mehta5 runs.
   --epoch N              Simulate the checkpoint written after epoch N (default 40).
-  --ckpt FILE            Simulate this checkpoint file instead of choosing one by epoch.
+  --ckpt FILE            Simulate this checkpoint file instead of choosing one by epoch. A file of averaged
+                         weights already (a name containing "ema", such as best_ckpt_ema_mp0.tar) is used as
+                         it is. The December model's epoch-40 averaged weights are
+                         ${SHARED_DIR}/runs/makani_mn_scaling/e3sm_mn_scaling/
+                         ${DECEMBER_RUN}/training_checkpoints/best_ckpt_ema_mp0.tar
   --raw-weights          Use the raw weights instead of their running average (EMA). Every README result used
                          the average.
 
@@ -71,7 +75,7 @@ How:
   --dry-air on|off|config  The dry-air correction (default on, as for the December model); config = whatever the
                          run's config says.
   --save-every N         Also save the full state every N steps (default 0, never). Each saved state is about
-                         26 MB, so --save-every 4 on a year is about 9.5 GB.
+                         16 MB, so --save-every 4 on a year is about 6 GB.
   --zonal-mean           Also write zonal means.
 
 The job:
@@ -279,6 +283,13 @@ print(",".join(str(int(x)) for x in levels))' "${run_dir}/config.json")" || die 
     ckpt="$(cd "$(dirname "${ckpt}")" 2>/dev/null && pwd)/$(basename "${ckpt}")" || die "CKPT_NOT_FOUND ${ckpt}"
   fi
   [ -r "${ckpt}" ] || die "CKPT_NOT_FOUND ${ckpt}"
+  # A file of averaged weights holds no running average to extract (best_ckpt_ema_mp0.tar, or the output of
+  # extract_ema_ckpt.py): use it as it is.
+  local weights_note=""            # how the weights are described in the summary
+  if [[ "$(basename "${ckpt}")" == *ema*.tar ]] && [ "${extract_ema}" = 1 ]; then
+    extract_ema=0
+    weights_note="averaged (EMA) weights already, used as they are"
+  fi
 
   # Refuse a name that is already taken, so no earlier result is overwritten.
   local out_dir="${MEMBER_ROOT}/runs/makani_eval/simulations/${name}"
@@ -323,12 +334,13 @@ print(",".join(str(int(x)) for x in levels))' "${run_dir}/config.json")" || die 
   local months=$((n_steps / 120 + 2)) snaps=0
   [ "${save_every}" -gt 0 ] && snaps=$((n_steps / save_every + 1))
   echo "simulation: ${name} -> ${out_dir}"
-  echo "weights:    ${ckpt} ($([ "${extract_ema}" = 1 ] && echo 'averaged (EMA)' || echo 'raw'))"
+  [ -n "${weights_note}" ] || weights_note="$([ "${extract_ema}" = 1 ] && echo 'averaged (EMA), extracted by the job' || echo 'raw')"
+  echo "weights:    ${ckpt} (${weights_note})"
   echo "from:       ${start} (${sy} frame ${sf}), ${n_steps} steps of 6 hours ($((n_steps / 4)) days)," \
        "to $((end_abs / FPY)) frame $((end_abs % FPY))"
   echo "averages:   from $((score_abs / FPY)) frame $((score_abs % FPY))"
   echo "fixes:      height fix ${height_fix}, dry-air correction ${dry_air}"
-  echo "output:     about $(( (months + snaps) * 26 / 1000 + 1 )) GB (${months} monthly maps, ${snaps} saved states)"
+  echo "output:     about $(( (months + snaps) * 16 / 1000 + 1 )) GB (${months} monthly maps, ${snaps} saved states)"
   echo "queue:      ${queue}, 1 node, ${walltime}, restartable"
 
   # In a dry run, show the command, quoted so that it can be pasted into a shell, and stop.

@@ -124,7 +124,16 @@ bash simulate/submit_simulation.sh my_simulation            # submit; prints the
 
 With no options this runs the best checkpoint, epoch 40 of the December model, from 1 October 2044 to 31 December
 2049, with both of its fixes, in the debug queue. The job extracts the averaged (EMA) weights, which are the ones we
-simulate with, and runs the model on one GPU. The results go to
+simulate with, and runs the model on one GPU. A 5-year simulation takes about 5 minutes.
+
+The December model's averaged weights at epoch 40 are also stored ready to use (0.6 GB, bit-for-bit what the job
+extracts from `ckpt_mp0_v39.tar`):
+
+```
+/eagle/projects/lighthouse-uchicago/members/mehta5/runs/makani_mn_scaling/e3sm_mn_scaling/ez_z3diag_4n_b32_e40_scratch_fp32_nf4_seed1/training_checkpoints/best_ckpt_ema_mp0.tar
+```
+
+`--ckpt <that file>` simulates it directly; any file whose name contains `ema` is used as it is. The results go to
 `/eagle/projects/lighthouse-uchicago/members/<you>/runs/makani_eval/simulations/<name>/`:
 
 | file | what it holds |
@@ -144,7 +153,7 @@ The options change one thing at a time:
 | `--score-start DATE` | the next 1 January | where the averages begin; the months before it, while the simulation settles, are not counted |
 | `--height-fix LEVELS` | what the run was trained with | the height fix's levels, or `off`. A model trained with it must keep it |
 | `--dry-air on\|off\|config` | `on` | the dry-air correction |
-| `--save-every N` | 0 (never) | also save the full state every N steps; each saved state is about 26 MB |
+| `--save-every N` | 0 (never) | also save the full state every N steps; each saved state is about 16 MB |
 | `--zonal-mean` | off | also write zonal means |
 | `--queue NAME`, `--walltime` | debug, from the length | the debug queue allows 1 hour, which holds about 30 simulated years; longer simulations need `--queue preemptable` |
 
@@ -165,18 +174,18 @@ walltime=1:00:00`), with the environment from section 4:
 
 ```bash
 RUN=/eagle/projects/lighthouse-uchicago/members/mehta5/runs/makani_mn_scaling/e3sm_mn_scaling/ez_z3diag_4n_b32_e40_scratch_fp32_nf4_seed1
-CKPT=$RUN/training_checkpoints/ckpt_mp0_v39.tar     # v39 = epoch 40 (file numbers start at 0)
-OUT=<a directory of your own>                       # where the averaged weights and the simulation are written
+EMA=$RUN/training_checkpoints/best_ckpt_ema_mp0.tar  # the averaged (EMA) weights of epoch 40, ready to use
+OUT=<a directory of your own>                       # where the simulation is written
 ```
 
-First extract the averaged (EMA) weights, then run a simulation, here from 1 October 2044 to the end of 2049:
+For another epoch, extract its averaged weights first, for example epoch 20 (file numbers start at 0):
+`python scripts/extract_ema_ckpt.py --ckpt $RUN/training_checkpoints/ckpt_mp0_v19.tar --out $OUT/ema_e20.tar`, and
+pass `--ckpt $OUT/ema_e20.tar` below. Then run a simulation, here from 1 October 2044 to the end of 2049:
 
 ```bash
 cd makani_sfno
-python scripts/extract_ema_ckpt.py --ckpt $CKPT --out $OUT/ema_e40.tar
-
 python -m torch.distributed.run --standalone --nproc_per_node=1 scripts/climate_rollout.py \
-    --run-dir $RUN --ckpt $OUT/ema_e40.tar \
+    --run-dir $RUN --ckpt $EMA \
     --start 2044 1092 --n-steps 7667 --score-start 2045 0 --member-id m00 \
     --z3-hypso-levels 15,16,17 --dry-air-fix on \
     --out $OUT/m00.nc

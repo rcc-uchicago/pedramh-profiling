@@ -160,7 +160,16 @@ Status"). Record each new measurement in the log below.
     365-day calendar), reads the height fix from the run's config (a mismatch is refused), saves full states with
     `--save-every`, sizes the time limit from the length and submits restartable (`-r y`). README 6.2 now leads with
     it. Dry runs: the default reproduces 6.2's interactive example exactly (2044 frame 1092, 7,667 steps, averages
-    from 2045, height fix 15,16,17). Compute-node test: job 8063301.
+    from 2045, height fix 15,16,17). Compute-node test 8063301: `SIMULATION_OK`, 1,819 steps from 2049 into the
+    repeated 2050 forcing with the height fix, 0.025 s per step (a 30-year simulation is about 20 minutes), saved
+    states written (518 MB). Restart test (same settings into the same directory): job 8063451.
+  - **The December model's epoch-40 averaged weights are ready to use:** `best_ckpt_ema_mp0.tar` in its
+    `training_checkpoints/` is bit-for-bit what `extract_ema_ckpt.py` makes from `ckpt_mp0_v39.tar` (job 8063333,
+    `EMA_EXTRACT_MATCH`, 87 tensors). README 6.2 gives its path; `submit_simulation.sh --ckpt` uses any `*ema*.tar`
+    as it is.
+  - **Root cleanup (PR #35):** 46 superseded files removed from the repository root (20 handoffs and prompts, 17
+    Pangu-era probe scripts with their helpers, 9 unreferenced files); all kept in tag
+    `archive/root-before-cleanup-2026-12-15`.
   - **The 30-year test runs longer tests:** `--years N` (to 150); `horizons.py` reports each horizon (the decade
     ending 30/60/75/100 years after 2044) against the 30-year decade, and pairs two models at every horizon. Every
     job is now submitted `-r y` and keeps finished simulations and scoring on a restart. Validation 8063233
