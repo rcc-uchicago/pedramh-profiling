@@ -1,0 +1,179 @@
+#!/bin/bash -l
+#PBS -N thirty_year_test
+#PBS -A lighthouse-uchicago
+#PBS -q debug
+#PBS -l select=1:system=polaris
+#PBS -l place=scatter
+#PBS -l filesystems=home:eagle
+#PBS -l walltime=01:00:00
+#PBS -r n
+#PBS -j oe
+# ============================================================================
+# The 30-year test of one checkpoint, on one node: 8 simulations of 2045-2074, two per GPU, then the scoring and the
+# comparison with a reference model. Submit it with thirty_year_test/submit_thirty_year_test.sh, which fills in the
+# settings below and checks them first; run that script with -h for the options.
+#
+# Settings (qsub -v):
+#   RUN_DIR      the training run directory (holds config.json)
+#   CKPT         the checkpoint to test
+#   NAME         the test's name; files are member_<NAME>00.nc ... member_<NAME>07.nc
+#   OUT_DIR      where everything is written
+#   EXTRACT_EMA  1 = test the averaged (EMA) weights stored in CKPT, as every overview test did; 0 = CKPT as it is
+#   HEIGHT_FIX   levels to recompute from temperature, separated by colons (15:16:17), or "off"
+#   DRY_AIR      on, off, or config (whatever the run's config says)
+#   DATES        alt (the alternative start dates, the December model's) or std (the standard ones)
+#   COMPARE_TO   a scored test directory to compare with, on the same start dates, or "none"
+#   KEEP_NC      1 = keep the simulation files (about 9.4 GB each); 0 = delete them once scored
+#   PACK         the training data, whose statistics define the climate
+#
+# Steps and their success lines:
+#   self-test of the scorer                                   THIRTY_YEAR_SELFTEST_OK
+#   averaged weights, when EXTRACT_EMA=1                      "source=... epoch=N" in logs/ema_extract.log
+#   a 200-step simulation across the 2049 -> 2050 repeat      CLIMATE_ROLLOUT_OK and LONGROLL_PERPETUAL
+#   8 simulations of 30 years                                 CLIMATE_ROLLOUT_OK (or _TRUNCATED, a result too)
+#   yearly maps and results.json                              THIRTY_YEAR_ANNUAL_OK
+#   comparison, tables and figures                            THIRTY_YEAR_COMPARE_OK
+# The job ends with THIRTY_YEAR_TEST_OK, or with a line starting with ERROR.
+# ============================================================================
+
+cd "${PBS_O_WORKDIR}" || exit 2
+MAKANI_ROOT="$(cd "${PBS_O_WORKDIR}" && pwd)"
+if [ ! -d "${MAKANI_ROOT}/src/sfno_inference" ]; then
+    MAKANI_ROOT="$(cd "${PBS_O_WORKDIR}/.." && pwd)"
+fi
+REPO="$(cd "${MAKANI_ROOT}/.." && pwd)"
+
+# Env bootstrap copied verbatim from polaris/polaris_climate_run.pbs (itself verbatim from
+# polaris_eval_inference.pbs) -- module ordering differs per model on purpose (CLAUDE.md, "Writing a new submission
+# script"). The submit script passes POLARIS_SFNO_VENV and MAKANI_H5PY_OVERLAY, so another member's job uses the
+# same Python environment as ours.
+# shellcheck disable=SC1091
+source "${REPO}/polaris_env.sh" || exit 2
+# shellcheck disable=SC1091
+source "${MAKANI_ROOT}/polaris/polaris_makani_env.sh" || exit 2
+
+if [ ! -x "${SFNO_VENV}/bin/python" ]; then
+    echo "ERROR SFNO_VENV_MISSING: ${SFNO_VENV}"
+    exit 3
+fi
+# shellcheck disable=SC1091
+source "${SFNO_VENV}/bin/activate"
+export PYTHONNOUSERSITE=1
+export PYTHONPATH="${MAKANI_ROOT}/src:${PYTHONPATH:-}"
+export HDF5_USE_FILE_LOCKING=FALSE
+PY="${SFNO_VENV}/bin/python"
+# --- end of the verbatim block ---
+
+TT="${MAKANI_ROOT}/thirty_year_test"          # this directory: the rollout wrapper and the scorer
+OUT="${OUT_DIR:?ERROR THIRTY_YEAR_NO_OUT_DIR}"
+ROLL="${OUT}/rollout"                          # simulation files and their logs
+LOGS="${OUT}/logs"                             # one log per step
+CHUNK_LEN=40                                   # forcing frames read at a time (memory, not results)
+FPY=1460                                       # 6-hourly frames in a 365-day year
+CPU=(env CUDA_VISIBLE_DEVICES="" OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1)
+SHA="$(cd "${REPO}" && git rev-parse --short=12 HEAD 2>/dev/null || echo unknown)"
+export MAKANI_ROOT LONGROLL_LAST_YEAR=2049
+mkdir -p "${ROLL}" "${LOGS}"
+T0=$(date +%s)
+el() { echo "t+$(( ($(date +%s) - T0) / 60 ))m"; }
+
+# The start dates. Both sets give 8 runs; a comparison is only fair between tests on the same set.
+if [ "${DATES}" = std ]; then
+    YEARS=(2044 2044 2044 2044 2044 2044 2044 2044)
+    FRAMES=(1092 1108 1124 1140 1156 1172 1188 1204)     # 1, 5, 9, ..., 29 October 2044
+else
+    YEARS=(2042 2043 2043 2043 2043 2044 2044 2044)
+    FRAMES=(1148 56 416 780 1148 56 416 780)             # the 15th of October, January, April and July
+fi
+FLAGS=(--dry-air-fix "${DRY_AIR}")
+[ "${HEIGHT_FIX}" = off ] || FLAGS+=(--z3-hypso-levels "${HEIGHT_FIX//:/,}")
+
+echo "=== thirty_year_test ${NAME}: $(date -Iseconds) host=$(hostname) PBS_JOBID=${PBS_JOBID} sha=${SHA} ==="
+echo "run=${RUN_DIR}  ckpt=${CKPT}  ema=${EXTRACT_EMA}  height_fix=${HEIGHT_FIX}  dry_air=${DRY_AIR}  dates=${DATES}"
+echo "out=${OUT}  compare_to=${COMPARE_TO}  python=${SFNO_VENV}  user=${USER}"
+lfs quota -p 11644 /lus/eagle 2>/dev/null | awk 'NR == 3 {printf "eagle project quota: %.2f of %.2f TB used\n", $2 / 1e9, $3 / 1e9}'
+
+# --- self-test of the scorer, before any GPU time is spent ---
+"${CPU[@]}" "${PY}" "${TT}/score_thirty_year.py" --selftest > "${LOGS}/selftest.log" 2>&1
+t=$(grep -E '^(THIRTY_YEAR_SELFTEST_OK|ERROR)' "${LOGS}/selftest.log" | tail -1)
+echo "self-test: ${t:-no token} ($(el))"
+[ "${t}" = THIRTY_YEAR_SELFTEST_OK ] || { echo "ERROR THIRTY_YEAR_SELFTEST"; tail -8 "${LOGS}/selftest.log"; exit 1; }
+
+# --- the weights ---
+WEIGHTS="${CKPT}"
+if [ "${EXTRACT_EMA}" = 1 ]; then
+    WEIGHTS="${ROLL}/ema_${NAME}.tar"
+    if ! "${CPU[@]}" "${PY}" "${MAKANI_ROOT}/scripts/extract_ema_ckpt.py" --ckpt "${CKPT}" --out "${WEIGHTS}" \
+            > "${LOGS}/ema_extract.log" 2>&1; then
+        echo "ERROR THIRTY_YEAR_EMA (see ${LOGS}/ema_extract.log)"; tail -5 "${LOGS}/ema_extract.log"; exit 4
+    fi
+    echo "averaged weights: $(grep -oE 'epoch=[0-9]+ iters=[0-9]+' "${LOGS}/ema_extract.log" | head -1) ($(el))"
+fi
+
+rollout() {  # name gpu start_year start_frame n_steps score_year out log
+    CUDA_VISIBLE_DEVICES="$2" "${PY}" -m torch.distributed.run --standalone --nproc_per_node=1 \
+        "${TT}/thirty_year_rollout.py" --run-dir "${RUN_DIR}" --ckpt "${WEIGHTS}" \
+        --start "$3" "$4" --n-steps "$5" --score-start "$6" 0 --member-id "$1" --chunk-len "${CHUNK_LEN}" \
+        --snapshot-every 0 --years-dir "${ROLL}/years/$1" --out "$7" --git-sha "${SHA}" "${FLAGS[@]}" > "$8" 2>&1
+}
+
+# --- a short simulation across the 2049 -> 2050 repeat, to fail in minutes rather than in an hour ---
+# (scored from 2050: the driver requires the scoring start to come after the simulation start)
+mkdir -p "${ROLL}/smoke"
+rollout SMOKE 0 2049 1400 200 2050 "${ROLL}/smoke/member_SMOKE.nc" "${LOGS}/smoke.log"
+if grep -q '^CLIMATE_ROLLOUT_OK' "${LOGS}/smoke.log" && grep -q '^LONGROLL_PERPETUAL' "${LOGS}/smoke.log"; then
+    echo "smoke: $(grep -oE 'dry_air_fix=[01]' "${LOGS}/smoke.log" | head -1)" \
+         "$(grep -E '^Z3_HYPSO' "${LOGS}/smoke.log" | sed -E 's/ lev_hpa=.*//' || true) ($(el))"
+    rm -rf "${ROLL}/smoke" "${ROLL}/years/SMOKE"
+else
+    echo "ERROR THIRTY_YEAR_SMOKE (see ${LOGS}/smoke.log)"
+    grep -E '^(ERROR|CLIMATE|LONGROLL|Traceback|RuntimeError|ValueError)' "${LOGS}/smoke.log" | tail -6
+    exit 1
+fi
+
+# --- the 8 simulations, two per GPU, each to 31 December 2074 ---
+declare -A PIDS=()
+for ((i = 0; i < 8; i++)); do
+    y=${YEARS[$i]}
+    f=${FRAMES[$i]}
+    n=$(( (FPY - f) + FPY * (2074 - y) - 1 ))
+    tag="${NAME}$(printf '%02d' "${i}")"
+    rollout "${tag}" $((i % 4)) "${y}" "${f}" "${n}" 2045 "${ROLL}/member_${tag}.nc" "${ROLL}/member_${tag}.log" &
+    PIDS[$tag]=$!
+    echo "started ${tag}: ${y} frame ${f}, ${n} steps, GPU $((i % 4))"
+done
+ok=1
+for tag in $(printf '%s\n' "${!PIDS[@]}" | sort); do
+    wait "${PIDS[$tag]}"
+    line=$(grep -E '^(CLIMATE_ROLLOUT_(OK|TRUNCATED)|ERROR)' "${ROLL}/member_${tag}.log" | tail -1)
+    echo "  ${tag}: ${line:0:100} ($(el))"
+    if ! grep -qE '^CLIMATE_ROLLOUT_(OK|TRUNCATED)' "${ROLL}/member_${tag}.log" \
+            || [ ! -f "${ROLL}/member_${tag}.nc" ]; then
+        echo "ERROR THIRTY_YEAR_RUN ${tag} (see ${ROLL}/member_${tag}.log)"; ok=0
+    fi
+done
+[ "${EXTRACT_EMA}" = 1 ] && rm -f "${WEIGHTS}"
+rm -rf "${ROLL}/years"
+[ "${ok}" -eq 1 ] || { echo "ERROR THIRTY_YEAR_RUNS"; exit 1; }
+
+# --- yearly maps and results.json ---
+DEL=(--delete-nc)
+[ "${KEEP_NC}" = 1 ] && DEL=()
+"${CPU[@]}" "${PY}" "${TT}/score_thirty_year.py" --annual --rollout-dir "${ROLL}" --name "${NAME}" --out-dir "${OUT}" \
+    --pack "${PACK}" "${DEL[@]}" > "${LOGS}/annual.log" 2>&1
+AN=$(grep -E '^(THIRTY_YEAR_ANNUAL_OK|ERROR)' "${LOGS}/annual.log" | tail -1)
+echo "scoring: ${AN:-no token} ($(el))"
+[[ "${AN}" == THIRTY_YEAR_ANNUAL_OK* ]] || { echo "ERROR THIRTY_YEAR_ANNUAL"; tail -8 "${LOGS}/annual.log"; exit 1; }
+
+# --- the comparison ---
+CMP="skipped (COMPARE_TO=none)"
+if [ "${COMPARE_TO}" != none ]; then
+    "${CPU[@]}" "${PY}" "${TT}/score_thirty_year.py" --compare --test-dir "${OUT}" --reference-dir "${COMPARE_TO}" \
+        --out-dir "${OUT}/comparison" --pack "${PACK}" > "${LOGS}/compare.log" 2>&1
+    grep -E '^test ' "${LOGS}/compare.log"
+    CMP=$(grep -E '^(THIRTY_YEAR_COMPARE_OK|ERROR)' "${LOGS}/compare.log" | tail -1)
+    [[ "${CMP}" == THIRTY_YEAR_COMPARE_OK* ]] || { echo "ERROR THIRTY_YEAR_COMPARE"; tail -8 "${LOGS}/compare.log"
+                                                    exit 1; }
+fi
+echo "comparison: ${CMP}"
+echo "THIRTY_YEAR_TEST_OK name=${NAME} out=${OUT} ($(el))"

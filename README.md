@@ -85,9 +85,32 @@ Three things silently produce wrong output if ignored:
    `target: tendency` setting is never read.
 3. **The prescribed fields must be refreshed from data at every step.** The model does not predict them.
 
-## 6. How to Run the Best Checkpoint
+## 6. How to Use the Best Model
 
-### 6.1 Run a Simulation
+### 6.1 What a Simulation Is
+
+The model predicts the atmosphere 6 hours ahead. A simulation starts from one real state of the atmosphere, taken
+from the E3SM data, and predicts the next state. It then feeds that prediction back in to predict the state after,
+and repeats this thousands of times. At each step only the prescribed fields (sea-surface temperature, sea ice,
+incoming sunlight and the fixed maps) come from the data; everything else is the model's own.
+
+After a couple of weeks, the simulated weather no longer matches the real weather on the same day. That is expected,
+so we do not score individual days. We score the climate instead: averages over months and years, compared with the
+climate of E3SM itself. A good model stays stable for decades, and its averages stay close to E3SM's.
+
+A simulation therefore writes averages, not every 6-hourly state. Its NetCDF file holds:
+
+| variable | what it holds |
+|---|---|
+| `monthly_mean` | the mean map of every field for each month (month × field × latitude × longitude) |
+| `time_mean` | the mean map of every field over all scored steps |
+| `global_mean` | the global average of every field at every step, which shows any drift |
+| `first_bad_step` | for each field, the first step at which it went more than 3 (and 10) standard deviations from the climate; −1 means never |
+| `snapshot`, `zonal_mean` | single states and zonal averages, only when asked for with `--snapshot-every N` or `--zonal-mean` |
+
+All values are in physical units (Pa, K, m/s and so on).
+
+### 6.2 Run One Simulation
 
 The best checkpoint is epoch 40 of the December model:
 
@@ -98,7 +121,7 @@ OUT=<a directory of your own>                       # where the averaged weights
 ```
 
 On a compute node, with the environment from section 4, first extract the averaged (EMA) weights, which are the ones
-we simulate. Then run a simulation, here from 1 October 2044 to the end of 2049 (7,667 steps of 6 hours):
+we simulate with. Then run a simulation, here from 1 October 2044 to the end of 2049:
 
 ```bash
 cd makani_sfno
@@ -111,15 +134,23 @@ python -m torch.distributed.run --standalone --nproc_per_node=1 scripts/climate_
     --out $OUT/m00.nc
 ```
 
-- `--z3-hypso-levels 15,16,17` applies the height fix, and `--dry-air-fix on` applies the dry-air correction. **Always
-  pass both for this model.** It was trained to rely on them.
-- Success is the line `CLIMATE_ROLLOUT_OK` in the log, not the exit code.
-- For an ensemble, run several members with different `--start` frames, for example `1092 + 16 × i`, which is how our
-  30-year tests pick their 8 start dates.
-- The 30-year simulations in the overview go past 2049 by repeating the 2049 forcing. They use a wrapper outside this
-  repository, `/eagle/projects/lighthouse-uchicago/members/mehta5/runs/makani_eval/longroll_2026-11-11/longroll_rollout.py`.
+| argument | meaning |
+|---|---|
+| `--start 2044 1092` | the starting state: the year, and the 6-hourly step within it, counted from 1 January 00:00. Step 1092 is 1 October. |
+| `--n-steps 7667` | how many 6-hour steps to run: 7,667 reach 31 December 2049 |
+| `--score-start 2045 0` | the averages begin on 1 January 2045, so the first three months, while the simulation settles, are not counted |
+| `--member-id m00` | a label for this simulation, written into the file |
+| `--z3-hypso-levels 15,16,17` | the height fix: the heights of the three lowest levels are computed from temperature after every step |
+| `--dry-air-fix on` | the dry-air correction: the global dry-air mass is held fixed |
 
-### 6.2 Train the Same Model Again
+- **Always pass both fixes for this model.** It was trained to rely on them, and the script refuses to run it without
+  the height fix.
+- Success is the line `CLIMATE_ROLLOUT_OK` in the log, not the exit code.
+- The data end in 2049. To run longer, use `thirty_year_test/thirty_year_rollout.py` with the same arguments: it
+  repeats the 2049 forcing every year after 2049. To judge a model, use the 30-year test in section 6.5, which runs
+  these simulations for you.
+
+### 6.3 Train the Same Model Again
 
 The whole recipe is in [`makani_sfno/polaris/submit_december_model.sh`](makani_sfno/polaris/submit_december_model.sh),
 so a new run needs only a name. Anyone in the `lighthouse-uchicago` project can run it from their own clone:
@@ -148,8 +179,8 @@ The options change one thing at a time and leave the rest of the recipe alone:
 | `--seed N` | 1 | the starting weights and the order of the training samples |
 | `--queue NAME` | `capacity` | the Polaris queue |
 | `--walltime HH:MM:SS` | `14:00:00` | the time limit; 40 epochs take about 7.7 hours |
-| `--channels SET` | `nosoil` | `full` adds the two soil fields; or the path to your own config file, kept anywhere (section 6.3) |
-| `--hide-inputs A:B` | none | fields hidden from the inputs but still predicted (section 6.3) |
+| `--channels SET` | `nosoil` | `full` adds the two soil fields; or the path to your own config file, kept anywhere (section 6.4) |
+| `--hide-inputs A:B` | none | fields hidden from the inputs but still predicted (section 6.4) |
 | `--member NAME` | your user name | your folder under `members/` |
 | `--pack DIR`, `--venv DIR` | the December model's | other training data, or another Python environment |
 | `--extra LIST` | none | any other launcher setting, as `NAME=value` pairs separated by commas |
@@ -159,7 +190,7 @@ the script has a comment saying what it does. Success is the line `MAKANI_MN_SCA
 may then sit idle at exit until its time limit; once the log shows the last checkpoint and the line
 `Total training time`, it is safe to cancel it with `qdel`.
 
-### 6.3 Choosing Channels: All, Fewer, or Hidden Inputs
+### 6.4 Choosing Channels: All, Fewer, or Hidden Inputs
 
 The channels are fixed when a model is trained. A trained checkpoint cannot be given more or fewer channels at
 simulation time, so each of these needs a new training run.
@@ -173,6 +204,57 @@ simulation time, so each of these needs a new training run.
 | **stop a field counting in the loss** | Add it to `LOSS_ZERO_CHANNELS` in the script (keep `Z3_l15:Z3_l16:Z3_l17`). The field is still predicted. |
 
 Results from models with different channel sets are not directly comparable: compare them on the fields they share.
+
+### 6.5 Analyze the Results
+
+Whether you use the December checkpoint or train your own model, judge it the way every model in the
+[experiments overview](makani_sfno/docs/2026-12-14_experiments_overview/README.md) was judged: with the 30-year test.
+One command runs it and compares the result with the December model:
+
+```bash
+cd makani_sfno
+bash thirty_year_test/submit_thirty_year_test.sh -h                                    # every option, with its default
+bash thirty_year_test/submit_thirty_year_test.sh --run <your_run_name> <test_name>     # your model, epoch 40
+bash thirty_year_test/submit_thirty_year_test.sh <test_name>                           # the December model itself
+```
+
+The test runs as one job on one node, in the debug queue, and takes about 50 minutes. It:
+1. takes the averaged (EMA) weights of the checkpoint written after epoch 40 (`--epoch N` for another epoch);
+2. runs 8 simulations of 30 years, 2045–2074, from 8 start dates, with the height fix and the dry-air correction.
+   The data end in 2049, so from 2050 on the 2049 forcing repeats every year;
+3. averages each year's maps, and measures how far each yearly map is from the 2015–2044 climate of the training
+   data. That gives one error per field per year, and lower is better;
+4. pairs your 8 simulations with the December model's 8, start date by start date, and compares their errors over
+   the final decade, 2065–2074. A field counts as better or worse only if the 95% confidence interval of the change
+   excludes zero.
+
+The results go to `/eagle/projects/lighthouse-uchicago/members/<you>/runs/makani_eval/thirty_year_tests/<test_name>/`:
+
+| file | what it holds |
+|---|---|
+| `job.log` | the job's log; it ends with `THIRTY_YEAR_TEST_OK` |
+| `comparison/summary.md` | **start here**: how many simulations survived, the median change across all fields, how many fields are better, worse or show no clear change, both figures, and a table of every field |
+| `comparison/change_by_field.png` | the change in every field, coloured by verdict, with confidence intervals |
+| `comparison/key_fields_by_year.png` | the yearly error of six key fields for both models |
+| `comparison/comparison_by_field.csv` | the same numbers as a table, also for the first five years |
+| `results.json`, `annual/` | your model's yearly errors and yearly maps (about 0.8 GB per simulation); another test can compare against this directory with `--compare-to` |
+
+How to read it:
+- **Check stability first.** If any simulation stopped early, or a field drifted more than 3 standard deviations from
+  the climate, the summary says so, and the rest matters less.
+- **The median change is the summary number.** Negative means your model's climate is closer to E3SM's than the
+  December model's. For scale: the December model beat the previous best model by −2.0%, better on 16 fields and
+  worse on none.
+- **Look at what got worse.** A model that improves the median but makes a few fields clearly worse is a trade, not
+  an improvement.
+- **Do not decide on the stratospheric east-west wind** (`U` at levels 0–4). The real atmosphere has a two-year
+  oscillation there, and this score rewards a model whose winds stay still over one that oscillates.
+
+Useful options: `--compare-to previous-best` compares with the model before the December one, `--compare-to none`
+skips the comparison, and `--compare-to <results directory>` compares two of your own tests. `--height-fix off` is
+for models trained without it. The 8 simulation files (about 9.4 GB each) are deleted once scored, unless you pass
+`--keep-simulations`. The scoring uses the same arithmetic as the overview: compared with the previous best, the
+December model's stored result gives exactly the overview's numbers.
 
 ## 7. Contributing
 

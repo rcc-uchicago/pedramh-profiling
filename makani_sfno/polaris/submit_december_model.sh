@@ -60,7 +60,7 @@ Options:
   --channels SET         nosoil (default, 99 outputs), full (adds the two soil fields, 101 outputs),
                          or the path to your own config file, kept anywhere you can write to. Its first
                          line of settings must be the file's name followed by a colon (my_channels.yaml
-                         starts with my_channels:). README section 6.3 shows how to make one.
+                         starts with my_channels:). README section 6.4 shows how to make one.
   --hide-inputs A:B:...  Fields to hide from the network's inputs, for example TMQ:PSL.
                          A hidden field is still predicted and still counts in the loss.
   --member NAME          Your folder under members/, if it is not your user name (for example mehta5).
