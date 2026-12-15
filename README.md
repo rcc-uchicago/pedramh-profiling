@@ -112,7 +112,56 @@ All values are in physical units (Pa, K, m/s and so on).
 
 ### 6.2 Run One Simulation
 
-The best checkpoint is epoch 40 of the December model:
+Running a checkpoint (inference) is one job. Submit it from your clone, on a login node; the script only checks the
+options and calls `qsub`, and the simulation runs on a compute node:
+
+```bash
+cd makani_sfno
+bash simulate/submit_simulation.sh -h                       # every option, with its default
+bash simulate/submit_simulation.sh -n my_simulation         # check: print the summary and qsub command, submit nothing
+bash simulate/submit_simulation.sh my_simulation            # submit; prints the job id and SIMULATION_QUEUED
+```
+
+With no options this runs the best checkpoint, epoch 40 of the December model, from 1 October 2044 to 31 December
+2049, with both of its fixes, in the debug queue. The job extracts the averaged (EMA) weights, which are the ones we
+simulate with, and runs the model on one GPU. The results go to
+`/eagle/projects/lighthouse-uchicago/members/<you>/runs/makani_eval/simulations/<name>/`:
+
+| file | what it holds |
+|---|---|
+| `job.log` | the job's log; it ends with `SIMULATION_OK` when the simulation is written |
+| `simulation.nc` | the simulation: the averages of section 6.1, and the saved states if asked for |
+| `simulation.log` | the simulation's own log |
+
+The options change one thing at a time:
+
+| option | default | what it changes |
+|---|---|---|
+| `--run NAME\|DIR`, `--epoch N` | the December model, 40 | which training run and which epoch's checkpoint; `--ckpt FILE` names a checkpoint file instead |
+| `--raw-weights` | off | use the raw weights instead of their running average |
+| `--start DATE` | `2044-10-01` | the starting state, `YYYY-MM-DD` or `YYYY-MM-DDTHH` (HH = 00, 06, 12 or 18), taken from the data, so in 2015–2049 |
+| `--end DATE` or `--steps N` | `2049-12-31` | the last state, or the number of 6-hour steps (4 per day). After 2049 the 2049 forcing repeats every year |
+| `--score-start DATE` | the next 1 January | where the averages begin; the months before it, while the simulation settles, are not counted |
+| `--height-fix LEVELS` | what the run was trained with | the height fix's levels, or `off`. A model trained with it must keep it |
+| `--dry-air on\|off\|config` | `on` | the dry-air correction |
+| `--save-every N` | 0 (never) | also save the full state every N steps; each saved state is about 26 MB |
+| `--zonal-mean` | off | also write zonal means |
+| `--queue NAME`, `--walltime` | debug, from the length | the debug queue allows 1 hour, which holds about 30 simulated years; longer simulations need `--queue preemptable` |
+
+For example:
+
+```bash
+bash simulate/submit_simulation.sh --run my_new_run --epoch 40 my_new_run_e40                   # your own model
+bash simulate/submit_simulation.sh --start 2048-01-15 --steps 56 --save-every 1 forecast_14day  # every state of a 14-day forecast
+bash simulate/submit_simulation.sh --end 2144-12-31 --queue preemptable december_to_2144        # 100 years
+```
+
+Every job is submitted restartable: after a preemption PBS runs it again, and the simulation starts again from its
+first step. To judge a model, use the 30-year test in section 6.5 instead, which runs 8 simulations and scores them.
+
+**Interactively, on a compute node.** The job runs the commands below, which can also be typed into an interactive
+session (`qsub -I -A lighthouse-uchicago -q debug -l select=1:system=polaris -l filesystems=home:eagle -l
+walltime=1:00:00`), with the environment from section 4:
 
 ```bash
 RUN=/eagle/projects/lighthouse-uchicago/members/mehta5/runs/makani_mn_scaling/e3sm_mn_scaling/ez_z3diag_4n_b32_e40_scratch_fp32_nf4_seed1
@@ -120,8 +169,7 @@ CKPT=$RUN/training_checkpoints/ckpt_mp0_v39.tar     # v39 = epoch 40 (file numbe
 OUT=<a directory of your own>                       # where the averaged weights and the simulation are written
 ```
 
-On a compute node, with the environment from section 4, first extract the averaged (EMA) weights, which are the ones
-we simulate with. Then run a simulation, here from 1 October 2044 to the end of 2049:
+First extract the averaged (EMA) weights, then run a simulation, here from 1 October 2044 to the end of 2049:
 
 ```bash
 cd makani_sfno
