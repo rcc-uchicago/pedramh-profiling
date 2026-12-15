@@ -51,12 +51,12 @@ What to simulate:
   --run NAME|DIR         The training run: a run name, or the path to its directory
                          (default: the December model, ${DECEMBER_RUN}).
                          A name is looked up in your runs first, then in the mehta5 runs.
-  --epoch N              Simulate the checkpoint written after epoch N (default 40).
+  --epoch N|best         Simulate the checkpoint written after epoch N (default 40), or "best": the averaged
+                         weights of the epoch with the lowest validation loss (best_ckpt_ema_mp0.tar, which
+                         every run trained with EMA keeps).
   --ckpt FILE            Simulate this checkpoint file instead of choosing one by epoch. A file of averaged
                          weights already (a name containing "ema", such as best_ckpt_ema_mp0.tar) is used as
-                         it is. The December model's epoch-40 averaged weights are
-                         ${SHARED_DIR}/runs/makani_mn_scaling/e3sm_mn_scaling/
-                         ${DECEMBER_RUN}/training_checkpoints/best_ckpt_ema_mp0.tar
+                         it is.
   --raw-weights          Use the raw weights instead of their running average (EMA). Every README result used
                          the average.
 
@@ -191,7 +191,7 @@ main() {
   # Check the simple values first, so a typo fails here and not in the queue.
   [ -n "${name}" ] || { usage; die "NO_NAME"; }
   [[ "${name}" =~ ^[A-Za-z0-9._-]+$ ]] || die "BAD_NAME ${name} (use letters, digits, . _ - only)"
-  [[ "${epoch}" =~ ^[1-9][0-9]*$ ]] || die "BAD_EPOCH ${epoch}"
+  [[ "${epoch}" =~ ^([1-9][0-9]*|best)$ ]] || die "BAD_EPOCH ${epoch} (a number, or best)"
   [[ "${height_fix}" =~ ^(auto|off)$ || "${height_fix}" =~ ^[0-9]+(,[0-9]+)*$ ]] \
     || die "BAD_HEIGHT_FIX ${height_fix} (levels such as 15,16,17, off, or auto)"
   [[ "${dry_air}" =~ ^(on|off|config)$ ]] || die "BAD_DRY_AIR ${dry_air} (on, off or config)"
@@ -276,8 +276,31 @@ print(",".join(str(int(x)) for x in levels))' "${run_dir}/config.json")" || die 
     die "HEIGHT_FIX_MISMATCH the run was trained with --height-fix ${trained_fix}; leave the option out to use it"
   fi
 
+  # Whether the run was trained with EMA (config.json "ema": {"enabled": true}). Only such a run has averaged weights.
+  local trained_ema                # 1 or 0
+  trained_ema="$(python3 -c 'import json, sys
+ema = json.load(open(sys.argv[1])).get("ema") or {}
+print(1 if isinstance(ema, dict) and ema.get("enabled") else 0)' "${run_dir}/config.json")"
+
   # Choose the checkpoint. The file written after epoch N is numbered N-1, because the numbering starts at 0.
-  if [ -z "${ckpt}" ]; then
+  local best_note=""               # for --epoch best: which epoch the averaged weights are from
+  if [ -z "${ckpt}" ] && [ "${epoch}" = best ]; then
+    ckpt="${run_dir}/training_checkpoints/best_ckpt_ema_mp0.tar"
+    [ -r "${ckpt}" ] || die "NO_BEST_EMA ${ckpt} (the run was trained without EMA; give --epoch N --raw-weights)"
+    # The training log names each new best as "saved EMA-best checkpoint @ epoch N", counting epochs from 0.
+    local best_epoch
+    best_epoch="$(python3 -c 'import re, sys
+last = None
+try:
+    for line in open(sys.argv[1], errors="replace"):
+        m = re.search(r"saved EMA-best checkpoint @ epoch (\d+)", line)
+        if m:
+            last = int(m.group(1)) + 1
+except OSError:
+    pass
+print(last or "")' "${run_dir}/out.log")"
+    best_note="the epoch with the lowest validation loss: ${best_epoch:-not found in out.log}"
+  elif [ -z "${ckpt}" ]; then
     ckpt="${run_dir}/training_checkpoints/ckpt_mp0_v$((epoch - 1)).tar"
   else
     ckpt="$(cd "$(dirname "${ckpt}")" 2>/dev/null && pwd)/$(basename "${ckpt}")" || die "CKPT_NOT_FOUND ${ckpt}"
@@ -288,7 +311,10 @@ print(",".join(str(int(x)) for x in levels))' "${run_dir}/config.json")" || die 
   local weights_note=""            # how the weights are described in the summary
   if [[ "$(basename "${ckpt}")" == *ema*.tar ]] && [ "${extract_ema}" = 1 ]; then
     extract_ema=0
-    weights_note="averaged (EMA) weights already, used as they are"
+    weights_note="averaged (EMA) weights already, used as they are${best_note:+; ${best_note}}"
+  fi
+  if [ "${extract_ema}" = 1 ] && [ "${trained_ema}" = 0 ]; then
+    die "NO_EMA the run was trained without EMA, so it has no averaged weights (add --raw-weights)"
   fi
 
   # Refuse a name that is already taken, so no earlier result is overwritten.

@@ -112,100 +112,79 @@ All values are in physical units (Pa, K, m/s and so on).
 
 ### 6.2 Run One Simulation
 
-Running a checkpoint (inference) is one job. Submit it from your clone, on a login node; the script only checks the
-options and calls `qsub`, and the simulation runs on a compute node:
+#### 6.2.1 Submit a Job
+
+Running a checkpoint (inference) is one PBS job, submitted from your clone on a login node:
 
 ```bash
 cd makani_sfno
-bash simulate/submit_simulation.sh -h                       # every option, with its default
-bash simulate/submit_simulation.sh -n my_simulation         # check: print the summary and qsub command, submit nothing
-bash simulate/submit_simulation.sh my_simulation            # submit; prints the job id and SIMULATION_QUEUED
+bash simulate/submit_simulation.sh -h               # every option, with its default
+bash simulate/submit_simulation.sh -n my_sim        # check: print the summary and qsub command, submit nothing
+bash simulate/submit_simulation.sh my_sim           # submit; prints the job id and SIMULATION_QUEUED
 ```
 
-With no options this runs the best checkpoint, epoch 40 of the December model, from 1 October 2044 to 31 December
-2049, with both of its fixes, in the debug queue. The job extracts the averaged (EMA) weights, which are the ones we
-simulate with, and runs the model on one GPU. A 5-year simulation takes about 5 minutes.
+With no options it runs the December model at epoch 40 from 1 October 2044 to 31 December 2049, with both fixes,
+on one GPU in the debug queue (about 5 minutes). The results go to
+`/eagle/projects/lighthouse-uchicago/members/<you>/runs/makani_eval/simulations/<name>/`: `simulation.nc` (section
+6.1), `simulation.log`, and `job.log`, which ends with `SIMULATION_OK`. Jobs are restartable: after a preemption the
+simulation starts again from its first step. To judge a model, use the 30-year test (section 6.5) instead.
 
-The December model's averaged weights at epoch 40 are also stored ready to use (0.6 GB, bit-for-bit what the job
-extracts from `ckpt_mp0_v39.tar`):
-
-```
-/eagle/projects/lighthouse-uchicago/members/mehta5/runs/makani_mn_scaling/e3sm_mn_scaling/ez_z3diag_4n_b32_e40_scratch_fp32_nf4_seed1/training_checkpoints/best_ckpt_ema_mp0.tar
-```
-
-`--ckpt <that file>` simulates it directly; any file whose name contains `ema` is used as it is. The results go to
-`/eagle/projects/lighthouse-uchicago/members/<you>/runs/makani_eval/simulations/<name>/`:
-
-| file | what it holds |
-|---|---|
-| `job.log` | the job's log; it ends with `SIMULATION_OK` when the simulation is written |
-| `simulation.nc` | the simulation: the averages of section 6.1, and the saved states if asked for |
-| `simulation.log` | the simulation's own log |
-
-The options change one thing at a time:
+#### 6.2.2 Options
 
 | option | default | what it changes |
 |---|---|---|
-| `--run NAME\|DIR`, `--epoch N` | the December model, 40 | which training run and which epoch's checkpoint; `--ckpt FILE` names a checkpoint file instead |
-| `--raw-weights` | off | use the raw weights instead of their running average |
-| `--start DATE` | `2044-10-01` | the starting state, `YYYY-MM-DD` or `YYYY-MM-DDTHH` (HH = 00, 06, 12 or 18), taken from the data, so in 2015–2049 |
-| `--end DATE` or `--steps N` | `2049-12-31` | the last state, or the number of 6-hour steps (4 per day). After 2049 the 2049 forcing repeats every year |
-| `--score-start DATE` | the next 1 January | where the averages begin; the months before it, while the simulation settles, are not counted |
-| `--height-fix LEVELS` | what the run was trained with | the height fix's levels, or `off`. A model trained with it must keep it |
-| `--dry-air on\|off\|config` | `on` | the dry-air correction |
-| `--save-every N` | 0 (never) | also save the full state every N steps; each saved state is about 16 MB |
-| `--zonal-mean` | off | also write zonal means |
-| `--queue NAME`, `--walltime` | debug, from the length | the debug queue allows 1 hour, which holds about 30 simulated years; longer simulations need `--queue preemptable` |
-
-For example:
+| `--run NAME\|DIR` | the December model | the training run |
+| `--epoch N\|best` | 40 | the epoch; `best` = the epoch with the lowest validation loss (section 6.2.3). `--ckpt FILE` names a file instead |
+| `--start DATE` | `2044-10-01` | the starting state, `YYYY-MM-DD` or `YYYY-MM-DDTHH` (HH = 00, 06, 12, 18), from the data: 2015–2049 |
+| `--end DATE` or `--steps N` | `2049-12-31` | the last state, or the number of 6-hour steps; after 2049 the 2049 forcing repeats |
+| `--score-start DATE` | the next 1 January | where the averages begin, so the settling months are not counted |
+| `--height-fix`, `--dry-air` | as trained, `on` | the two fixes; a model trained with the height fix must keep it |
+| `--save-every N` | never | also save the full state every N steps (about 16 MB each) |
+| `--queue`, `--walltime` | debug, from the length | debug allows 1 hour, about 30 simulated years; longer needs `--queue preemptable` |
 
 ```bash
-bash simulate/submit_simulation.sh --run my_new_run --epoch 40 my_new_run_e40                   # your own model
-bash simulate/submit_simulation.sh --start 2048-01-15 --steps 56 --save-every 1 forecast_14day  # every state of a 14-day forecast
+bash simulate/submit_simulation.sh --run my_run --epoch best my_run_best                        # your own model
+bash simulate/submit_simulation.sh --start 2048-01-15 --steps 56 --save-every 1 forecast_14day  # a 14-day forecast, every state
 bash simulate/submit_simulation.sh --end 2144-12-31 --queue preemptable december_to_2144        # 100 years
 ```
 
-Every job is submitted restartable: after a preemption PBS runs it again, and the simulation starts again from its
-first step. To judge a model, use the 30-year test in section 6.5 instead, which runs 8 simulations and scores them.
+#### 6.2.3 Which Weights: the Running Average (EMA)
 
-**Interactively, on a compute node.** The job runs the commands below, which can also be typed into an interactive
-session (`qsub -I -A lighthouse-uchicago -q debug -l select=1:system=polaris -l filesystems=home:eagle -l
-walltime=1:00:00`), with the environment from section 4:
+We simulate with the running average of the weights (EMA), not the raw weights. Every run trained with EMA
+(`"ema": {"enabled": true}` in its `config.json`, as in every run of section 6.3) keeps it in two places, in
+`<run>/training_checkpoints/`:
 
-```bash
-RUN=/eagle/projects/lighthouse-uchicago/members/mehta5/runs/makani_mn_scaling/e3sm_mn_scaling/ez_z3diag_4n_b32_e40_scratch_fp32_nf4_seed1
-EMA=$RUN/training_checkpoints/best_ckpt_ema_mp0.tar  # the averaged (EMA) weights of epoch 40, ready to use
-OUT=<a directory of your own>                       # where the simulation is written
-```
+| file | what it holds |
+|---|---|
+| `ckpt_mp0_v<N-1>.tar` | epoch N's checkpoint (numbering starts at 0, so `v39` is epoch 40): raw and averaged weights, optimizer state, 2.4 GB. The job extracts the averaged weights from it |
+| `best_ckpt_ema_mp0.tar` | the averaged weights alone, of the epoch with the lowest validation loss, ready to use (0.6 GB). `--epoch best` uses it, and the job's summary names the epoch |
 
-For another epoch, extract its averaged weights first, for example epoch 20 (file numbers start at 0):
-`python scripts/extract_ema_ckpt.py --ckpt $RUN/training_checkpoints/ckpt_mp0_v19.tar --out $OUT/ema_e20.tar`, and
-pass `--ckpt $OUT/ema_e20.tar` below. Then run a simulation, here from 1 October 2044 to the end of 2049:
+For the December model the best epoch is the last, 40, so its `best_ckpt_ema_mp0.tar` is exactly the epoch-40 averaged
+weights:
+`/eagle/projects/lighthouse-uchicago/members/mehta5/runs/makani_mn_scaling/e3sm_mn_scaling/ez_z3diag_4n_b32_e40_scratch_fp32_nf4_seed1/training_checkpoints/best_ckpt_ema_mp0.tar`.
+A run trained without EMA has neither; simulate it with `--raw-weights`.
+
+#### 6.2.4 Interactively, on a Compute Node
+
+The job runs these commands; they can also be typed into an interactive session (`qsub -I -A lighthouse-uchicago -q
+debug -l select=1:system=polaris -l filesystems=home:eagle -l walltime=1:00:00`) with the environment from section 4:
 
 ```bash
 cd makani_sfno
+RUN=/eagle/projects/lighthouse-uchicago/members/mehta5/runs/makani_mn_scaling/e3sm_mn_scaling/ez_z3diag_4n_b32_e40_scratch_fp32_nf4_seed1
+OUT=<a directory of your own>
+# averaged weights of epoch N: extract them (here epoch 40), or use $RUN/training_checkpoints/best_ckpt_ema_mp0.tar
+python scripts/extract_ema_ckpt.py --ckpt $RUN/training_checkpoints/ckpt_mp0_v39.tar --out $OUT/ema_e40.tar
+# start: year and 6-hourly step (1092 = 1 October); 7,667 steps reach 31 December 2049; averages from 1 January 2045
 python -m torch.distributed.run --standalone --nproc_per_node=1 scripts/climate_rollout.py \
-    --run-dir $RUN --ckpt $EMA \
+    --run-dir $RUN --ckpt $OUT/ema_e40.tar \
     --start 2044 1092 --n-steps 7667 --score-start 2045 0 --member-id m00 \
-    --z3-hypso-levels 15,16,17 --dry-air-fix on \
-    --out $OUT/m00.nc
+    --z3-hypso-levels 15,16,17 --dry-air-fix on --out $OUT/m00.nc
 ```
 
-| argument | meaning |
-|---|---|
-| `--start 2044 1092` | the starting state: the year, and the 6-hourly step within it, counted from 1 January 00:00. Step 1092 is 1 October. |
-| `--n-steps 7667` | how many 6-hour steps to run: 7,667 reach 31 December 2049 |
-| `--score-start 2045 0` | the averages begin on 1 January 2045, so the first three months, while the simulation settles, are not counted |
-| `--member-id m00` | a label for this simulation, written into the file |
-| `--z3-hypso-levels 15,16,17` | the height fix: the heights of the three lowest levels are computed from temperature after every step |
-| `--dry-air-fix on` | the dry-air correction: the global dry-air mass is held fixed |
-
-- **Always pass both fixes for this model.** It was trained to rely on them, and the script refuses to run it without
-  the height fix.
-- Success is the line `CLIMATE_ROLLOUT_OK` in the log, not the exit code.
-- The data end in 2049. To run longer, use `thirty_year_test/thirty_year_rollout.py` with the same arguments: it
-  repeats the 2049 forcing every year after 2049. To judge a model, use the 30-year test in section 6.5, which runs
-  these simulations for you.
+Pass both fixes for this model; the script refuses it without the height fix. Success is the line
+`CLIMATE_ROLLOUT_OK` in the log, not the exit code. To run past 2049, use `thirty_year_test/thirty_year_rollout.py`
+with the same arguments.
 
 ### 6.3 Start a Fresh Training Run
 

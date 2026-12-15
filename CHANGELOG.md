@@ -162,11 +162,15 @@ Status"). Record each new measurement in the log below.
     it. Dry runs: the default reproduces 6.2's interactive example exactly (2044 frame 1092, 7,667 steps, averages
     from 2045, height fix 15,16,17). Compute-node test 8063301: `SIMULATION_OK`, 1,819 steps from 2049 into the
     repeated 2050 forcing with the height fix, 0.025 s per step (a 30-year simulation is about 20 minutes), saved
-    states written (518 MB). Restart test (same settings into the same directory): job 8063451.
-  - **The December model's epoch-40 averaged weights are ready to use:** `best_ckpt_ema_mp0.tar` in its
-    `training_checkpoints/` is bit-for-bit what `extract_ema_ckpt.py` makes from `ckpt_mp0_v39.tar` (job 8063333,
-    `EMA_EXTRACT_MATCH`, 87 tensors). README 6.2 gives its path; `submit_simulation.sh --ckpt` uses any `*ema*.tar`
-    as it is.
+    states written (518 MB). Restart test 8063451 (same settings into the same directory): attempt 2 kept the
+    finished simulation and printed `SIMULATION_OK` in under a minute.
+  - **Averaged (EMA) weights, for any run trained with EMA** (`"ema": {"enabled": true}` in `config.json`: 36 of
+    our 304 runs, every December-recipe run; the other 268 are benchmarks and scaling tests without it). Every epoch's
+    checkpoint holds them, and `best_ckpt_ema_mp0.tar` holds those of the epoch with the lowest validation loss. For
+    the December model that is epoch 40: bit-for-bit what `extract_ema_ckpt.py` makes from `ckpt_mp0_v39.tar` (job
+    8063333, `EMA_EXTRACT_MATCH`, 87 tensors). `submit_simulation.sh --epoch best` uses that file and names the epoch
+    from the run's log; a `*ema*.tar` `--ckpt` is used as it is; a run trained without EMA is refused unless
+    `--raw-weights`. README 6.2 is split into 6.2.1-6.2.4 (job, options, which weights, interactive) and shortened.
   - **Root cleanup (PR #35):** 46 superseded files removed from the repository root (20 handoffs and prompts, 17
     Pangu-era probe scripts with their helpers, 9 unreferenced files); all kept in tag
     `archive/root-before-cleanup-2026-12-15`.
