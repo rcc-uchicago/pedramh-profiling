@@ -19,7 +19,8 @@
 # Arguments:
 #   run_name: The name of the new run, made of letters, digits, dots, dashes and underscores. The run is written to
 #     /eagle/projects/lighthouse-uchicago/members/<you>/runs/makani_mn_scaling/e3sm_mn_scaling/<run_name>. The name
-#     must be new, because the launcher resumes any run whose directory already exists.
+#     must be new, because the launcher resumes any run whose directory already exists. With --resume it must instead
+#     be an existing run, which then continues from its last checkpoint.
 #
 # Outputs:
 #   A short summary of the run, then the job id and the line DECEMBER_MODEL_QUEUED on success, or a line starting with
@@ -66,7 +67,10 @@ Options:
   --member NAME          Your folder under members/, if it is not your user name (for example mehta5).
   --pack DIR             Training data (default: the December model's data, in the mehta5 directory).
   --venv DIR             Python environment (default: the December model's environment, in the mehta5 directory).
-  --extra LIST           Any other launcher settings, as NAME=value pairs separated by commas.
+  --extra LIST           Any other launcher settings, as NAME=value pairs separated by commas. A setting the
+                         recipe already has (for example LR=1.0E-3) replaces the recipe's value.
+  --resume               Continue an existing run from its last checkpoint, for example after its job hit
+                         the time limit. Pass the same options as when the run was first submitted.
 
 Examples:
   bash polaris/submit_december_model.sh december_rerun
@@ -74,6 +78,8 @@ Examples:
   bash polaris/submit_december_model.sh --epochs 60 --walltime 20:00:00 december_e60
   bash polaris/submit_december_model.sh --channels full --hide-inputs TMQ:PSL december_full_hide2
   bash polaris/submit_december_model.sh --channels ~/configs/my_channels.yaml december_my_channels
+  bash polaris/submit_december_model.sh --extra LR=1.0E-3,MULTISTEP=3 december_lr1e-3_ms3
+  bash polaris/submit_december_model.sh --resume --seed 2 december_seed2
 EOF
 }
 
@@ -126,7 +132,7 @@ build_settings() {
     "WARMUP_EPOCHS=3"    # first ramp the rate up linearly over 3 epochs ...
     "LR_START=0.01"      # ... starting from 1% of the peak, which is 2e-5
     # Checkpoints and weight averaging.
-    "CKPT_VERSIONS=250"  # keep every epoch's checkpoint (about 1.8 GB each), not only the last three
+    "CKPT_VERSIONS=250"  # keep every epoch's checkpoint (about 2.4 GB each), not only the last three
     "EMA=1"              # also keep a running average of the weights; these averaged weights are the ones we simulate
     "EMA_DECAY=0.9995"   # the average spans about 2,000 updates, roughly 1.5 epochs
     # The data and the channels.
@@ -151,9 +157,19 @@ build_settings() {
   if [ -n "${hide_inputs}" ]; then
     settings+=("INPUT_MASK_CHANNELS=${hide_inputs}")
   fi
-  # Add any other launcher settings exactly as given.
+  # Add any other launcher settings. One the recipe already has replaces the recipe's entry, so that qsub never sees
+  # the same name twice.
   if [ -n "${extra}" ]; then
-    settings+=("${extra}")
+    local extra_pairs pair i   # the --extra settings one by one, and an index into the recipe's entries
+    IFS=, read -r -a extra_pairs <<< "${extra}"
+    for pair in "${extra_pairs[@]}"; do
+      for i in "${!settings[@]}"; do
+        if [[ "${settings[i]}" == "${pair%%=*}="* ]]; then
+          unset 'settings[i]'
+        fi
+      done
+      settings+=("${pair}")
+    done
   fi
   # Join the entries with commas, which is the form qsub -v expects.
   local IFS=,
@@ -182,13 +198,15 @@ main() {
   venv="${SHARED_DIR}/conda-envs/sfno-venv"                  # the Python environment
   extra=""                  # any other launcher settings
   dry_run=0                 # 1 means print the command instead of submitting it
-  run_name=""               # the name of the new run, the one required argument
+  resume=0                  # 1 means continue an existing run instead of starting a new one
+  run_name=""               # the name of the run, the one required argument
 
   # Read the command line one option at a time. An option that takes a value consumes the next word as well.
   while [ $# -gt 0 ]; do
     case "$1" in
       -h|--help)    usage; exit 0 ;;
       -n|--dry-run) dry_run=1; shift ;;
+      --resume)     resume=1; shift ;;
       --epochs)      epochs="${2:?--epochs needs a number}"; shift 2 ;;
       --seed)        seed="${2:?--seed needs a number}"; shift 2 ;;
       --queue)       queue="${2:?--queue needs a queue name}"; shift 2 ;;
@@ -214,6 +232,18 @@ main() {
   [[ "${walltime}" =~ ^[0-9]+:[0-5][0-9]:[0-5][0-9]$ ]] || die "BAD_WALLTIME ${walltime} (use HH:MM:SS)"
   [ -r "${pack}/metadata/data.json" ] || die "PACK_NOT_READABLE ${pack}"
   [ -x "${venv}/bin/python" ] || die "VENV_NOT_FOUND ${venv}"
+  # Each --extra entry must be one NAME=value pair. The node count and the run name are fixed elsewhere: qsub asks for
+  # 4 nodes below, and the run name is the argument.
+  local pair           # one --extra entry
+  local extra_pairs=() # all of them
+  [ -z "${extra}" ] || IFS=, read -r -a extra_pairs <<< "${extra}"
+  for pair in "${extra_pairs[@]}"; do
+    [[ "${pair}" =~ ^[A-Z][A-Z0-9_]*=.+$ ]] || die "BAD_EXTRA '${pair}' (use NAME=value, separated by commas)"
+    case "${pair%%=*}" in
+      TARGET_NODES) die "EXTRA_NODES (the node count is fixed at 4; copy this script to change it)" ;;
+      RUN_NUM)      die "EXTRA_RUN_NUM (the run name is the script's argument)" ;;
+    esac
+  done
 
   # The makani_sfno directory, found from this script's own location, so the script works from any directory.
   local makani_dir
@@ -246,9 +276,16 @@ main() {
   source "${makani_dir}/../polaris_env.sh" > /dev/null
   [ -n "${MEMBER_ROOT:-}" ] || die "MEMBER_ROOT_UNSET (pass --member <your folder under members/>)"
 
-  # Refuse a name that is already taken: the launcher would resume that run instead of starting a new one.
+  # A new run needs a name that is not taken, because the launcher would resume that run instead of starting a new
+  # one. A resumed run needs the opposite: a run directory with checkpoints to continue from.
   local run_dir="${MEMBER_ROOT}/runs/makani_mn_scaling/e3sm_mn_scaling/${run_name}"
-  [ ! -e "${run_dir}" ] || die "RUN_DIR_EXISTS ${run_dir} (the launcher would resume it; choose a new name)"
+  if [ "${resume}" = 1 ]; then
+    compgen -G "${run_dir}/training_checkpoints/ckpt_mp0*.tar" > /dev/null \
+      || die "NOTHING_TO_RESUME ${run_dir} (no checkpoints in training_checkpoints/)"
+  else
+    [ ! -e "${run_dir}" ] \
+      || die "RUN_DIR_EXISTS ${run_dir} (choose a new name, or pass --resume to continue that run)"
+  fi
 
   # The full list of settings for this run.
   local settings
@@ -266,8 +303,13 @@ main() {
   )
 
   # Say what is about to happen, so the run can be checked before it waits in the queue.
-  echo "run:      ${run_dir}"
+  if [ "${resume}" = 1 ]; then
+    echo "run:      ${run_dir} (resumed from its last checkpoint)"
+  else
+    echo "run:      ${run_dir}"
+  fi
   echo "recipe:   December model, ${epochs} epochs, seed ${seed}, channels ${config_yaml}, hidden inputs ${hide_inputs:-none}"
+  echo "changed:  ${extra:-nothing else}"
   echo "data:     ${pack}"
   echo "python:   ${venv}"
   echo "queue:    ${queue}, 4 nodes, ${walltime}"

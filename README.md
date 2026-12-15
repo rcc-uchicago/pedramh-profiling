@@ -150,17 +150,20 @@ python -m torch.distributed.run --standalone --nproc_per_node=1 scripts/climate_
   repeats the 2049 forcing every year after 2049. To judge a model, use the 30-year test in section 6.5, which runs
   these simulations for you.
 
-### 6.3 Train the Same Model Again
+### 6.3 Start a Fresh Training Run
 
-The whole recipe is in [`makani_sfno/polaris/submit_december_model.sh`](makani_sfno/polaris/submit_december_model.sh),
-so a new run needs only a name. Anyone in the `lighthouse-uchicago` project can run it from their own clone:
+A fresh run starts from random weights and trains from scratch; it never loads another run's weights. The December
+model's whole recipe is in
+[`makani_sfno/polaris/submit_december_model.sh`](makani_sfno/polaris/submit_december_model.sh), so a new run needs
+only a name, and every change to the recipe is one option. Anyone in the `lighthouse-uchicago` project can run it from
+their own clone, on a login node (the script only checks the options and calls `qsub`):
 
 ```bash
 git clone git@github.com:rcc-uchicago/pedramh-profiling.git
 cd pedramh-profiling/makani_sfno
 bash polaris/submit_december_model.sh -h                       # every option, with its default
-bash polaris/submit_december_model.sh -n <new_run_name>        # check: print the qsub command without submitting
-bash polaris/submit_december_model.sh <new_run_name>           # submit
+bash polaris/submit_december_model.sh -n <new_run_name>        # check: print the summary and qsub command, submit nothing
+bash polaris/submit_december_model.sh <new_run_name>           # submit; prints the job id and DECEMBER_MODEL_QUEUED
 ```
 
 By default the script uses the December model's Python environment and training data, both read from
@@ -169,7 +172,16 @@ The run is written to the directory of whoever submits it:
 `/eagle/projects/lighthouse-uchicago/members/<you>/runs/makani_mn_scaling/e3sm_mn_scaling/<new_run_name>`. If your
 folder under `members/` is not your user name, add `--member <folder>`. The script refuses a name that already exists,
 because the launcher would resume that run instead of starting a new one, and it checks every option before
-submitting.
+submitting. The dry run (`-n`) prints the run directory, the recipe, what you changed, the data, the Python
+environment and the queue; read it before submitting.
+
+**Before submitting, check two costs.**
+- **Queue.** The default, `capacity`, runs one job at a time for the whole project, so your run blocks every other
+  member's `capacity` job until it ends. `--queue preemptable` allows up to 10 jobs per project, but its start time
+  depends on how busy Polaris is, and a running job can be stopped by a higher-priority one; it then restarts by
+  itself from its last checkpoint. Queue limits are in [`polaris_pbs_notes.md`](polaris_pbs_notes.md) §1b.
+- **Disk.** Every epoch's checkpoint is kept, about 2.4 GB each, so 40 epochs take about 95 GB. The project's Eagle
+  space is nearly full: check it with `lfs quota -p 11644 /lus/eagle` first.
 
 The options change one thing at a time and leave the rest of the recipe alone:
 
@@ -178,17 +190,55 @@ The options change one thing at a time and leave the rest of the recipe alone:
 | `--epochs N` | 40 | passes over the training years (two learning-rate cycles of 20) |
 | `--seed N` | 1 | the starting weights and the order of the training samples |
 | `--queue NAME` | `capacity` | the Polaris queue |
-| `--walltime HH:MM:SS` | `14:00:00` | the time limit; 40 epochs take about 7.7 hours |
+| `--walltime HH:MM:SS` | `14:00:00` | the time limit; 40 epochs took 7.7 hours and 60 epochs 12.4 hours, so allow about 0.21 hours per epoch plus an hour |
 | `--channels SET` | `nosoil` | `full` adds the two soil fields; or the path to your own config file, kept anywhere (section 6.4) |
 | `--hide-inputs A:B` | none | fields hidden from the inputs but still predicted (section 6.4) |
 | `--member NAME` | your user name | your folder under `members/` |
 | `--pack DIR`, `--venv DIR` | the December model's | other training data, or another Python environment |
-| `--extra LIST` | none | any other launcher setting, as `NAME=value` pairs separated by commas |
+| `--extra LIST` | none | any other launcher setting, as `NAME=value` pairs separated by commas; one the recipe already has replaces the recipe's value |
+| `--resume` | off | continue an existing run instead of starting a new one (see below) |
 
-For example, `bash polaris/submit_december_model.sh --seed 2 december_seed2` trains a second seed. Each setting in
-the script has a comment saying what it does. Success is the line `MAKANI_MN_SCALING_OK` in the job's log. The job
-may then sit idle at exit until its time limit; once the log shows the last checkpoint and the line
-`Total training time`, it is safe to cancel it with `qdel`.
+For example, `bash polaris/submit_december_model.sh --seed 2 december_seed2` trains a second seed. The settings most
+worth changing with `--extra` are below; each setting in the script has a comment saying what it does.
+
+| setting | December value | what it controls |
+|---|---|---|
+| `LR` | `2.0E-3` | the peak learning rate |
+| `SCHED_T0` | `20` | epochs per learning-rate cycle; choose `--epochs` as a multiple of it, so training ends at the bottom of a cycle |
+| `WARMUP_EPOCHS` | `3` | epochs over which the learning rate first ramps up |
+| `MULTISTEP` | `5` | model steps per training example, each fed its own prediction (5 steps = 30 hours) |
+| `LOCAL_BATCH` | `2` | samples per GPU; the global batch is 16 times this. More samples per GPU may not fit in memory |
+| `EMA_DECAY` | `0.9995` | how long the running average of the weights remembers (about 2,000 updates) |
+| `AMP_MODE` | `none` | the precision; models trained in bfloat16 were less stable in simulations |
+
+For example, `--extra LR=1.0E-3,MULTISTEP=3` changes both settings and keeps the rest. The node count is fixed at 4,
+and the script refuses `TARGET_NODES` in `--extra`; to change it, copy the script and change `TARGET_NODES` and the
+`select=4` line together. A copy of the script is also the way to keep a recipe of your own.
+
+**Follow the run.** The job's log is `makani_mn_scaling.o<job id>` in the `makani_sfno` directory you submitted from.
+It appears when the job starts, not when it is queued, and grows as the job runs:
+
+```bash
+qstat -u $USER                                                             # Q = waiting, R = running
+grep -E 'Epoch [0-9]+ summary|validation loss' makani_mn_scaling.o<job id> | tail -6
+```
+
+Each epoch ends with an `Epoch N summary` and its validation loss, for the raw weights and for their running average
+(EMA). The checkpoints are in the run directory's `training_checkpoints/`: `ckpt_mp0_v<N-1>.tar` after epoch N (the
+file numbers start at 0, so `v39` is epoch 40), plus `best_ckpt_mp0.tar` and `best_ckpt_ema_mp0.tar`, the epochs with
+the lowest validation loss. The run has finished when the log shows the last epoch's summary and the line
+`Total training time`. If the job then exits cleanly, the log ends with `MAKANI_MN_SCALING_OK`. Often it instead sits
+idle at exit until its time limit, and PBS reports exit status −29; the trained run is complete all the same. Once
+`Total training time` is in the log, it is safe to cancel the idle job with `qdel <job id>`.
+
+**If the job stops early.** After a node failure or a preemption, PBS restarts the job by itself and the run continues
+from its last checkpoint. If the job reaches its time limit before the last epoch, continue the run with `--resume`
+and the same options as the first submission, for example
+`bash polaris/submit_december_model.sh --resume --seed 2 december_seed2`. Training restarts from the last epoch's
+checkpoint, so only the unfinished epoch is repeated. `--resume` refuses a run with no checkpoints.
+
+When the run has finished, test it with the 30-year test (section 6.5):
+`bash thirty_year_test/submit_thirty_year_test.sh --run <new_run_name> <test_name>`.
 
 ### 6.4 Choosing Channels: All, Fewer, or Hidden Inputs
 

@@ -24,8 +24,8 @@ The full, plain-language account of every 30-year makani experiment is
   epoch 40) on 16 fields with none worse.
 - **In main:** the December-model code (#27), the finished ACE2 work (#28), the bprime probes (#30), all read-outs
   (#26) and the CPU-only PBS handoff (#31).
-- **Running:** second training runs with a new seed, 60 epochs. Job 8059774 is the December model and job 8059773
-  hides the four surface inputs. They test whether hiding the four surface inputs (TREFHT, RHREFHT, PSL, TMQ) is a real
+- **Second training runs with a new seed, 60 epochs:** job 8059773, which hides the four surface inputs, finished
+  training on 2026-12-15; job 8059774, the December model, waits on `capacity`. They test whether hiding the four surface inputs (TREFHT, RHREFHT, PSL, TMQ) is a real
   improvement. That model was the best over 30 years, but formally "not better" by a 0.09-point margin on 6-hour
   weather.
 - **Open questions:** see the overview's "Current Status".
@@ -153,6 +153,25 @@ Status"). Record each new measurement in the log below.
   val err 0.541) — so all four runnable models are green on 4 GPUs.
 
 ## Decisions / changes log
+
+- **2026-12-15 (30-year test tool validated; fresh-training section; seed-2 state)** —
+  - **`makani_sfno/thirty_year_test/` is verified.** The scorer check 8061462 reproduces the overview's row: the
+    December model vs the previous best gives −1.96%, 16 better / 0 worse / 83 no clear change, PS −4.4% (n.s.). The
+    end-to-end check 8062012 reruns the December checkpoint and matches its stored result exactly: +0.00%,
+    0 / 0 / 99, 8/8 runs stable, 33 minutes.
+  - **The first end-to-end attempt, 8061464, failed in 52 s at the smoke.** The PBS helper passed `--score-start 2045 0`
+    to the smoke run, which starts at 2049 frame 1400 (`ClimateDriverError: score_start ... is not after start`). The
+    scoring year is now an argument: 2050 for the smoke, as in the old `ez_node.sh`, and 2045 for the 8 runs.
+  - **README §6.3 is now "Start a Fresh Training Run":** queue and disk costs, the `--extra` settings worth changing,
+    following the log, the exit hang (status −29) and `--resume`.
+  - **`submit_december_model.sh`:** `--extra` now replaces a recipe setting it names, instead of passing the name to
+    qsub twice; it refuses `TARGET_NODES` and `RUN_NUM`. The new `--resume` continues an existing run from its newest
+    checkpoint (makani's `get_latest_checkpoint_version` picks it by modification time). Checked with dry runs only:
+    the default settings are unchanged (31), overrides replace, and each bad input stops with one ERROR line.
+  - **SD seed-2 (8059773) trained 60/60 epochs**: `Total training time` 44,590 s (12.4 h), validation loss 0.018116
+    (EMA 0.018116). It then hung at exit to the 14 h limit (status −29). **EZ seed-2 (8059774) moved from preemptable to
+    capacity** with `qmove`, which kept its eligible time. SD seed-2's 30-year tests at epochs 40 and 60, compared with
+    SD seed-1 at epoch 40, are submitted by `$MEMBER_ROOT/bench/sd_seed2_30yr/watch.sh` once a debug slot is free.
 
 - **2026-12-14 (branch/worktree cleanup, round 2)** —
   - **9 remote branches with unique work are archived as tags `archive/<branch>`** (pushed): stitch-g4e, t2-z3d2,
