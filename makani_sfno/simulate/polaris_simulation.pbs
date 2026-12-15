@@ -1,0 +1,122 @@
+#!/bin/bash -l
+#PBS -N makani_simulation
+#PBS -A lighthouse-uchicago
+#PBS -q debug
+#PBS -l select=1:system=polaris
+#PBS -l place=scatter
+#PBS -l filesystems=home:eagle
+#PBS -l walltime=01:00:00
+#PBS -r y
+#PBS -j oe
+# ============================================================================
+# One simulation of one makani-SFNO checkpoint, on one GPU: the averaged (EMA) weights are extracted, then the model
+# runs from a starting state in the E3SM data for the requested number of 6-hour steps. Past 2049, where the data end,
+# the 2049 forcing repeats every year. Submit it with simulate/submit_simulation.sh, which fills in the settings below
+# and checks them first; run that script with -h for the options.
+#
+# The job can be restarted (-r y): after a preemption or a node failure PBS runs it again from the top. A finished
+# simulation is kept; an unfinished one starts again from its first step (a simulation cannot resume partway).
+#
+# Settings (qsub -v):
+#   RUN_DIR       the training run directory (holds config.json)
+#   CKPT          the checkpoint to simulate
+#   NAME          the simulation's name, written into the file
+#   OUT_DIR       where everything is written
+#   EXTRACT_EMA   1 = simulate the averaged (EMA) weights stored in CKPT, as every result in the README did; 0 = CKPT
+#   START         the starting state, as YEAR:FRAME (FRAME = 6-hourly step within the year, from 1 January 00:00)
+#   N_STEPS       how many 6-hour steps to run
+#   SCORE_START   where the averages begin, as YEAR:FRAME
+#   HEIGHT_FIX    levels to recompute from temperature, separated by colons (15:16:17), or "off"
+#   DRY_AIR       on, off, or config (whatever the run's config says)
+#   SNAPSHOT      save the full state every this many steps (0 = never)
+#   ZONAL_MEAN    1 = also write zonal means
+#
+# Success: SIMULATION_OK, after the rollout's own CLIMATE_ROLLOUT_OK (or CLIMATE_ROLLOUT_TRUNCATED, when a field ran
+# away and the simulation stopped early; its file is written and is a result too). Failure: a line starting with ERROR.
+# ============================================================================
+
+cd "${PBS_O_WORKDIR}" || exit 2
+MAKANI_ROOT="$(cd "${PBS_O_WORKDIR}" && pwd)"
+if [ ! -d "${MAKANI_ROOT}/src/sfno_inference" ]; then
+    MAKANI_ROOT="$(cd "${PBS_O_WORKDIR}/.." && pwd)"
+fi
+REPO="$(cd "${MAKANI_ROOT}/.." && pwd)"
+
+# Env bootstrap copied verbatim from thirty_year_test/polaris_thirty_year_test.pbs (itself verbatim from
+# polaris/polaris_climate_run.pbs) -- module ordering differs per model on purpose (CLAUDE.md, "Writing a new
+# submission script"). The submit script passes POLARIS_SFNO_VENV and MAKANI_H5PY_OVERLAY, so another member's job
+# uses the same Python environment as ours.
+# shellcheck disable=SC1091
+source "${REPO}/polaris_env.sh" || exit 2
+# shellcheck disable=SC1091
+source "${MAKANI_ROOT}/polaris/polaris_makani_env.sh" || exit 2
+
+if [ ! -x "${SFNO_VENV}/bin/python" ]; then
+    echo "ERROR SFNO_VENV_MISSING: ${SFNO_VENV}"
+    exit 3
+fi
+# shellcheck disable=SC1091
+source "${SFNO_VENV}/bin/activate"
+export PYTHONNOUSERSITE=1
+export PYTHONPATH="${MAKANI_ROOT}/src:${PYTHONPATH:-}"
+export HDF5_USE_FILE_LOCKING=FALSE
+PY="${SFNO_VENV}/bin/python"
+# --- end of the verbatim block ---
+
+OUT="${OUT_DIR:?ERROR SIMULATION_NO_OUT_DIR}"
+LOGS="${OUT}/logs"
+SHA="$(cd "${REPO}" && git rev-parse --short=12 HEAD 2>/dev/null || echo unknown)"
+CPU=(env CUDA_VISIBLE_DEVICES="" OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1)
+export MAKANI_ROOT LONGROLL_LAST_YEAR=2049       # the last year with its own data file; later years reuse it
+mkdir -p "${LOGS}"
+T0=$(date +%s)
+el() { echo "t+$(( ($(date +%s) - T0) / 60 ))m"; }
+echo "$(date -Iseconds) PBS_JOBID=${PBS_JOBID} host=$(hostname)" >> "${OUT}/attempts.txt"
+
+echo "=== simulation ${NAME}: $(date -Iseconds) host=$(hostname) PBS_JOBID=${PBS_JOBID} sha=${SHA} ==="
+echo "run=${RUN_DIR}  ckpt=${CKPT}  ema=${EXTRACT_EMA}  height_fix=${HEIGHT_FIX}  dry_air=${DRY_AIR}"
+echo "start=${START}  n_steps=${N_STEPS}  score_start=${SCORE_START}  snapshot_every=${SNAPSHOT}  zonal_mean=${ZONAL_MEAN}"
+echo "out=${OUT}  attempt=$(wc -l < "${OUT}/attempts.txt")  python=${SFNO_VENV}  user=${USER}"
+
+# --- a simulation an earlier attempt of this job finished is kept ---
+if grep -qE '^CLIMATE_ROLLOUT_(OK|TRUNCATED)' "${OUT}/simulation.log" 2>/dev/null && [ -f "${OUT}/simulation.nc" ]; then
+    echo "kept the simulation an earlier attempt finished"
+    echo "SIMULATION_OK name=${NAME} out=${OUT}/simulation.nc ($(el))"
+    exit 0
+fi
+rm -rf "${OUT}/simulation.nc" "${OUT}/simulation.log" "${OUT}/years"
+
+# --- the weights ---
+WEIGHTS="${CKPT}"
+if [ "${EXTRACT_EMA}" = 1 ]; then
+    WEIGHTS="${OUT}/ema_weights.tar"
+    if ! "${CPU[@]}" "${PY}" "${MAKANI_ROOT}/scripts/extract_ema_ckpt.py" --ckpt "${CKPT}" --out "${WEIGHTS}" \
+            > "${LOGS}/ema_extract.log" 2>&1; then
+        echo "ERROR SIMULATION_EMA (see ${LOGS}/ema_extract.log)"; tail -5 "${LOGS}/ema_extract.log"; exit 4
+    fi
+    echo "averaged weights: $(grep -oE 'epoch=[0-9]+ iters=[0-9]+' "${LOGS}/ema_extract.log" | head -1) ($(el))"
+fi
+
+# --- the simulation ---
+FLAGS=(--dry-air-fix "${DRY_AIR}" --snapshot-every "${SNAPSHOT}")
+[ "${HEIGHT_FIX}" = off ] || FLAGS+=(--z3-hypso-levels "${HEIGHT_FIX//:/,}")
+[ "${ZONAL_MEAN}" = 1 ] && FLAGS+=(--zonal-mean)
+# START and SCORE_START hold YEAR:FRAME (qsub -v values cannot hold spaces); each becomes two arguments.
+CUDA_VISIBLE_DEVICES=0 "${PY}" -m torch.distributed.run --standalone --nproc_per_node=1 \
+    "${MAKANI_ROOT}/thirty_year_test/thirty_year_rollout.py" --run-dir "${RUN_DIR}" --ckpt "${WEIGHTS}" \
+    --start "${START%%:*}" "${START##*:}" --n-steps "${N_STEPS}" \
+    --score-start "${SCORE_START%%:*}" "${SCORE_START##*:}" --member-id "${NAME}" --chunk-len 40 \
+    --years-dir "${OUT}/years" --out "${OUT}/simulation.nc" --git-sha "${SHA}" "${FLAGS[@]}" \
+    > "${OUT}/simulation.log" 2>&1
+[ "${EXTRACT_EMA}" = 1 ] && rm -f "${WEIGHTS}"
+rm -rf "${OUT}/years"
+
+line=$(grep -E '^(CLIMATE_ROLLOUT_(OK|TRUNCATED)|ERROR)' "${OUT}/simulation.log" | tail -1)
+echo "simulation: ${line:0:160} ($(el))"
+if ! grep -qE '^CLIMATE_ROLLOUT_(OK|TRUNCATED)' "${OUT}/simulation.log" || [ ! -f "${OUT}/simulation.nc" ]; then
+    echo "ERROR SIMULATION_FAILED (see ${OUT}/simulation.log)"
+    grep -E '^(ERROR|Traceback|RuntimeError|ValueError)' "${OUT}/simulation.log" | tail -4
+    exit 1
+fi
+grep -E '^(Z3_HYPSO|LONGROLL_PERPETUAL)' "${OUT}/simulation.log" | sed -E 's/ lev_hpa=.*//; s/ -> .*//'
+echo "SIMULATION_OK name=${NAME} out=${OUT}/simulation.nc ($(el))"

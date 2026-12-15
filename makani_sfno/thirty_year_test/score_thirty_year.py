@@ -17,7 +17,7 @@ longroll_compare.paired and member_E, all_experiments.summary), so the numbers h
 
 Usage (on a compute node, in the makani Python environment):
     python score_thirty_year.py --selftest
-    python score_thirty_year.py --annual --rollout-dir DIR --name NAME --out-dir DIR [--delete-nc]
+    python score_thirty_year.py --annual --rollout-dir DIR --name NAME --out-dir DIR [--delete-nc] [--last-year Y]
     python score_thirty_year.py --compare --test-dir DIR --reference-dir DIR --out-dir DIR
 
 Outputs:
@@ -50,7 +50,7 @@ import score_window_protocol as swp  # noqa: E402
 DEFAULT_PACK = Path("/eagle/projects/lighthouse-uchicago/members/mehta5/data/e3sm_makani_alldata_production")
 N_RUNS = 8                                  # runs per test, one per start date
 FRAMES_PER_YEAR = 1460                      # 6-hourly frames in a 365-day year
-YEARS = tuple(range(2045, 2075))            # the scored years
+YEARS = tuple(range(2045, 2075))            # the scored years; --last-year extends them for longer simulations
 FINAL_DECADE = (2065, 2074)                 # the span every verdict is based on
 FIRST_YEARS = (2045, 2049)                  # the span when the forcing is still real, reported for information
 MIN_RUNS = 4                                # fewer complete runs than this and no confidence interval is given
@@ -68,6 +68,21 @@ SURFACE_NAMES = {"PS": "surface pressure", "PSL": "sea-level pressure", "TREFHT"
                  "TSOI_10CM": "soil temperature, top 10 cm"}
 LEVEL_NAMES = {"T": "temperature", "U": "east-west wind", "V": "north-south wind", "RELHUM": "relative humidity",
                "Z3": "height"}
+
+
+def set_last_year(last_year):
+    """Scores the years 2045 to last_year instead of 2045 to 2074, for simulations longer than 30 years.
+
+    --annual then writes one yearly map per year up to last_year. --compare stays on 2045-2074, the span its verdicts
+    and stored references use; horizons.py compares longer simulations.
+
+    Args:
+        last_year: The last simulated year, 2074 or later.
+    """
+    global YEARS
+    if last_year < 2074:
+        raise ValueError("LAST_YEAR %d is before 2074" % last_year)
+    YEARS = tuple(range(2045, last_year + 1))
 
 
 def field_name(code):
@@ -385,6 +400,9 @@ def run_compare(test_dir, ref_dir, out_dir, pack):
     Returns:
         0 on success, 1 on failure.
     """
+    if YEARS != tuple(range(2045, 2075)):
+        print("ERROR THIRTY_YEAR_COMPARE_SPAN --compare covers 2045-2074 only; use horizons.py for longer simulations")
+        return 1
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     res_t, runs_t, names_t, err_t, rep_t = load_test(test_dir, pack)
@@ -645,9 +663,12 @@ def main(argv=None):
     p.add_argument("--reference-dir", help="(--compare) the scored reference test, on the same start dates")
     p.add_argument("--out-dir", help="where the outputs go")
     p.add_argument("--pack", default=str(DEFAULT_PACK), help="the training data that defines the climate")
+    p.add_argument("--last-year", type=int, default=2074,
+                   help="(--annual) the last simulated year, for simulations longer than 30 years (default 2074)")
     a = p.parse_args(argv)
     if a.selftest:
         return selftest()
+    set_last_year(a.last_year)
     if a.annual and a.rollout_dir and a.name and a.out_dir:
         return run_annual(a.rollout_dir, a.name, a.out_dir, a.pack, a.delete_nc)
     if a.compare and a.test_dir and a.reference_dir and a.out_dir:

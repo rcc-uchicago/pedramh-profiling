@@ -154,6 +154,40 @@ Status"). Record each new measurement in the log below.
 
 ## Decisions / changes log
 
+- **2026-12-15 (later: inference as a job, 100-year tests, SD seed-2 read)** —
+  - **`makani_sfno/simulate/submit_simulation.sh`** submits one simulation of any checkpoint as a PBS job, so
+    inference no longer needs an interactive compute node. It takes calendar dates (`--start`, `--end` or `--steps`,
+    365-day calendar), reads the height fix from the run's config (a mismatch is refused), saves full states with
+    `--save-every`, sizes the time limit from the length and submits restartable (`-r y`). README 6.2 now leads with
+    it. Dry runs: the default reproduces 6.2's interactive example exactly (2044 frame 1092, 7,667 steps, averages
+    from 2045, height fix 15,16,17). Compute-node test 8063301: `SIMULATION_OK`, 1,819 steps from 2049 into the
+    repeated 2050 forcing with the height fix, 0.025 s per step (a 30-year simulation is about 20 minutes), saved
+    states written (518 MB). Restart test 8063451 (same settings into the same directory): attempt 2 kept the
+    finished simulation and printed `SIMULATION_OK` in under a minute.
+  - **Averaged (EMA) weights, for any run trained with EMA** (`"ema": {"enabled": true}` in `config.json`: 36 of
+    our 304 runs, every December-recipe run; the other 268 are benchmarks and scaling tests without it). Every epoch's
+    checkpoint holds them, and `best_ckpt_ema_mp0.tar` holds those of the epoch with the lowest validation loss. For
+    the December model that is epoch 40: bit-for-bit what `extract_ema_ckpt.py` makes from `ckpt_mp0_v39.tar` (job
+    8063333, `EMA_EXTRACT_MATCH`, 87 tensors). `submit_simulation.sh --epoch best` uses that file and names the epoch
+    from the run's log; a `*ema*.tar` `--ckpt` is used as it is; a run trained without EMA is refused unless
+    `--raw-weights`. README 6.2 is split into 6.2.1-6.2.4 (job, options, which weights, interactive) and shortened.
+  - **Root cleanup (PR #35):** 46 superseded files removed from the repository root (20 handoffs and prompts, 17
+    Pangu-era probe scripts with their helpers, 9 unreferenced files); all kept in tag
+    `archive/root-before-cleanup-2026-12-15`.
+  - **The 30-year test runs longer tests:** `--years N` (to 150); `horizons.py` reports each horizon (the decade
+    ending 30/60/75/100 years after 2044) against the 30-year decade, and pairs two models at every horizon. Every
+    job is now submitted `-r y` and keeps finished simulations and scoring on a restart. Validation 8063233
+    (`LONG_VALIDATE_OK`): both self-tests pass, and at the 30-year horizon `horizons.py` reproduces the December rerun
+    (+0.00%, 0 / 0 / 99) and SD seed-2 epoch 40 (+2.65%, 6 / 36 / 57) exactly. The 30-year default submits the same
+    settings as before, plus `-r y`.
+  - **100-year runs:** the December model and SD seed-1 epoch 40, one 100-year run each on preemptable (restartable),
+    then SD vs December at every horizon, submitted by `$MEMBER_ROOT/bench/long_rollouts/watch.sh`.
+  - **SD seed-2 30-year tests (8062174, 8062220), against SD seed-1 epoch 40, all runs stable:** epoch 40 +2.65%
+    (6 better / 36 worse / 57 no clear change); epoch 60 +4.23% (1 / 34 / 64). The worse fields move together
+    (heights, lower winds and temperatures, surface pressure). A new seed alone moves the result more than SD's
+    earlier gain over the December model (−1.8%), so that gain is not established; the confidence intervals cover
+    start dates, not training seeds. EZ seed-2 (8059774) was moved to capacity and is the deciding comparison.
+
 - **2026-12-15 (30-year test tool validated; fresh-training section; seed-2 state)** —
   - **`makani_sfno/thirty_year_test/` is verified.** The scorer check 8061462 reproduces the overview's row: the
     December model vs the previous best gives −1.96%, 16 better / 0 worse / 83 no clear change, PS −4.4% (n.s.). The
