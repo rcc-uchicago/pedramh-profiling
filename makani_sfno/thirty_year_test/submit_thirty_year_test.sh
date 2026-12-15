@@ -62,16 +62,23 @@ How to simulate:
   --dry-air on|off|config  The dry-air correction (default on); config = whatever the run's config says.
   --dates alt|std        The 8 start dates (default alt, the 15th of Oct/Jan/Apr/Jul in 2042-2044, used by the
                          December model); std = 1, 5, ..., 29 October 2044, used by the older models.
+  --years N              Simulate N years from 2045 (default 30). Longer tests (up to 150) are reported at
+                         several horizons instead of compared at 30 years; they need a longer queue.
+  --horizons LIST        (--years above 30) the horizons to report, in years (default 30,60,75,100, cut at N).
 
 What to compare with:
   --compare-to WHAT      december (default with alt dates), previous-best (the model before the December one),
-                         none, or the results directory of another 30-year test on the same start dates.
+                         none, or the results directory of another test on the same start dates. Longer tests
+                         default to none; given a reference, they are compared at every horizon it reached.
 
 The job:
   -h, --help             Show this help and exit.
   -n, --dry-run          Print the qsub command instead of submitting it.
-  --queue NAME           Polaris queue (default debug; the test takes about 50 minutes).
-  --walltime HH:MM:SS    Time limit (default 01:00:00, the debug queue's limit).
+  --queue NAME           Polaris queue (default debug; the 30-year test takes about 35 minutes). Longer tests do
+                         not fit the debug queues' 1-hour limit: use preemptable or capacity.
+  --walltime HH:MM:SS    Time limit (default 01:00:00 for 30 years, longer in proportion: 03:00:00 for 100).
+                         Every job is submitted restartable (-r y): after a preemption it runs again and keeps
+                         the simulations and scoring an earlier attempt finished.
   --keep-simulations     Keep the 8 simulation files (about 9.4 GB each). By default they are deleted once scored;
                          the yearly maps (about 0.8 GB per run) are always kept.
   --member NAME          Your folder under members/, if it is not your user name.
@@ -81,6 +88,7 @@ Examples:
   bash thirty_year_test/submit_thirty_year_test.sh december_check
   bash thirty_year_test/submit_thirty_year_test.sh --run my_new_run --epoch 40 my_new_run_e40
   bash thirty_year_test/submit_thirty_year_test.sh --run my_new_run --epoch 20 --compare-to none my_new_run_e20
+  bash thirty_year_test/submit_thirty_year_test.sh --years 100 --queue preemptable december_100yr
 EOF
 }
 
@@ -117,8 +125,10 @@ main() {
   local dry_air=on                 # the dry-air correction: on, off or config
   local dates=alt                  # the start dates: alt or std
   local compare_to=""              # what to compare with; empty means the default for the dates
+  local years=30                   # years simulated from 2045
+  local horizons=""                # (long tests) the horizons to report; empty means the default, cut at years
   local queue=debug                # the Polaris queue
-  local walltime=01:00:00          # the job's time limit
+  local walltime=""                # the job's time limit; empty means in proportion to the years
   local keep_nc=0                  # 1 = keep the simulation files
   local member=""                  # the member folder; empty means let polaris_env.sh find it
   local venv="${SHARED_DIR}/conda-envs/sfno-venv"   # the Python environment
@@ -137,6 +147,8 @@ main() {
       --height-fix)       height_fix="${2:?--height-fix needs levels or off}"; shift 2 ;;
       --dry-air)          dry_air="${2:?--dry-air needs on, off or config}"; shift 2 ;;
       --dates)            dates="${2:?--dates needs alt or std}"; shift 2 ;;
+      --years)            years="${2:?--years needs a number}"; shift 2 ;;
+      --horizons)         horizons="${2:?--horizons needs years separated by commas}"; shift 2 ;;
       --compare-to)       compare_to="${2:?--compare-to needs december, previous-best, none or a directory}"
                           shift 2 ;;
       --queue)            queue="${2:?--queue needs a queue name}"; shift 2 ;;
@@ -158,7 +170,37 @@ main() {
     || die "BAD_HEIGHT_FIX ${height_fix} (levels such as 15,16,17, or off)"
   [[ "${dry_air}" =~ ^(on|off|config)$ ]] || die "BAD_DRY_AIR ${dry_air} (on, off or config)"
   [[ "${dates}" =~ ^(alt|std)$ ]] || die "BAD_DATES ${dates} (alt or std)"
+  [[ "${years}" =~ ^[0-9]+$ ]] && [ "${years}" -ge 30 ] && [ "${years}" -le 150 ] \
+    || die "BAD_YEARS ${years} (30 to 150)"
+  local end_year=$((2044 + years))  # the last simulated year
+  # The horizons: the default ones that fit, plus the full length; each must be 10 to N years.
+  if [ "${years}" -gt 30 ]; then
+    if [ -z "${horizons}" ]; then
+      local h
+      for h in 30 60 75 100; do
+        if [ "${h}" -le "${years}" ]; then horizons+="${horizons:+,}${h}"; fi
+      done
+      if [[ ",${horizons}," != *",${years},"* ]]; then horizons+=",${years}"; fi
+    fi
+    [[ "${horizons}" =~ ^[0-9]+(,[0-9]+)*$ ]] || die "BAD_HORIZONS ${horizons} (years separated by commas)"
+    local hz
+    for hz in ${horizons//,/ }; do
+      [ "${hz}" -ge 10 ] && [ "${hz}" -le "${years}" ] || die "BAD_HORIZONS ${hz} (each 10 to ${years})"
+    done
+  else
+    [ -z "${horizons}" ] || die "HORIZONS_NEED_YEARS (--horizons is for --years above 30)"
+  fi
+  # The default time limit: the 30-year test took 33 minutes, about 1.07 minutes per simulated year plus 6, with
+  # half as much again kept in reserve, rounded up to whole hours (1 hour for 30 years, 3 for 100).
+  if [ -z "${walltime}" ]; then
+    walltime="$(printf '%02d:00:00' $(( ((107 * years / 100 + 6) * 3 / 2 + 59) / 60 )))"
+  fi
   [[ "${walltime}" =~ ^[0-9]+:[0-5][0-9]:[0-5][0-9]$ ]] || die "BAD_WALLTIME ${walltime} (use HH:MM:SS)"
+  local wh wm ws                   # the time limit's hours, minutes and seconds
+  IFS=: read -r wh wm ws <<< "${walltime}"
+  if [[ "${queue}" == debug* ]] && [ $((10#${wh} * 3600 + 10#${wm} * 60 + 10#${ws})) -gt 3600 ]; then
+    die "QUEUE_TOO_SHORT ${queue} allows 1 hour; ${years} years need ${walltime} (use --queue preemptable or capacity)"
+  fi
   [ -x "${venv}/bin/python" ] || die "VENV_NOT_FOUND ${venv}"
 
   # The makani_sfno directory, found from this script's own location, so the script works from any directory.
@@ -190,7 +232,15 @@ main() {
   [ -r "${ckpt}" ] || die "CKPT_NOT_FOUND ${ckpt}"
 
   # Choose the reference. The stored results are in the mehta5 directory; a comparison needs the same start dates.
-  [ -n "${compare_to}" ] || { [ "${dates}" = alt ] && compare_to=december || compare_to=previous-best; }
+  if [ -z "${compare_to}" ]; then
+    if [ "${years}" -gt 30 ]; then
+      compare_to=none
+    elif [ "${dates}" = alt ]; then
+      compare_to=december
+    else
+      compare_to=previous-best
+    fi
+  fi
   local reference                  # the reference's results directory, or none
   case "${compare_to}:${dates}" in
     december:alt)      reference="${STORED}/E-eq-hooktrain-e40N" ;;
@@ -220,6 +270,8 @@ main() {
     "DATES=${dates}"                         # the start dates
     "COMPARE_TO=${reference}"                # the reference's results, or none
     "KEEP_NC=${keep_nc}"                     # keep the simulation files (1) or delete them once scored (0)
+    "END_YEAR=${end_year}"                   # the last simulated year
+    "HORIZONS=${horizons//,/:}"              # (long tests) the horizons, with colons (qsub -v splits on commas)
     "PACK=${SHARED_DIR}/data/e3sm_makani_alldata_production"            # the data that define the climate
     "POLARIS_SFNO_VENV=${venv}"                                          # the Python environment
     "MAKANI_H5PY_OVERLAY=${SHARED_DIR}/conda-envs/makani-h5py-overlay"   # the h5py build that environment needs
@@ -235,6 +287,7 @@ main() {
   local cmd=(
     qsub
     -q "${queue}"                                  # the queue
+    -r y                                           # restartable: after a preemption PBS runs it again, and it resumes
     -l "walltime=${walltime}"                      # the time limit
     -o "${out_dir}/job.log"                        # the job's log, inside the results directory
     -v "${joined}"                                 # the settings above
@@ -245,8 +298,9 @@ main() {
   echo "test:      ${name} -> ${out_dir}"
   echo "weights:   ${ckpt} ($([ "${extract_ema}" = 1 ] && echo 'averaged (EMA)' || echo 'raw'))"
   echo "simulate:  height fix ${height_fix}, dry-air correction ${dry_air}, start dates ${dates}"
+  echo "years:     2045-${end_year} (${years})$([ "${years}" -gt 30 ] && echo ", reported at ${horizons} years")"
   echo "compare:   ${reference}"
-  echo "queue:     ${queue}, 1 node, ${walltime}"
+  echo "queue:     ${queue}, 1 node, ${walltime}, restartable"
 
   # In a dry run, show the command, quoted so that it can be pasted into a shell, and stop.
   if [ "${dry_run}" = 1 ]; then

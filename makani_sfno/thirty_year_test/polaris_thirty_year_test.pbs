@@ -6,12 +6,17 @@
 #PBS -l place=scatter
 #PBS -l filesystems=home:eagle
 #PBS -l walltime=01:00:00
-#PBS -r n
+#PBS -r y
 #PBS -j oe
 # ============================================================================
 # The 30-year test of one checkpoint, on one node: 8 simulations of 2045-2074, two per GPU, then the scoring and the
-# comparison with a reference model. Submit it with thirty_year_test/submit_thirty_year_test.sh, which fills in the
-# settings below and checks them first; run that script with -h for the options.
+# comparison with a reference model. With END_YEAR later than 2074 it is a long test instead (for example 2144 for
+# 100 years), reported at several horizons by horizons.py. Submit it with thirty_year_test/submit_thirty_year_test.sh,
+# which fills in the settings below and checks them first; run that script with -h for the options.
+#
+# The job can be restarted (-r y): after a preemption or a node failure PBS runs it again from the top, and it keeps
+# what the earlier attempt finished. Finished simulations are kept and unfinished ones start again from their first
+# step (a simulation cannot resume partway); finished scoring is kept. Each attempt adds a line to attempts.txt.
 #
 # Settings (qsub -v):
 #   RUN_DIR      the training run directory (holds config.json)
@@ -25,14 +30,18 @@
 #   COMPARE_TO   a scored test directory to compare with, on the same start dates, or "none"
 #   KEEP_NC      1 = keep the simulation files (about 9.4 GB each); 0 = delete them once scored
 #   PACK         the training data, whose statistics define the climate
+#   END_YEAR     the last simulated year (default 2074, the 30-year test; 2144 = 100 years)
+#   HORIZONS     (long tests) the horizons to report, in years, separated by colons (default 30:60:75:100)
 #
 # Steps and their success lines:
 #   self-test of the scorer                                   THIRTY_YEAR_SELFTEST_OK
+#   self-test of the horizon report (long tests)              HORIZONS_SELFTEST_OK
 #   averaged weights, when EXTRACT_EMA=1                      "source=... epoch=N" in logs/ema_extract.log
 #   a 200-step simulation across the 2049 -> 2050 repeat      CLIMATE_ROLLOUT_OK and LONGROLL_PERPETUAL
-#   8 simulations of 30 years                                 CLIMATE_ROLLOUT_OK (or _TRUNCATED, a result too)
+#   8 simulations to END_YEAR                                 CLIMATE_ROLLOUT_OK (or _TRUNCATED, a result too)
 #   yearly maps and results.json                              THIRTY_YEAR_ANNUAL_OK
-#   comparison, tables and figures                            THIRTY_YEAR_COMPARE_OK
+#   comparison, tables and figures (30-year tests)            THIRTY_YEAR_COMPARE_OK
+#   horizon report, compared with COMPARE_TO if given (long)  HORIZONS_OK
 # The job ends with THIRTY_YEAR_TEST_OK, or with a line starting with ERROR.
 # ============================================================================
 
@@ -72,10 +81,13 @@ CHUNK_LEN=40                                   # forcing frames read at a time (
 FPY=1460                                       # 6-hourly frames in a 365-day year
 CPU=(env CUDA_VISIBLE_DEVICES="" OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1)
 SHA="$(cd "${REPO}" && git rev-parse --short=12 HEAD 2>/dev/null || echo unknown)"
+END_YEAR="${END_YEAR:-2074}"                   # the last simulated year
+HORIZONS="${HORIZONS:-30:60:75:100}"           # (long tests) the horizons to report
 export MAKANI_ROOT LONGROLL_LAST_YEAR=2049
 mkdir -p "${ROLL}" "${LOGS}"
 T0=$(date +%s)
 el() { echo "t+$(( ($(date +%s) - T0) / 60 ))m"; }
+echo "$(date -Iseconds) PBS_JOBID=${PBS_JOBID} host=$(hostname)" >> "${OUT}/attempts.txt"
 
 # The start dates. Both sets give 8 runs; a comparison is only fair between tests on the same set.
 if [ "${DATES}" = std ]; then
@@ -91,6 +103,7 @@ FLAGS=(--dry-air-fix "${DRY_AIR}")
 echo "=== thirty_year_test ${NAME}: $(date -Iseconds) host=$(hostname) PBS_JOBID=${PBS_JOBID} sha=${SHA} ==="
 echo "run=${RUN_DIR}  ckpt=${CKPT}  ema=${EXTRACT_EMA}  height_fix=${HEIGHT_FIX}  dry_air=${DRY_AIR}  dates=${DATES}"
 echo "out=${OUT}  compare_to=${COMPARE_TO}  python=${SFNO_VENV}  user=${USER}"
+echo "years=2045-${END_YEAR}  attempt=$(wc -l < "${OUT}/attempts.txt")$([ "${END_YEAR}" -gt 2074 ] && echo "  horizons=${HORIZONS}")"
 lfs quota -p 11644 /lus/eagle 2>/dev/null | awk 'NR == 3 {printf "eagle project quota: %.2f of %.2f TB used\n", $2 / 1e9, $3 / 1e9}'
 
 # --- self-test of the scorer, before any GPU time is spent ---
@@ -98,10 +111,39 @@ lfs quota -p 11644 /lus/eagle 2>/dev/null | awk 'NR == 3 {printf "eagle project 
 t=$(grep -E '^(THIRTY_YEAR_SELFTEST_OK|ERROR)' "${LOGS}/selftest.log" | tail -1)
 echo "self-test: ${t:-no token} ($(el))"
 [ "${t}" = THIRTY_YEAR_SELFTEST_OK ] || { echo "ERROR THIRTY_YEAR_SELFTEST"; tail -8 "${LOGS}/selftest.log"; exit 1; }
+if [ "${END_YEAR}" -gt 2074 ]; then
+    "${CPU[@]}" "${PY}" "${TT}/horizons.py" --selftest > "${LOGS}/horizons_selftest.log" 2>&1
+    t=$(grep -E '^(HORIZONS_SELFTEST_OK|ERROR)' "${LOGS}/horizons_selftest.log" | tail -1)
+    echo "horizon self-test: ${t:-no token} ($(el))"
+    [ "${t}" = HORIZONS_SELFTEST_OK ] || { echo "ERROR HORIZONS_SELFTEST"; tail -8 "${LOGS}/horizons_selftest.log"
+                                           exit 1; }
+fi
+
+# --- what an earlier attempt of this job already finished ---
+# Scoring is finished when results.json and all 8 yearly-map files exist (the simulation files may be deleted by then).
+# A simulation is finished when its log says so and its file exists; any other is started again from its first step.
+scored=0
+if [ -f "${OUT}/results.json" ] && [ "$(ls "${OUT}/annual/annual_${NAME}"??.npy 2>/dev/null | wc -l)" -eq 8 ]; then
+    scored=1
+    echo "scoring already finished by an earlier attempt; skipping the simulations"
+fi
+TODO=()                                        # indices of the simulations still to run
+for ((i = 0; i < 8; i++)); do
+    tag="${NAME}$(printf '%02d' "${i}")"
+    if [ "${scored}" = 1 ]; then
+        continue
+    elif grep -qE '^CLIMATE_ROLLOUT_(OK|TRUNCATED)' "${ROLL}/member_${tag}.log" 2>/dev/null \
+            && [ -f "${ROLL}/member_${tag}.nc" ]; then
+        echo "kept ${tag} from an earlier attempt"
+    else
+        rm -rf "${ROLL}/member_${tag}.nc" "${ROLL}/member_${tag}.log" "${ROLL}/years/${tag}"
+        TODO+=("${i}")
+    fi
+done
 
 # --- the weights ---
 WEIGHTS="${CKPT}"
-if [ "${EXTRACT_EMA}" = 1 ]; then
+if [ "${EXTRACT_EMA}" = 1 ] && [ "${#TODO[@]}" -gt 0 ]; then
     WEIGHTS="${ROLL}/ema_${NAME}.tar"
     if ! "${CPU[@]}" "${PY}" "${MAKANI_ROOT}/scripts/extract_ema_ckpt.py" --ckpt "${CKPT}" --out "${WEIGHTS}" \
             > "${LOGS}/ema_extract.log" 2>&1; then
@@ -119,24 +161,27 @@ rollout() {  # name gpu start_year start_frame n_steps score_year out log
 
 # --- a short simulation across the 2049 -> 2050 repeat, to fail in minutes rather than in an hour ---
 # (scored from 2050: the driver requires the scoring start to come after the simulation start)
-mkdir -p "${ROLL}/smoke"
-rollout SMOKE 0 2049 1400 200 2050 "${ROLL}/smoke/member_SMOKE.nc" "${LOGS}/smoke.log"
-if grep -q '^CLIMATE_ROLLOUT_OK' "${LOGS}/smoke.log" && grep -q '^LONGROLL_PERPETUAL' "${LOGS}/smoke.log"; then
-    echo "smoke: $(grep -oE 'dry_air_fix=[01]' "${LOGS}/smoke.log" | head -1)" \
-         "$(grep -E '^Z3_HYPSO' "${LOGS}/smoke.log" | sed -E 's/ lev_hpa=.*//' || true) ($(el))"
+if [ "${#TODO[@]}" -gt 0 ]; then
     rm -rf "${ROLL}/smoke" "${ROLL}/years/SMOKE"
-else
-    echo "ERROR THIRTY_YEAR_SMOKE (see ${LOGS}/smoke.log)"
-    grep -E '^(ERROR|CLIMATE|LONGROLL|Traceback|RuntimeError|ValueError)' "${LOGS}/smoke.log" | tail -6
-    exit 1
+    mkdir -p "${ROLL}/smoke"
+    rollout SMOKE 0 2049 1400 200 2050 "${ROLL}/smoke/member_SMOKE.nc" "${LOGS}/smoke.log"
+    if grep -q '^CLIMATE_ROLLOUT_OK' "${LOGS}/smoke.log" && grep -q '^LONGROLL_PERPETUAL' "${LOGS}/smoke.log"; then
+        echo "smoke: $(grep -oE 'dry_air_fix=[01]' "${LOGS}/smoke.log" | head -1)" \
+             "$(grep -E '^Z3_HYPSO' "${LOGS}/smoke.log" | sed -E 's/ lev_hpa=.*//' || true) ($(el))"
+        rm -rf "${ROLL}/smoke" "${ROLL}/years/SMOKE"
+    else
+        echo "ERROR THIRTY_YEAR_SMOKE (see ${LOGS}/smoke.log)"
+        grep -E '^(ERROR|CLIMATE|LONGROLL|Traceback|RuntimeError|ValueError)' "${LOGS}/smoke.log" | tail -6
+        exit 1
+    fi
 fi
 
-# --- the 8 simulations, two per GPU, each to 31 December 2074 ---
+# --- the 8 simulations, two per GPU, each to 31 December of END_YEAR ---
 declare -A PIDS=()
-for ((i = 0; i < 8; i++)); do
+for i in "${TODO[@]}"; do
     y=${YEARS[$i]}
     f=${FRAMES[$i]}
-    n=$(( (FPY - f) + FPY * (2074 - y) - 1 ))
+    n=$(( (FPY - f) + FPY * (END_YEAR - y) - 1 ))
     tag="${NAME}$(printf '%02d' "${i}")"
     rollout "${tag}" $((i % 4)) "${y}" "${f}" "${n}" 2045 "${ROLL}/member_${tag}.nc" "${ROLL}/member_${tag}.log" &
     PIDS[$tag]=$!
@@ -152,18 +197,36 @@ for tag in $(printf '%s\n' "${!PIDS[@]}" | sort); do
         echo "ERROR THIRTY_YEAR_RUN ${tag} (see ${ROLL}/member_${tag}.log)"; ok=0
     fi
 done
-[ "${EXTRACT_EMA}" = 1 ] && rm -f "${WEIGHTS}"
+[ "${EXTRACT_EMA}" = 1 ] && [ "${#TODO[@]}" -gt 0 ] && rm -f "${WEIGHTS}"
 rm -rf "${ROLL}/years"
 [ "${ok}" -eq 1 ] || { echo "ERROR THIRTY_YEAR_RUNS"; exit 1; }
 
 # --- yearly maps and results.json ---
-DEL=(--delete-nc)
-[ "${KEEP_NC}" = 1 ] && DEL=()
-"${CPU[@]}" "${PY}" "${TT}/score_thirty_year.py" --annual --rollout-dir "${ROLL}" --name "${NAME}" --out-dir "${OUT}" \
-    --pack "${PACK}" "${DEL[@]}" > "${LOGS}/annual.log" 2>&1
-AN=$(grep -E '^(THIRTY_YEAR_ANNUAL_OK|ERROR)' "${LOGS}/annual.log" | tail -1)
-echo "scoring: ${AN:-no token} ($(el))"
-[[ "${AN}" == THIRTY_YEAR_ANNUAL_OK* ]] || { echo "ERROR THIRTY_YEAR_ANNUAL"; tail -8 "${LOGS}/annual.log"; exit 1; }
+if [ "${scored}" = 0 ]; then
+    DEL=(--delete-nc)
+    [ "${KEEP_NC}" = 1 ] && DEL=()
+    "${CPU[@]}" "${PY}" "${TT}/score_thirty_year.py" --annual --rollout-dir "${ROLL}" --name "${NAME}" \
+        --out-dir "${OUT}" --pack "${PACK}" --last-year "${END_YEAR}" "${DEL[@]}" > "${LOGS}/annual.log" 2>&1
+    AN=$(grep -E '^(THIRTY_YEAR_ANNUAL_OK|ERROR)' "${LOGS}/annual.log" | tail -1)
+    echo "scoring: ${AN:-no token} ($(el))"
+    [[ "${AN}" == THIRTY_YEAR_ANNUAL_OK* ]] || { echo "ERROR THIRTY_YEAR_ANNUAL"; tail -8 "${LOGS}/annual.log"
+                                                 exit 1; }
+fi
+
+# --- long tests: the horizon report, compared with COMPARE_TO when given ---
+if [ "${END_YEAR}" -gt 2074 ]; then
+    REF=()
+    [ "${COMPARE_TO}" = none ] || REF=(--reference-dir "${COMPARE_TO}")
+    "${CPU[@]}" "${PY}" "${TT}/horizons.py" --test-dir "${OUT}" "${REF[@]}" --horizons "${HORIZONS//:/,}" \
+        --out-dir "${OUT}/horizons" --pack "${PACK}" > "${LOGS}/horizons.log" 2>&1
+    grep -E '^(horizon |stability:)' "${LOGS}/horizons.log"
+    HZ=$(grep -E '^(HORIZONS_OK|ERROR)' "${LOGS}/horizons.log" | tail -1)
+    [[ "${HZ}" == HORIZONS_OK* ]] || { echo "ERROR HORIZONS (see ${LOGS}/horizons.log)"; tail -8 "${LOGS}/horizons.log"
+                                       exit 1; }
+    echo "horizons: ${HZ}"
+    echo "THIRTY_YEAR_TEST_OK name=${NAME} years=2045-${END_YEAR} out=${OUT} ($(el))"
+    exit 0
+fi
 
 # --- the comparison ---
 CMP="skipped (COMPARE_TO=none)"

@@ -354,6 +354,13 @@ for models trained without it. The 8 simulation files (about 9.4 GB each) are de
 `--keep-simulations`. The scoring uses the same arithmetic as the overview: compared with the previous best, the
 December model's stored result gives exactly the overview's numbers.
 
+**Longer tests.** `--years N` (up to 150) runs the same 8 simulations for N years instead of 30, for example
+`--years 100 --queue preemptable` to 2144; a 100-year test takes about 2 hours, too long for the debug queues. It is
+reported at horizons rather than compared at 30 years: each horizon is the decade ending 30, 60, 75 and 100 years
+after 2044, and `horizons/horizons.md` shows, for every field, how its error changed since the 30-year decade, and
+whether the runs stayed stable. Given `--compare-to` another test, the two are also compared at every horizon both
+reached.
+
 ## 7. Contributing
 
 `main` is protected: changes go in by pull request, with one review. Work on a branch:
