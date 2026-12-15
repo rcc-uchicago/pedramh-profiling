@@ -1505,7 +1505,8 @@ largest owner is not a single Python line but two, contributing equally — 20.0
 population apiece, which would drop them below row 2 individually.
 
 **A tool bug found while confirming these numbers, worth recording because it produced
-confident nonsense.** `attrib_copies.py` originally chose its callchain table by *id
+confident nonsense.** `attrib_copies.py` (archived with its test and the profiling PBS scripts in tag
+`archive/root-before-cleanup-2026-12-15`) originally chose its callchain table by *id
 overlap*. On a real capture that is worthless: **every `*_CALLCHAINS` table numbers its own
 chains from 1**, so `CUDA_CALLCHAINS`, `OSRT_CALLCHAINS` and `SAMPLING_CALLCHAINS` all
 contain ids `1..N`, all overlap any sample 100%, and the tie broke on set-iteration order —

@@ -306,7 +306,7 @@ Live status is **CHANGELOG.md** (status table + smoke matrix), not here.
   executed), blocked on the ERA5 stage.
 - [ ] **Clear the E3SM data prep for the full conversion** — 4 open converter
   defects + 5 open decisions (jesswan/us — one is ours:
-  `polaris_data_prep_decisions.md`): `polaris_data_prep_handoff_prompt.md`;
+  `polaris_data_prep_decisions.md`): `polaris_data_prep_handoff_prompt.md` (archived in tag `archive/root-before-cleanup-2026-12-15`);
   measured variable reference + risks R1–R12: `polaris_e3sm_variable_reference.md`;
   training impact: `data_for_training.md`. makani's converter is unaudited.
   Channel contract (2026-07-16): all three E3SM pipelines read the same
