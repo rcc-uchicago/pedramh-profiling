@@ -156,8 +156,9 @@ Status"). Record each new measurement in the log below.
 
 - **2026-12-16 (long-horizon stability of the 100-year runs: study 11)** —
   - The user asked for statistics beyond "stable": confidence intervals, standard errors, when stability stops, and
-    which fields go first. Pre-registered (`tables/11_long_horizon_stability/PREREG.md`, sha256 at 20:09Z) and run by
+    which fields go first. Pre-registered (sha256 at 20:09Z) and run by
     `makani_sfno/thirty_year_test/long_stability.py` (debug 8067916, rerun 8068008 for figures; identical numbers).
+    Everything is in one folder: [`makani_sfno/docs/2026-12-17-long-stability/`](makani_sfno/docs/2026-12-17-long-stability/README.md).
   - **Positive control passes:** the slow-field-weights model without the height fix (30 years) drifts in every field
     (error +1564% per century at the median; 2-m temperature, column water vapour and lowest-level temperature drift up,
     onsets in 8/8 runs).

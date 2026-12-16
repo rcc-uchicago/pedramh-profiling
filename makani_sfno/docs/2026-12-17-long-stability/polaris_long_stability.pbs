@@ -1,0 +1,33 @@
+#!/bin/bash -l
+#PBS -N long_stability
+#PBS -A lighthouse-uchicago
+#PBS -q debug
+#PBS -l select=1:system=polaris
+#PBS -l place=scatter
+#PBS -l filesystems=home:eagle
+#PBS -l walltime=00:45:00
+#PBS -r n
+#PBS -j oe
+# ============================================================================
+# Long-horizon stability of the 100-year runs (PREREG.md in this folder, 2026-12-16): the December model and SD seed 1
+# (100 years each), BP16 as the positive control (30 years), SD compared with December run by run. CPU only: reads the
+# yearly maps of 24 runs. Self-test first. Ends with LONG_STABILITY_OK, or a line starting with ERROR.
+# Submit from the analysis tree's makani_sfno/:  qsub -o <this dir>/ <this dir>/polaris_long_stability.pbs
+# ============================================================================
+cd "${PBS_O_WORKDIR}" || exit 2
+source "${PBS_O_WORKDIR}/polaris/polaris_makani_env.sh" || exit 3     # sources ../polaris_env.sh itself
+source "${SFNO_VENV}/bin/activate"
+export PYTHONNOUSERSITE=1 CUDA_VISIBLE_DEVICES=""
+D=/eagle/projects/lighthouse-uchicago/members/mehta5/runs/makani_eval
+OUT="${D}/thirty_year_tests/stability_100yr_2026-12-16"
+echo "=== long_stability $(date -Iseconds) host=$(hostname) env=${MAKANI_ENV_SOURCE} ==="
+sha256sum -c "${OUT}/PREREG.sha256" 2>/dev/null | head -1
+python thirty_year_test/long_stability.py --selftest || exit 1
+python thirty_year_test/long_stability.py \
+    --model december="${D}/thirty_year_tests/december_100yr" \
+    --model sd="${D}/thirty_year_tests/sd_seed1_e40_100yr" \
+    --control bp16="${D}/longroll_2026-11-11/BP16" \
+    --compare december,sd \
+    --truth "${D}/window_truth/truth_annual_gm_2015_2047_stride1.npz" \
+    --out-dir "${OUT}"
+echo "=== long_stability done $(date -Iseconds) ==="

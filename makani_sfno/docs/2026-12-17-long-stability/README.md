@@ -1,6 +1,6 @@
 # Study 11 — How Long Do the Simulations Stay Stable?
 
-[Back to the overview](../README.md)
+[Back to the experiments overview](../2026-12-14_experiments_overview/README.md) (this is its study 11)
 
 ## The Question
 
@@ -12,7 +12,7 @@ We ran the **December model** and the December model with the **four surface var
 
 As a check on the method, we also analysed a model we already knew drifts: the **slow-field loss weights model** (dry-air constraint in training, no height fix, epoch 16; study 8), whose 30-year simulations warm and moisten without limit. Any test that calls the December models stable has to flag that one.
 
-The tests and their thresholds were written down before any number was computed ([`PREREG.md`](../tables/11_long_horizon_stability/PREREG.md)). Each simulation counts once, so every interval below is across 8 simulations, and counts over the 99 fields are corrected for testing many fields at once (Benjamini–Hochberg).
+The tests and their thresholds were written down before any number was computed ([`PREREG.md`](PREREG.md)). Each simulation counts once, so every interval below is across 8 simulations, and counts over the 99 fields are corrected for testing many fields at once (Benjamini–Hochberg).
 
 ## Results
 
@@ -51,7 +51,7 @@ The method passes its own check: it flags every field of the control model, whos
 
 Against that, neither December model drifts. No field of either model drifts up or down, in its error or its climate. The climate is stable in 99 of 99 fields for the December model and 97 for the hidden-inputs model; the error is stable in 74 and 67 fields, and the rest are inconclusive, mostly stratospheric winds and temperatures whose year-to-year swings leave wide intervals. With 8 of 8 simulations finishing, the chance that a simulation of either model fails within 100 years is below 37% at 95% confidence: 8 simulations cannot rule out more than that.
 
-![Climate drift](../figures/11_climate_drift_by_field.png)
+![Climate drift](figures/climate_drift_by_field.png)
 
 *Figure 1. The climate drift of every field, with its 95% interval; the shaded band is the stable range. Grey is stable and orange inconclusive.*
 
@@ -67,7 +67,7 @@ Against that, neither December model drifts. No field of either model drifts up 
 
 **Table 3.** Key fields: the mean trend across the 8 simulations and its 95% interval.
 
-![December model, key fields](../figures/11_global_mean_by_year_december.png)
+![December model, key fields](figures/global_mean_by_year_december.png)
 
 *Figure 2. The December model's annual global mean of six key fields in each simulation (thin lines) and their median (thick), against E3SM's 2015–2044 mean ±2 and ±3 σ (grey bands). The orange band is 2050–59.*
 
@@ -93,7 +93,7 @@ The fields that moved furthest from their 2050–59 level, the ones to watch in 
 
 They are almost all stratospheric temperatures and winds (levels 0–5) plus sea-level pressure. The stratosphere is also where the overview already cautions that the climate score is least reliable.
 
-![Largest departure per field and simulation](../figures/11_max_z_heatmap.png)
+![Largest departure per field and simulation](figures/max_z_heatmap.png)
 
 *Figure 3. The largest departure of each field's annual global mean from its 2050–59 level, in each simulation (σ = E3SM's year-to-year standard deviation); dots mark onsets. The control model, on the right, saturates.*
 
@@ -103,7 +103,7 @@ We also looked for the early-warning signs that precede many instabilities: a ri
 
 Run by run, the hidden-inputs model's error drifts less than the December model's in 2 fields and more in 1, with no clear difference in 96. Its climate drifts less in 10 fields (temperatures at levels 11–14 and heights at levels 8–13) and more in 3 (north-south winds at levels 3 and 6, height at level 0), with no clear difference in 86.
 
-![Comparison](../figures/11_compare_sd_vs_december.png)
+![Comparison](figures/compare_sd_vs_december.png)
 
 *Figure 4. The hidden-inputs model minus the December model, field by field: error drift (left) and the size of the climate drift (right). Left of zero, the hidden-inputs model drifts less.*
 
@@ -113,4 +113,24 @@ We tried it because a 30-year test cannot see a slow drift, and a model meant fo
 
 Two limits remain. Eight simulations per model can only bound the failure rate (below 37%), not rule out rare failures. And the hidden-inputs model's small advantage over the December model is within the spread between two training runs of the same recipe (study 10), so this study does not decide between them.
 
-The numbers for every field, with standard errors and intervals: [`11_stability_by_field.csv`](../tables/11_long_horizon_stability/11_stability_by_field.csv). The analysis: `makani_sfno/thirty_year_test/long_stability.py`; the 100-year simulations: `submit_thirty_year_test.sh --years 100`.
+The numbers for every field, with standard errors and intervals: [`stability_by_field.csv`](stability_by_field.csv). The analysis: `makani_sfno/thirty_year_test/long_stability.py`; the 100-year simulations: `submit_thirty_year_test.sh --years 100`.
+
+## Files in this folder
+
+| file | what it is |
+|---|---|
+| [`PREREG.md`](PREREG.md) | the tests and thresholds, written before any number was computed |
+| [`stability_by_field.csv`](stability_by_field.csv) | every field of every model: trends, standard errors, intervals, verdicts, onsets |
+| [`summary.md`](summary.md) | the analysis job's own summary |
+| [`polaris_long_stability.pbs`](polaris_long_stability.pbs) | the job that ran the analysis (debug queue, about 10 minutes) |
+| [`figures/climate_drift_by_field.png`](figures/climate_drift_by_field.png) | Figure 1: climate drift per field, both models |
+| [`figures/error_drift_by_field.png`](figures/error_drift_by_field.png) | error drift per field, both models |
+| [`figures/global_mean_by_year_december.png`](figures/global_mean_by_year_december.png) | Figure 2: key fields year by year, December model |
+| [`figures/global_mean_by_year_sd.png`](figures/global_mean_by_year_sd.png) | the same, four surface variables hidden |
+| [`figures/global_mean_by_year_bp16.png`](figures/global_mean_by_year_bp16.png) | the same, the control model (30 years) |
+| [`figures/max_z_heatmap.png`](figures/max_z_heatmap.png) | Figure 3: largest departure per field and simulation |
+| [`figures/early_warning_december.png`](figures/early_warning_december.png) | rolling variance and year-to-year correlation, December model |
+| [`figures/early_warning_sd.png`](figures/early_warning_sd.png) | the same, four surface variables hidden |
+| [`figures/compare_sd_vs_december.png`](figures/compare_sd_vs_december.png) | Figure 4: the two models compared |
+
+The full result file (`stability.json`) stays with the run, in `runs/makani_eval/thirty_year_tests/stability_100yr_2026-12-16/`.
