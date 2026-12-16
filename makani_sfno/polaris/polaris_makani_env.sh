@@ -51,10 +51,18 @@
 MAKANI_ENV_SOURCE="unset"
 _mk_env_fail=0
 
+# polaris_env.sh sits at the top of the repository, two levels above this file. If the caller has not sourced it,
+# source it here, so this file works from any directory. If MEMBER_ROOT is still unset, stop: every path below is
+# built on it, and without it they would point at the filesystem root.
 if [ -z "${MEMBER_ROOT:-}" ]; then
-    echo "ERROR MAKANI_ENV_NO_MEMBER_ROOT: source polaris_env.sh BEFORE this file."
-    echo "  Without it the mpi shim dir and the h5py overlay would land in \$HOME."
-    _mk_env_fail=1
+    _mk_repo_env="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." 2>/dev/null && pwd)/polaris_env.sh"
+    # shellcheck disable=SC1090
+    [ -r "${_mk_repo_env}" ] && source "${_mk_repo_env}" > /dev/null
+fi
+if [ -z "${MEMBER_ROOT:-}" ] || [ ! -d "${MEMBER_ROOT}" ]; then
+    echo "ERROR MAKANI_ENV_NO_MEMBER_ROOT: MEMBER_ROOT '${MEMBER_ROOT:-}' is not an existing folder (after ${_mk_repo_env:-polaris_env.sh})."
+    echo "  Set POLARIS_MEMBER=<your folder under members/> and source polaris_env.sh, then this file."
+    return 1 2>/dev/null || exit 1
 fi
 
 module use /soft/modulefiles 2>/dev/null

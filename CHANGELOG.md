@@ -185,6 +185,13 @@ Status"). Record each new measurement in the log below.
     says to use a bash login shell on a Polaris node. Checked on a login node: normal path unchanged
     (`module-conda`, silent), a failing `module load conda` shows Lmod's message and falls back, no `module` names
     itself.
+  - **`polaris_makani_env.sh` works from any directory.** Sourced alone (without `polaris_env.sh` first, e.g. from
+    `members/<you>/`), it printed `MAKANI_ENV_NO_MEMBER_ROOT` and then carried on with an empty `MEMBER_ROOT`, trying
+    to create `/lib-shims` (the user's reproduction, 2026-12-16). It now sources `polaris_env.sh` from its own
+    location when `MEMBER_ROOT` is unset, and stops (`return 1`) when `MEMBER_ROOT` is still not an existing folder,
+    so it never builds paths on an empty or mistyped member folder. Checked on a login node: from `members/mehta5`,
+    from `/tmp` and in the README order it loads (`module-conda`, rc 0); a non-existent member folder stops with the
+    error and creates nothing; the earlier three checks are unchanged.
   - **The 30-year test runs longer tests:** `--years N` (to 150); `horizons.py` reports each horizon (the decade
     ending 30/60/75/100 years after 2044) against the 30-year decade, and pairs two models at every horizon. Every
     job is now submitted `-r y` and keeps finished simulations and scoring on a restart. Validation 8063233

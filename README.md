@@ -57,13 +57,15 @@ There is no installable package. Everything runs inside a PBS job, or an interac
 never on a login node:
 
 ```bash
+cd pedramh-profiling                               # the top of your clone
 source polaris_env.sh                              # cluster paths
 source makani_sfno/polaris/polaris_makani_env.sh   # makani settings, defines $SFNO_VENV
 source "$SFNO_VENV/bin/activate"                   # the makani virtual environment
 ```
 
 Run them in bash on a Polaris node, in a login shell (an interactive session, or a script that starts with
-`#!/bin/bash -l`), so that the `module` command exists; `polaris_makani_env.sh` prints `ERROR` with the reason if not.
+`#!/bin/bash -l`), so that the `module` command exists. `polaris_makani_env.sh` sources `polaris_env.sh` itself if
+you have not, so it also works from another directory, and it prints `ERROR` with the reason when it cannot work.
 
 Launch Python with `python -m torch.distributed.run`, not bare `torchrun` (the virtual environment has none, so the
 name resolves to the wrong Python), and never with `srun`. Every job needs `-A lighthouse-uchicago` and
