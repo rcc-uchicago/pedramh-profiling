@@ -234,6 +234,7 @@ fields better and 1 worse. Therefore the December recipe is the first to improve
 | [8](studies/08_loss_weighting.md) | Should some fields count more in the training loss? | Stopped: unstable training, or trades between fields, never a clean gain |
 | [9](studies/09_height_fix_in_training.md) | Does building the height fix into training, in a new model trained from scratch, beat adding it afterwards? | **Kept** (the December model). The first model to beat the previous best with no field worse |
 | [10](studies/10_hidden_inputs.md) | Can the model do without some surface or radiation inputs? | Hiding four surface variables gave the best model so far, formally "not better" by a 0.09-point weather margin. Second runs are queued |
+| [11](studies/11_long_horizon_stability.md) | How long do the simulations stay stable? | Both December models hold their climate for 100 years: no field drifts (climate stable in 99 and 97 of 99 fields); the lower-stratosphere north-south wind wanders most |
 
 **Table 5.** The ten studies and their outcomes.
 
