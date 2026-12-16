@@ -198,9 +198,9 @@ Status"). Record each new measurement in the log below.
     (2026-07-14 to 2026-09-24; briefly tarred, then the tarball was deleted too) and an old vim swap file; in
     `physicsnemo_ai_rossby/` and `PanguWeather/v2.0/`, 64 more core dumps (117 GB) and five untracked example
     checkpoints. Old checkpoints under `runs/`: 30 files, 381 GB (Pangu SFNO per-epoch and latest checkpoints of
-    `pangu_sfno_full` and `pangu_sfno_alldata_full`, and the July physicsnemo probe/smoke runs); each Pangu run's
-    `best_ckpt.tar` is kept (19 GB each, the only trained Pangu SFNO models). The repo root still has 107 core
-    dumps (416 GB), untouched.
+    `pangu_sfno_full` and `pangu_sfno_alldata_full`, and the July physicsnemo probe/smoke runs), then, on the user's
+    second instruction, each Pangu run's `best_ckpt.tar` (19 GB each): no trained Pangu SFNO model remains. The repo
+    root still has 107 core dumps (416 GB), untouched.
   - **The main checkout is on `main` again.** It had stayed on the 2026-09-21 branch `feat/multinode-ddp-port`
     (its GitHub copy deleted on 12-14). The branch is kept as tag `archive/feat-multinode-ddp-port`, its uncommitted
     edits as a stash (`pre-main-switch 2026-12-16`); every one was already on main or stale, except the CLAUDE.md
