@@ -193,12 +193,19 @@ Status"). Record each new measurement in the log below.
     slot-3 gate; `makani_port/`, the port's PBS jobs, `scripts/port_*.py` and their tests and
     `polaris_setup_sfno_venv_main.sh` (34 files) are removed and kept in tag `archive/makani-port-2026-12-16`.
     `compat.py` stays (production imports it). `conda-envs/sfno-venv-main` and `runs/makani_port/` remain on disk.
-  - **Disk cleanup in the main checkout's `makani_sfno/` (untracked files):** 192 core dumps of sfno-venv Python
-    (2026-07 to 2026-09, 1.33 TB) deleted; 163 old PBS logs archived to
-    `members/mehta5/archive/makani_sfno_pbs_logs_2026-07-14_to_2026-09-24.tar.gz` (113.5 MB, with a manifest of the
-    documents that cite each) and removed; `makani_mn_scaling.o7585983` kept (a tracked script reads it) and a vim
-    swap file kept (possible unsaved edits). Still on disk elsewhere in the checkout: 171 core dumps, about 533 GB
-    (repo root 107 / 416 GB, physicsnemo_ai_rossby 60 / 71 GB, PanguWeather 4 / 46 GB).
+  - **Disk cleanup (untracked files, on the user's instruction), about 1.8 TB:** in the main checkout's
+    `makani_sfno/`, 192 core dumps of sfno-venv Python (2026-07 to 2026-09, 1.33 TB), the 164 old PBS logs
+    (2026-07-14 to 2026-09-24; briefly tarred, then the tarball was deleted too) and an old vim swap file; in
+    `physicsnemo_ai_rossby/` and `PanguWeather/v2.0/`, 64 more core dumps (117 GB) and five untracked example
+    checkpoints. Old checkpoints under `runs/`: 30 files, 381 GB (Pangu SFNO per-epoch and latest checkpoints of
+    `pangu_sfno_full` and `pangu_sfno_alldata_full`, and the July physicsnemo probe/smoke runs); each Pangu run's
+    `best_ckpt.tar` is kept (19 GB each, the only trained Pangu SFNO models). The repo root still has 107 core
+    dumps (416 GB), untouched.
+  - **The main checkout is on `main` again.** It had stayed on the 2026-09-21 branch `feat/multinode-ddp-port`
+    (its GitHub copy deleted on 12-14). The branch is kept as tag `archive/feat-multinode-ddp-port`, its uncommitted
+    edits as a stash (`pre-main-switch 2026-12-16`); every one was already on main or stale, except the CLAUDE.md
+    line and the polaris_pbs_notes.md evidence that this change carries. The editable installs (physicsnemo_sfno,
+    ACE2_retrain/ace_exp, physicsnemo_ai_rossby) are identical on both, so no venv changed.
 
 - **2026-12-15 (later: inference as a job, 100-year tests, SD seed-2 read)** —
   - **`makani_sfno/simulate/submit_simulation.sh`** submits one simulation of any checkpoint as a PBS job, so
