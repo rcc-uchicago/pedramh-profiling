@@ -82,7 +82,7 @@ SHIM="${AR_ROOT}/polaris/polaris_rank_env.sh"
 
 # ---- environment ------------------------------------------------------------
 # polaris_env.sh FIRST (it defines MEMBER_ROOT and AI_ROSSBY_VENV), then the
-# interpreter bootstrap that survives the broken `conda` modulefile.
+# interpreter bootstrap (ALCF's conda module).
 # shellcheck disable=SC1091
 source "${REPO}/polaris_env.sh" || exit 2
 # shellcheck disable=SC1091

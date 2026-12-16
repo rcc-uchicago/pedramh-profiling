@@ -43,89 +43,49 @@ facts live here.
 | Nodefile | `$PBS_NODEFILE`; `NNODES=$(wc -l < $PBS_NODEFILE)` | probe |
 | Project storage | `/eagle/projects/lighthouse-uchicago` = `/eagle/lighthouse-uchicago` (both → `/lus/eagle/projects/lighthouse-uchicago`) | `readlink -f` |
 
-> ### 🚨 BLOCKER 2026-08-20 — `module load conda` is BROKEN on Polaris, and it stops every job in this repo
-> Every PBS script here does `module load conda`. It now fails: **all** `conda/*` modulefiles pin
-> `cray-hdf5-parallel/**1.14.3.5**` and `gcc-native/**14.2**`, and the current Cray PE ships only
-> **1.14.3.9** and **14** — so Lmod errors `The following module(s) are unknown` and `conda` never
-> lands, giving `conda: command not found` then `python: command not found`. Observed on compute node
-> `x3001c0s1b0n0`, job **7531456**, 2026-08-20 21:25. The PE looks freshly rolled
-> (`cray-mpich/9.1.0`, `cray-libsci/26.03.0`, `perftools-base/26.03.0`) and the conda modulefiles
-> were not updated with it — **an ALCF-side breakage, not ours.** **Window: 2026-08-14 → 2026-08-20.**
-> `physicsnemo_ai_rossby/polaris/polaris_sfno_e3sm_multinode.pbs` is dated **Aug 14** and opens with a
-> bare `module load conda`, so the module still worked then. (An earlier note said Aug 07, from Pangu
-> jobs 7366939/7366940 — that is the last *Pangu* run, not the last working module load.)
+> ### `module load conda` works (ALCF fixed the modulefile on 2026-09-16)
+> Every PBS script here starts from `module load conda; conda activate base` (§2), either inline or
+> through a per-model env file: `makani_sfno/polaris/polaris_makani_env.sh`,
+> `ACE2_retrain/polaris/polaris_ace2_env.sh`, `physicsnemo_ai_rossby/polaris/polaris_ai_rossby_env.sh`.
+> Each env file stops with one `ERROR <NAME>_MODULE_CONDA_FAILED` line, followed by Lmod's own
+> message, if the module does not load.
 >
-> **The working env recipe, for reference — that script's lines 137-206:** `module load conda` +
-> `conda activate base` (for the CUDA/NCCL env vars only) → `source polaris_env.sh` →
-> `source "${AI_ROSSBY_VENV}/bin/activate"` → `PYTHONNOUSERSITE=1` → three `LD_LIBRARY_PATH` prepends
-> (aws-ofi-nccl, hwloc, libfabric) → invoke the venv python by **absolute path, never bare `python`**.
-> Two traps its own comments record: do **not** switch to a `conda/*-aws-nccl-*` variant to get the
-> libfabric plugin (they point at a nonexistent plugin dir and NCCL dies with `ncclInvalidUsage` — the
-> plugin is injected via `LD_LIBRARY_PATH` instead), and `physicsnemo` is an **editable** install in
-> that venv so it imports from whichever checkout built it.
+> **Confirmed on `polaris-login-02`, 2026-12-16:** `/soft/modulefiles/conda/2025-09-25.lua` depends on
+> `PrgEnv-gnu`, `craype-x86-milan`, `cray-hdf5-parallel/1.14.3.9`, `cudnn/9.13.0` and `gcc-native/14`,
+> and `module load conda` succeeds, also under the default `PrgEnv-nvidia`. After a plain
+> `module load conda; conda activate base`:
+> * `ldd .../site-packages/torch/lib/libtorch_global_deps.so` (base torch 2.8.0) reports no
+>   unresolved library. The module now supplies `libcudart.so.13` and `libmpi_gnu_123.so.12` itself:
+>   it prepends ALCF's `/soft/applications/conda/2025-09-25/pe-26.03-shim/` to `LD_LIBRARY_PATH`.
+> * the base h5py (`.../site-packages/h5py/defs*.so`) links `libhdf5_parallel_gnu.so.310` from
+>   `/opt/cray/pe/hdf5-parallel/1.14.3.9`.
+> * the ACE2 (`fme-venv`) and ai-rossby (`ai-rossby-venv`) venvs' torch and h5py libraries have no
+>   unresolved library either. Their `libtorch_cuda.so` loads the venv's own `nvidia/nccl/lib`
+>   through its RPATH, ahead of the system NCCL 2.28.3 that the module prepends.
 >
-> ⚠ **That recipe does not rescue PanguWeather**, for two independent reasons: it still needs step 1
-> (`module load conda`) to succeed — the failing step, and it fails on *compute* nodes too, per job
-> 7531456, not just from a login shell — and it carries **torch 2.10** where Pangu needs base-conda
-> **2.8.0** plus `$POLARIS_TOPUPS`.
+> Earlier evidence, in jobs: makani jobs 7807790 (2026-11-02) and 7809283 (2026-11-03) already logged
+> `MAKANI_ENV_SOURCE = module-conda`. A newer `conda/2026-10-01` module also exists; nothing here uses it.
+> **Removing the workarounds changed nothing measurable (2026-12-16):** the same 1,819-step simulation gave
+> bit-for-bit identical output under the old and new env files (jobs 8067340 and 8067397,
+> `ENV_EQUIV_BITWISE`), and a 1-node training smoke under the new one passed (8067399,
+> `MAKANI_MN_SCALING_OK`, `env_source=module-conda`).
 >
-> **Workarounds tried and FAILED — do not re-try these:**
-> 1. `module --ignore_cache load conda` (what Lmod's own error suggests) — still errors.
-> 2. Older modules `conda/2024-04-29`, `conda/2024-10-30-workshop` — same pinned deps, same failure.
-> 3. Pre-loading the versions that *do* exist (`gcc-native/14` + `cray-hdf5-parallel/1.14.3.9`) then
->    `module load conda` — the modulefile pins exact patch versions, so this does not satisfy it.
+> Still true, and recorded in `physicsnemo_ai_rossby/polaris/polaris_sfno_e3sm_multinode.pbs`: do
+> **not** switch to a `conda/*-aws-nccl-*` variant to get the libfabric plugin (it points at a plugin
+> dir that does not exist and NCCL dies with `ncclInvalidUsage`); the launchers put the plugin on
+> `LD_LIBRARY_PATH` themselves.
 >
-> **Second, separate breakage in the same install (found 2026-08-20, refined 2026-08-21).** That
-> conda's torch **2.8.0** — the version every Pangu measurement used — has two unresolved
-> `DT_NEEDED` libs in `torch/lib/libtorch_global_deps.so`:
-> * `libcudart.so.13` — **resolvable.** It exists at
->   `/soft/compilers/cudatoolkit/cuda-13.0.1/lib64/`, and adding that dir to `LD_LIBRARY_PATH` drops
->   the unresolved count from 2 to 1. ⚠ **An earlier version of this note said "no `LD_LIBRARY_PATH`
->   fix exists" — that was wrong for this half.**
-> * `libmpi_gnu_123.so.12` — **⚠️ CORRECTED 2026-08-21: RESOLVABLE.** The earlier text here said
->   "not present anywhere", which is true of the **filename** and false of the **library**. Only
->   `mpich/9.1.0` is installed and it ships `libmpi_gnu.so.12` — and `_123` was simply the old
->   cray-mpich's way of spelling **that same gcc-12.3 build**, which lives at
->   `/opt/cray/pe/mpich/9.1.0/ofi/gnu/12.3/lib/libmpi_gnu.so.12`. `objdump -p` gives it
->   `SONAME libmpi_gnu.so.12`, i.e. **soversion 12 either way**, so a symlink under the former
->   name is a *rename*, not an ABI substitution. Corroboration: the conda modulefile's own last
->   line is a commented-out hotfix naming this exact soname
->   (*"hotfix for PyTorch picking up non-GTL libmpi_gnu_123.so.12"*).
->   With this symlink plus `/soft/compilers/cudatoolkit/cuda-13.0.1/lib64` on `LD_LIBRARY_PATH`,
->   **`ldd .../torch/lib/libtorch_global_deps.so` reports 0 unresolved.** Implemented in
->   `makani_sfno/polaris/polaris_makani_env.sh`; it creates the symlink under
->   `$MEMBER_ROOT/lib-shims/polaris-mpich-compat/`.
->   ⚠️ This is a **link** check done on a login node. Whether `import torch` then succeeds still
->   needs a job (CLAUDE.md #3) — `polaris_makani_env_probe.pbs` stage 1/2 is that job.
->   **Do NOT generalise the trick to hdf5.** `libhdf5_parallel_gnu_123.so.200` (1.14.3.5) vs
->   `libhdf5_parallel_gnu.so.310` (1.14.3.9) is soversion **200 → 310**, a real ABI break; that
->   one needs a self-contained PyPI h5py instead (→ `polaris_setup_makani_h5py_overlay.sh`).
->
-> **Tested and failed, do not re-try:** all **14** `conda/*` module variants (including every
-> `-aws-nccl-*` and `-xalt`), under **both** the default `PrgEnv-nvidia` and `PrgEnv-gnu` trees — the
-> pinned `1.14.3.5` / `14.2` exist in neither. All five envs under `$MEMBER_ROOT/conda-envs/`:
-> `sfno-venv` and `polaris-topups` inherit the broken base torch; `ai-rossby-venv` has 2.10.0+cu129,
-> `marshal-train` and `decrypto-serve` 2.6.0+cu124. `SHARED_ROOT` is the same directory, so there are
-> no others.
->
-> **✅ CLOSED 2026-08-21 — job 7551240, `MAKANI_ENV_OK`. `import torch` SUCCEEDS.** Not merely
-> "caught and survived": with the `cuda-13.0.1` path and the `libmpi_gnu_123.so.12` symlink,
-> `ldd` reports **0** dangling libs and a compute node gives
-> **torch 2.8.0 / CUDA 12.9 / NCCL 2.28.3, `cuda.is_available()=True`, `device_count=4`**, a
-> working cuBLAS matmul, and `torch_harmonics.RealSHT(180,360)` → `(1,58,90,90) complex64`.
-> 84 s of walltime on `x3006c0s13b0n0`. Recipe: `makani_sfno/polaris/polaris_makani_env.sh`.
-> Also green in the same job: **h5py 3.16.0 out of the overlay** (base-conda h5py stays broken and
-> is now shadowed), `torch_harmonics 0.9.2a` from the venv (not the top-ups' 0.7.4), `makani 0.2.0`,
-> and `physicsnemo 2.2.0a0` resolving from the **editable `physicsnemo_sfno/` checkout** — a live
-> demonstration of the coupling CLAUDE.md flags, since an edit there changes what makani executes.
-> **And the PALS rank shim works:** 4/4 ranks up via `mpiexec` + `polaris_rank_env.sh`,
-> `world_size=4`, `data_group=4`, all-reduce numerically correct — so makani no longer needs
-> `torch.distributed.run --standalone` and can span nodes.
-> ⚠️ Single-node only. Whether the ported NCCL/CXI fabric block selects `AWS Libfabric` under
-> **2.8.0**'s NCCL (its values were measured on 2.10.0+cu129) is still open — that needs ≥2 nodes.
-> ⚠️ This does **not** un-break `module load conda`, and the ALCF ticket is still the right fix:
-> the seven pre-existing makani launchers, both E3SM packers included, still open with the bare
-> module and still fail. → `makani_bench_report.md` §9.
+> **History.** From the 2026-08 Cray PE roll (first seen 2026-08-20, job 7531456) until ALCF's fix on
+> 2026-09-16, every `conda/*` modulefile pinned `cray-hdf5-parallel/1.14.3.5` and `gcc-native/14.2`,
+> which the new PE no longer shipped, so `module load conda` failed on login and compute nodes alike
+> (`--ignore_cache`, older `conda/*` modules and pre-loading the shipped versions all failed too). In
+> that window the three env files rebuilt the module by hand: rows and logs from it carry
+> `env_source` / `MAKANI_ENV_SOURCE` = `manual-reconstruction`. makani also needed two library paths
+> for base torch 2.8.0's dangling `libcudart.so.13` (`cuda-13.0.1/lib64`) and `libmpi_gnu_123.so.12`
+> (a symlink under `$MEMBER_ROOT/lib-shims/`), and a PyPI h5py overlay over the base h5py, which was
+> linked against the deleted HDF5 1.14.3.5 (green in job 7551240, 2026-08-21). On 2026-12-16 the
+> hand-built fallback, the library paths and the h5py overlay were all removed (CHANGELOG 2026-12-16);
+> the old files are in git history.
 
 **Compute-node networking — CORRECTED 2026-07-14.** Several places in this repo said
 "compute nodes have no outbound network". **That is wrong.** Per ALCF's docs the proxy is the

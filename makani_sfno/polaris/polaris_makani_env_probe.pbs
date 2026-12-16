@@ -9,17 +9,16 @@
 #PBS -r n
 #PBS -j oe
 # ============================================================================
-# Does Makani run AT ALL on Polaris after the Cray PE roll?  One cheap `debug`
-# job that answers it, before anything expensive is queued.
+# Does Makani run AT ALL on Polaris in the current environment?  One cheap
+# `debug` job that answers it, before anything expensive is queued.  Rerun it
+# whenever ALCF changes the conda module or the Cray PE.
 #
-# CONTEXT.  Every Makani PBS script in this repo opens with `module load conda`,
-# which has been broken cluster-side since ~2026-08-20 and is still broken on
-# 2026-08-21.  polaris_makani_env.sh reconstructs that environment by hand.  Two
-# pieces of it are settled STATICALLY (both verified on a login node, so this job
-# does not re-litigate them):
-#   * `ldd libtorch_global_deps.so` -> 0 unresolved, via cuda-13.0.1 for
-#     libcudart.so.13 and a symlink for libmpi_gnu_123.so.12.
-#   * the h5py overlay imports, with a vendored libhdf5.
+# CONTEXT.  Every Makani PBS script in this repo sources polaris_makani_env.sh,
+# which runs `module load conda; conda activate base` (ALCF fixed that modulefile
+# on 2026-09-16).  Two pieces are settled STATICALLY (both verified on a login
+# node on 2026-12-16, so this job does not re-litigate them):
+#   * `ldd libtorch_global_deps.so` -> 0 unresolved (makani_env_report prints it).
+#   * the base conda's h5py links cray-hdf5-parallel 1.14.3.9.
 # What a login node CANNOT settle, and this job exists for:
 #   * `import torch` actually succeeding and initialising CUDA (CLAUDE.md #3
 #     forbids importing torch on a login node -- and the repo root's core.*
@@ -42,7 +41,7 @@ fi
 REPO="$(cd "${MAKANI_ROOT}/.." && pwd)"
 
 # Order matters and is documented in polaris_makani_env.sh: repo paths first
-# (they define MEMBER_ROOT), then the interpreter/library bootstrap.
+# (they define MEMBER_ROOT), then the conda module.
 # shellcheck disable=SC1091
 source "${REPO}/polaris_env.sh" || exit 2
 # shellcheck disable=SC1091
@@ -123,9 +122,9 @@ PY
 
 # ---- stage 2: a real CUDA kernel + an SHT --------------------------------
 # `import torch` succeeding is not the same as the CUDA runtime working, and
-# torch_harmonics importing is not the same as its extension running: the
-# repaired libcudart/libmpi links are exactly the kind of thing that fails at
-# first kernel launch rather than at import.
+# torch_harmonics importing is not the same as its extension running: a CUDA
+# or MPI library mismatch is exactly the kind of thing that fails at first
+# kernel launch rather than at import.
 echo "--- stage 2: CUDA kernel + spherical harmonic transform ---"
 "${PY}" - <<'PY' || { echo "ERROR STAGE2_CUDA_FAILED"; exit 5; }
 import sys, torch, torch_harmonics as th
@@ -210,6 +209,7 @@ fi
 
 echo
 echo "MAKANI_ENV_OK  env_source=${MAKANI_ENV_SOURCE}"
-echo "  Record MAKANI_ENV_SOURCE in any table built on this env: 'module-conda' and"
-echo "  'manual-reconstruction' are not guaranteed to be the same environment."
+echo "  Record MAKANI_ENV_SOURCE in any table built on this env. Rows from 2026-08-21 to 2026-09-16"
+echo "  say 'manual-reconstruction': the hand-built substitute for the conda module, used while the"
+echo "  module was broken, not guaranteed to be the same environment as 'module-conda'."
 echo "=== makani_env_probe done $(date -Iseconds) ==="

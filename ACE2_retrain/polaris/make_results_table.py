@@ -103,7 +103,7 @@ for c,u,m in [
  ("world_sizes_seen","count","world size off the trainer's own banner — guards against silent NonDistributed fallback"),
  ("ranks_reporting","count","distinct PALS rank labels that emitted the banner — independent second view"),
  ("torch","—","interpreter's torch build"),
- ("env_source","—","`module-conda` or `manual-reconstruction` (the modulefile is broken)"),
+ ("env_source","—","`module-conda`; `manual-reconstruction` = the hand-built fallback used while ALCF's conda modulefile was broken (2026-08 to 2026-09-16; removed 2026-12-16)"),
  ("omp_threads","count","OMP_NUM_THREADS actually in effect"),
  ("log","—","per-arm log filename"),
  ("*(derived below)* read_MB_s","**MB/s**","samples_s_wall × 41.73 MB/sample — implied demand on the single OST"),

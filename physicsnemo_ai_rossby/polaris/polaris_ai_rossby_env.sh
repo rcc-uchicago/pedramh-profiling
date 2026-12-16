@@ -2,53 +2,43 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 The University of Chicago.
 # SPDX-License-Identifier: Apache-2.0
 #
-# Environment bootstrap for ai-rossby on Polaris that does NOT depend on the
-# broken `conda` modulefile.  SOURCE it; do not execute it.
+# Environment bootstrap for ai-rossby on Polaris: ALCF's conda module.  SOURCE
+# it; do not execute it.
 #
 #     source "<repo>/physicsnemo_ai_rossby/polaris/polaris_ai_rossby_env.sh" || exit 2
 #
-# WHY THIS FILE EXISTS
-#   polaris_sfno_e3sm.pbs and polaris_sfno_e3sm_multinode.pbs both open with a
-#   bare `module load conda`.  That worked when they were written (2026-08-14)
-#   and has been BROKEN cluster-side since the 2026-08 Cray PE roll:
-#   /soft/modulefiles/conda/2025-09-25.lua declares
-#       depends_on("cray-hdf5-parallel/1.14.3.5")   -- only 1.14.3.9 installed
-#       depends_on("gcc-native/14.2")               -- only 14 installed
-#   so Lmod aborts and `conda` never lands.  -> polaris_pbs_notes.md §1 BLOCKER
-#   (which also lists the three workarounds already tried and rejected).
+# WHAT IT DOES
+#   `module load conda; conda activate base`, and records the route
+#   (`module-conda`) in AI_ROSSBY_ENV_SOURCE for the `env_source` CSV column.
+#   The ai-rossby venv imports nothing from the base conda (pyvenv.cfg
+#   include-system-site-packages=false; it ships torch 2.10.0+cu129 and the whole
+#   nvidia stack as wheels), but its interpreter is a symlink into that tree
+#   (pyvenv.cfg home=), so the module is still load-bearing.
 #
-#   makani hit this first and solved it in polaris_makani_env.sh.  This file is
-#   the ai-rossby sibling of that one, and the DELTA IS DELIBERATE — it is NOT a
-#   copy with a variable renamed:
+#   It is the ai-rossby sibling of polaris_makani_env.sh, and the DELTA IS
+#   DELIBERATE:
 #
-#     * NO torch-2.8 DT_NEEDED repair.  makani runs the BASE CONDA's torch 2.8.0,
-#       whose libtorch_global_deps.so has two dangling libs.  ai-rossby runs its
-#       own venv's torch 2.10.0+cu129, which ships the whole nvidia stack as
-#       wheels under site-packages and has no such gap.
-#     * NO h5py overlay.  That exists because makani/utils/metric.py does a bare
-#       `import h5py` against the base conda's hdf5-1.14.3.5-linked build.
-#       ai-rossby reads zarr and never imports the base conda's h5py — the venv
-#       is built with include-system-site-packages=false (pyvenv.cfg), so base
-#       site-packages is not even on its import path.
-#     * NO /soft/libraries/nccl prepend.  makani wants the system NCCL 2.28.3 its
-#       torch was built against.  Prepending it here would put NCCL 2.28.3 ahead
-#       of the NCCL the ai-rossby venv bundles (nvidia/nccl/lib/libnccl.so.2),
-#       i.e. it would silently change the communication library under a scaling
-#       measurement.  The whole point of §1 of the multi-node handoff is that
-#       every pin gets re-measured under THIS venv, not inherited.
+#     * NO /soft/libraries/nccl prepend of its own.  Prepending the system NCCL
+#       would put it ahead of the NCCL the ai-rossby venv bundles
+#       (nvidia/nccl/lib/libnccl.so.2), i.e. it would silently change the
+#       communication library under a scaling measurement.  The whole point of §1
+#       of the multi-node handoff is that every pin gets re-measured under THIS
+#       venv, not inherited.  The conda module does prepend ALCF's NCCL 2.28.3 to
+#       LD_LIBRARY_PATH, but the venv's libtorch_cuda.so carries an RPATH to its
+#       own nvidia/nccl/lib, which outranks LD_LIBRARY_PATH (ldd, 2026-12-16).
 #
-# IT PREFERS THE OFFICIAL PATH.  `module load conda` is attempted FIRST; the
-# manual reconstruction is the fallback.  When ALCF fixes the modulefile this
-# script returns to the sanctioned env on its own, and it always reports which of
-# the two it used (AI_ROSSBY_ENV_SOURCE) — the two are not guaranteed identical
-# and no table should mix them without saying so.
+# HISTORY.  polaris_sfno_e3sm.pbs and polaris_sfno_e3sm_multinode.pbs were written
+# (2026-08-14) with a bare `module load conda`.  From the 2026-08 Cray PE roll
+# until ALCF fixed the modulefile on 2026-09-16 that failed, and this file rebuilt
+# the module by hand when it did (AI_ROSSBY_ENV_SOURCE=manual-reconstruction).
+# That fallback was removed on 2026-12-16; polaris_pbs_notes.md §1 has the history.
 #
 # WHAT IT DOES NOT DO
 #   It does not activate the venv (callers keep control of PYTHONNOUSERSITE
 #   ordering).  Required order — polaris_env.sh comes FIRST, because
 #   AI_ROSSBY_VENV is defined there:
 #       source polaris_env.sh              # repo paths: MEMBER_ROOT, AI_ROSSBY_VENV
-#       source polaris_ai_rossby_env.sh    # this file: interpreter + libs
+#       source polaris_ai_rossby_env.sh    # this file: ALCF's conda module (interpreter)
 #       source "${AI_ROSSBY_VENV}/bin/activate"
 
 # Deliberately no `set -e`: this file is sourced, and killing the caller's shell
@@ -64,64 +54,28 @@ if [ -z "${MEMBER_ROOT:-}" ]; then
     _ar_env_fail=1
 fi
 
-module use /soft/modulefiles 2>/dev/null
-
-# ---- attempt 1: the sanctioned module ---------------------------------------
-if module load conda >/dev/null 2>&1 && command -v conda >/dev/null 2>&1; then
-    AI_ROSSBY_ENV_SOURCE="module-conda"
-    conda activate base
+# ALCF's conda module.  Lmod's own message is kept and printed if it fails,
+# because it names the module that could not load.  It goes through a file, not
+# $(...): `module load` must run in this shell, and a command substitution is a
+# subshell.
+if [ -z "$(type -t module 2>/dev/null)" ]; then
+    echo "ERROR AI_ROSSBY_ENV_NO_MODULE_COMMAND: this shell has no 'module' command (host $(hostname), shell ${BASH:-$0})."
+    echo "  Source this file from bash on a Polaris login or compute node; in a script, start it with #!/bin/bash -l."
+    _ar_env_fail=1
 else
-    # ---- attempt 2: reconstruct 2025-09-25.lua by hand ----------------------
-    AI_ROSSBY_ENV_SOURCE="manual-reconstruction"
-
-    # The modulefile's depends_on lines. Two pins no longer exist; the
-    # substitutes are the only installed versions, NOT a preference:
-    #   cray-hdf5-parallel/1.14.3.5 -> 1.14.3.9
-    #   gcc-native/14.2             -> 14
-    if ! module load PrgEnv-gnu craype-x86-milan cudnn/9.13.0 gcc-native/14 \
-                     cray-hdf5-parallel/1.14.3.9 >/dev/null 2>&1; then
-        echo "ERROR AI_ROSSBY_ENV_MODULES_FAILED: the substitute module set no longer loads either."
-        echo "  Tried: PrgEnv-gnu craype-x86-milan cudnn/9.13.0 gcc-native/14 cray-hdf5-parallel/1.14.3.9"
-        echo "  The PE has rolled again. Re-derive the set from /soft/modulefiles/conda/2025-09-25.lua"
-        echo "  and update this file, polaris_makani_env.sh AND polaris_pbs_notes.md §1 together."
-        _ar_env_fail=1
-    fi
-
-    # The modulefile's setenv/prepend_path lines, copied value-for-value, minus
-    # the NCCL prepend (see the header).
-    export CC=/usr/bin/gcc-14
-    export CXX=/usr/bin/g++-14
-    export TORCH_CUDA_ARCH_LIST=8.0          # A100 = sm80
-    export MPICH_GPU_SUPPORT_ENABLED=1
-    # The proxy is load-bearing for wandb: compute nodes have NO direct route and
-    # reach api.wandb.ai only through it (polaris_env.sh, job 7253810).
-    export https_proxy=http://proxy.alcf.anl.gov:3128
-    export http_proxy=http://proxy.alcf.anl.gov:3128
-
-    _ar_cuda_home=/soft/compilers/cudatoolkit/cuda-12.9.1
-    export CUDA_HOME="${_ar_cuda_home}"
-    export CUDA_PATH="${_ar_cuda_home}"
-    export CUDA_TOOLKIT_BASE="${_ar_cuda_home}"
-    export PATH="${_ar_cuda_home}/bin:${PATH}"
-    export LD_LIBRARY_PATH="${_ar_cuda_home}/extras/CUPTI/lib64:${LD_LIBRARY_PATH}"
-    export LD_LIBRARY_PATH="${_ar_cuda_home}/lib64:${LD_LIBRARY_PATH}"
-
-    # Initialize conda from the install directory. The INSTALL is intact — only
-    # the modulefile that points at it is broken. Activating base is parity with
-    # the green production run (7368536), not a dependency: the venv sets
-    # include-system-site-packages=false, so nothing imports out of base.
-    _ar_conda_dir=/soft/applications/conda/2025-09-25/mconda3
-    if [ ! -r "${_ar_conda_dir}/etc/profile.d/conda.sh" ]; then
-        echo "ERROR AI_ROSSBY_ENV_CONDA_GONE: ${_ar_conda_dir} no longer holds conda.sh."
-        echo "  The base conda install itself has moved — no longer a modulefile problem."
-        echo "  The venv's interpreter is a symlink into that same tree (pyvenv.cfg home=),"
-        echo "  so this is fatal, not cosmetic."
-        _ar_env_fail=1
-    else
-        # shellcheck disable=SC1091
-        source "${_ar_conda_dir}/etc/profile.d/conda.sh"
+    module use /soft/modulefiles 2>/dev/null
+    _ar_msg="$(mktemp 2>/dev/null || echo /dev/null)"
+    if module load conda > "${_ar_msg}" 2>&1 && command -v conda >/dev/null 2>&1; then
+        AI_ROSSBY_ENV_SOURCE="module-conda"
         conda activate base
+    else
+        echo "ERROR AI_ROSSBY_ENV_MODULE_CONDA_FAILED on $(hostname): 'module load conda' did not provide conda. Lmod said:"
+        grep -v '^[[:space:]]*$' "${_ar_msg}" 2>/dev/null | tail -4 | sed 's/^/    /' || true
+        echo "  ALCF fixed this modulefile on 2026-09-16; if it fails again, the PE has rolled. The hand-built"
+        echo "  replacement this file used until 2026-12-16 is in git history (polaris_pbs_notes.md §1)."
+        _ar_env_fail=1
     fi
+    [ "${_ar_msg}" = /dev/null ] || rm -f "${_ar_msg}"
 fi
 
 export AI_ROSSBY_ENV_SOURCE

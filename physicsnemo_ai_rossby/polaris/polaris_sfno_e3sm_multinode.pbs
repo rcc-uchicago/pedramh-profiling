@@ -135,14 +135,8 @@ fi
 NRANKS=$(( NNODES * GPUS_PER_NODE ))
 
 # --- env bootstrap (do not reorder) -----------------------------------------
-# ⚠ 2026-08-27: this block WAS a bare `module load conda`, matching
-# polaris_setup_ai_rossby_venv.sh. That module has been BROKEN cluster-side
-# since the 2026-08 Cray PE roll (polaris_pbs_notes.md §1 BLOCKER): its
-# modulefile pins cray-hdf5-parallel/1.14.3.5 and gcc-native/14.2, neither of
-# which is installed any more, so Lmod aborts and `conda` never lands. This
-# script was therefore DEAD as written, not merely stale. polaris_ai_rossby_env.sh
-# tries the sanctioned module first and reconstructs the modulefile by hand when
-# it fails, reporting which path it took in AI_ROSSBY_ENV_SOURCE.
+# polaris_ai_rossby_env.sh loads ALCF's conda module and stops with an ERROR
+# line if it cannot (polaris_pbs_notes.md §1 has the 2026-08/09 outage).
 # Do NOT switch to a conda/*-aws-nccl-* variant to get the libfabric plugin —
 # those point at a plugin dir that does not exist and NCCL dies with
 # ncclInvalidUsage. The plugin is injected by LD_LIBRARY_PATH below instead.

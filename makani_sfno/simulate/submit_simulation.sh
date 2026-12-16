@@ -336,7 +336,6 @@ print(last or "")' "${run_dir}/out.log")"
     "SNAPSHOT=${save_every}"                 # save the full state every this many steps (0 = never)
     "ZONAL_MEAN=${zonal_mean}"               # also write zonal means (1)
     "POLARIS_SFNO_VENV=${venv}"                                          # the Python environment
-    "MAKANI_H5PY_OVERLAY=${SHARED_DIR}/conda-envs/makani-h5py-overlay"   # the h5py build that environment needs
   )
   [ -z "${member}" ] || settings+=("POLARIS_MEMBER=${member}")
   # qsub -v separates settings with commas, so a comma inside a path would split it.

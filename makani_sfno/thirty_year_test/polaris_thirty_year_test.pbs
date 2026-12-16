@@ -54,8 +54,8 @@ REPO="$(cd "${MAKANI_ROOT}/.." && pwd)"
 
 # Env bootstrap copied verbatim from polaris/polaris_climate_run.pbs (itself verbatim from
 # polaris_eval_inference.pbs) -- module ordering differs per model on purpose (CLAUDE.md, "Writing a new submission
-# script"). The submit script passes POLARIS_SFNO_VENV and MAKANI_H5PY_OVERLAY, so another member's job uses the
-# same Python environment as ours.
+# script"). The submit script passes POLARIS_SFNO_VENV, so another member's job uses the same Python environment as
+# ours.
 # shellcheck disable=SC1091
 source "${REPO}/polaris_env.sh" || exit 2
 # shellcheck disable=SC1091

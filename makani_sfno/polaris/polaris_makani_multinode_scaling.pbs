@@ -62,10 +62,9 @@
 #
 # PREREQUISITES (each fails loudly below)
 #   1. bash <repo>/polaris_setup_sfno_venv.sh                     # SFNO_VENV_OK
-#   2. bash polaris/polaris_setup_makani_h5py_overlay.sh          # MAKANI_H5PY_OVERLAY_OK
-#   3. qsub polaris/polaris_makani_env_probe.pbs                  # MAKANI_ENV_OK
-#      Do not skip 3. `module load conda` is broken cluster-side and this script
-#      runs on a hand-reconstructed environment; the probe is what proves it.
+#   2. qsub polaris/polaris_makani_env_probe.pbs                  # MAKANI_ENV_OK
+#      Rerun 2 whenever ALCF changes the conda module or the Cray PE. A login
+#      node cannot import torch, so the probe is what proves the environment.
 #
 # PASS = MAKANI_MN_SCALING_OK plus a new row in $SCALING_CSV.  Per CLAUDE.md #14,
 # rc=0 is not the pass signal -- a rank that died after the timing print still
@@ -122,9 +121,8 @@ if [ ! -r "${REPO}/polaris_env.sh" ]; then
 fi
 
 # ---- environment ------------------------------------------------------------
-# polaris_env.sh FIRST (it defines MEMBER_ROOT, which the makani bootstrap
-# anchors its shim paths on), then the interpreter/library bootstrap that
-# replaces the broken `module load conda`.
+# polaris_env.sh FIRST (it defines MEMBER_ROOT, SFNO_VENV and the caches), then
+# polaris_makani_env.sh, which loads ALCF's conda module and activates its base.
 # shellcheck disable=SC1091
 source "${REPO}/polaris_env.sh" || exit 2
 # shellcheck disable=SC1091
@@ -139,14 +137,6 @@ fi
 source "${SFNO_VENV}/bin/activate"
 export PYTHONNOUSERSITE=1
 PY="${SFNO_VENV}/bin/python"
-
-if [ ! -d "${MAKANI_H5PY_OVERLAY:-/nonexistent}" ]; then
-    echo "ERROR MAKANI_H5PY_OVERLAY_MISSING: ${MAKANI_H5PY_OVERLAY:-<unset>}"
-    echo "  makani/utils/metric.py does a bare 'import h5py' and the base conda's h5py is"
-    echo "  linked against the deleted hdf5 1.14.3.5. Build the overlay on a LOGIN node:"
-    echo "      bash ${MAKANI_ROOT}/polaris/polaris_setup_makani_h5py_overlay.sh"
-    exit 3
-fi
 
 # sfno_training lives under <root>/src -- NOT <root>.
 export PYTHONPATH="${MAKANI_ROOT}/src:${PYTHONPATH:-}"

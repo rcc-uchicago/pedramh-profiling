@@ -195,7 +195,7 @@ else
     echo "ERROR MN_NCCL_PROBE_FAILED ok=${nok}/${NRANKS} rc=${rc}"
     echo "  App-free reproduction: NCCL broadcast wedges at ${NNODES} nodes on"
     echo "  aws-ofi-nccl v1.6.0-libfabric-1.22.0 + libfabric 2.3.1 -- the ONLY"
-    echo "  pairing that initializes at all (7553823). This plus the broken"
-    echo "  conda modulefile is an ALCF ticket, not a config hunt."
+    echo "  pairing that initializes at all (7553823). This is an ALCF ticket,"
+    echo "  not a config hunt."
 fi
 echo "=== done $(date -Iseconds) ==="

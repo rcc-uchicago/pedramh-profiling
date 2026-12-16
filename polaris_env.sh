@@ -1,6 +1,9 @@
 # polaris_env.sh — shared, USER-AGNOSTIC environment for every polaris_*.pbs here.
 #
-# Source it AFTER `module use /soft/modulefiles; module load conda; conda activate base`.
+# It only sets paths and variables, so it may be sourced before or after
+# `module load conda; conda activate base`. The per-model env files
+# (polaris_makani_env.sh, polaris_ace2_env.sh, polaris_ai_rossby_env.sh) need it
+# first; polaris_makani_env.sh sources it itself when MEMBER_ROOT is unset.
 # Any member of the lighthouse-uchicago project can run the scripts unchanged: all
 # WRITES go to your own member dir, all heavy read-only inputs are shared.
 #

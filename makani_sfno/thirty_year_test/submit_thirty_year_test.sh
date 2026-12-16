@@ -274,7 +274,6 @@ main() {
     "HORIZONS=${horizons//,/:}"              # (long tests) the horizons, with colons (qsub -v splits on commas)
     "PACK=${SHARED_DIR}/data/e3sm_makani_alldata_production"            # the data that define the climate
     "POLARIS_SFNO_VENV=${venv}"                                          # the Python environment
-    "MAKANI_H5PY_OVERLAY=${SHARED_DIR}/conda-envs/makani-h5py-overlay"   # the h5py build that environment needs
   )
   [ -z "${member}" ] || settings+=("POLARIS_MEMBER=${member}")
   # qsub -v separates settings with commas, so a comma inside a path would split it.
