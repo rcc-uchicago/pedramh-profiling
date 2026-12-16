@@ -20,14 +20,15 @@ That binds the name into ``data_loader_multifiles``'s namespace at import
 time, so we have to patch BOTH the source and the importer's local
 binding for the override to take effect on subsequent reads.
 
-makani main (the port target, ``makani_port/``) adds a third binding in
+makani main (the paused port's target) adds a third binding in
 ``dataloaders/backends/base.py:74``, used by the backends' timestamp
 converter. That package does not exist at the pin, so patching it is
 feature-detected by import.
 
 The module also carries the small helpers that let our code run on both the
 pin and makani main (checkpoint safe globals, model-parallel layout, loss
-compile, grid declaration); see the sections below.
+compile, grid declaration); see the sections below. ``api_delta`` and
+``grid_declaration`` cite the port's notes, archived in git tag archive/makani-port-2026-12-16.
 
 Idempotent: importing this module twice is a no-op.
 """
@@ -158,7 +159,7 @@ def loss_handler_compile_off(loss_handler_cls):
 # which match no grid type makani knows, so main raises at config load
 # (``parse_dataset_metada.py:54``). Operator ruling on api_delta §3.2 (2026-10-01):
 # waive the check for exactly this declaration, around our own call only, outputs
-# bitwise; band-area weights are applied when scoring (makani_port/grid_declaration.md).
+# bitwise; band-area weights are applied when scoring (grid_declaration, tag archive/makani-port-2026-12-16).
 # ---------------------------------------------------------------------------
 GRID_VERIFY_OPTOUT = "GRID_VERIFY_OPTOUT equiangular_cellcentred"
 _CELLCENTRED_LAT = [89.5 - i for i in range(180)]  # convert_e3sm_to_makani.py: arange(89.5, -90, -1)

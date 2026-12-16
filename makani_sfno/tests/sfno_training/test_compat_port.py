@@ -1,7 +1,8 @@
 """sfno_training.compat: the helpers that let our code run on the pin and on makani main.
 
 Expectations are read from the installed makani, so this file is valid in both
-venvs (makani_port/HANDOFF_worker.md M2: identical pass counts old vs new).
+venvs (port milestone M2: identical pass counts old vs new). The port's notes
+(api_delta, grid_declaration) are archived in git tag archive/makani-port-2026-12-16.
 """
 
 from __future__ import annotations
@@ -115,7 +116,7 @@ def test_ruamel_checkpoint_loads_and_nothing_else_is_allowed(tmp_path):
         checkpoint_helpers.load_checkpoint(str(tmp_path / "other.tar"))
 
 
-# --- grid declaration (api_delta §3.2, makani_port/grid_declaration.md option 1) ---
+# --- grid declaration (api_delta §3.2, grid_declaration option 1) ---
 _OUR_LAT = [89.5 - i for i in range(180)]
 
 
