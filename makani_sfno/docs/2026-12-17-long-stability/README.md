@@ -101,9 +101,9 @@ We also looked for the early-warning signs that precede many instabilities: a ri
 
 ### The two models compared
 
-Run by run, the hidden-inputs model's error drifts less than the December model's in 2 fields and more in 1, with no clear difference in 96. Its climate drifts less in 10 fields (temperatures at levels 11–14 and heights at levels 8–13) and more in 3 (north-south winds at levels 3 and 6, height at level 0), with no clear difference in 86.
+Run by run, the hidden-inputs model's error drifts less than the December model's in 2 fields and more in 1, with no clear difference in 96. Its climate drifts less in 10 fields (temperatures at levels 11–14 and heights at levels 8–13) and more in 3 (north-south winds at levels 3 and 6, height at level 0), with no clear difference in 86.  See image below at the link:
 
-![Comparison](figures/compare_sd_vs_december.png)
+[Comparison](figures/compare_sd_vs_december.png)
 
 *Figure 4. The hidden-inputs model minus the December model, field by field: error drift (left) and the size of the climate drift (right). Left of zero, the hidden-inputs model drifts less.*
 
