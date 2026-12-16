@@ -51,7 +51,7 @@ The method passes its own check: it flags every field of the control model, whos
 
 Against that, neither December model drifts. No field of either model drifts up or down, in its error or its climate. The climate is stable in 99 of 99 fields for the December model and 97 for the hidden-inputs model; the error is stable in 74 and 67 fields, and the rest are inconclusive, mostly stratospheric winds and temperatures whose year-to-year swings leave wide intervals. With 8 of 8 simulations finishing, the chance that a simulation of either model fails within 100 years is below 37% at 95% confidence: 8 simulations cannot rule out more than that.
 
-![Climate drift](figures/climate_drift_by_field.png)
+[Climate drift](figures/climate_drift_by_field.png)
 
 *Figure 1. The climate drift of every field, with its 95% interval; the shaded band is the stable range. Grey is stable and orange inconclusive.*
 
@@ -93,7 +93,7 @@ The fields that moved furthest from their 2050–59 level, the ones to watch in 
 
 They are almost all stratospheric temperatures and winds (levels 0–5) plus sea-level pressure. The stratosphere is also where the overview already cautions that the climate score is least reliable.
 
-![Largest departure per field and simulation](figures/max_z_heatmap.png)
+[Largest departure per field and simulation](figures/max_z_heatmap.png)
 
 *Figure 3. The largest departure of each field's annual global mean from its 2050–59 level, in each simulation (σ = E3SM's year-to-year standard deviation); dots mark onsets. The control model, on the right, saturates.*
 
