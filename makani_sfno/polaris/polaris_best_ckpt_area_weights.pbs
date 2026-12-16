@@ -37,7 +37,7 @@ DIRTY="$(cd "${REPO}" && git status --porcelain --untracked-files=no 2>/dev/null
 echo "=== a_best_ckpt_aw: $(date -Iseconds) job=${JOBID} host=$(hostname) ==="
 echo "BEST_CKPT_PROVENANCE sha=${SHA} dirty_tracked_files=${DIRTY} run=${RUN} out=${OUT} budget_s=${BUDGET_S}"
 
-# env bootstrap verbatim from polaris_makani_port_m1.pbs (stage 1, old venv)
+# env bootstrap verbatim from the makani port's M1 job, stage 1, old venv (tag archive/makani-port-2026-12-16)
 EPOCH_SETS=("243 223" "203 241" "242 222" "221 183")
 for g in 0 1 2 3; do
   (
