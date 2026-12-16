@@ -174,6 +174,17 @@ Status"). Record each new measurement in the log below.
   - **Root cleanup (PR #35):** 46 superseded files removed from the repository root (20 handoffs and prompts, 17
     Pangu-era probe scripts with their helpers, 9 unreferenced files); all kept in tag
     `archive/root-before-cleanup-2026-12-15`.
+  - **EZ seed-2 (8059774) trained 60/60 epochs** (`Total training time` 43,476 s = 12.1 h; epoch-60 checkpoint
+    written); its idle job was cancelled on 2026-12-16, and the two 100-year runs were moved from preemptable (no
+    nodes: `queue_tags` after 9 h) to capacity with `qmove`, keeping their eligible time (the user's decision).
+  - **`polaris_makani_env.sh` now says why it fails.** Another user saw `MAKANI_ENV_MODULES_FAILED` and a missing
+    MPI shim. On polaris-login-02, in a bash login shell, `module load conda` works (default `PrgEnv-nvidia`
+    included), and so does the fallback module set, so the cause was the user's shell or host, which the script
+    hid (`module load conda >/dev/null`). It now prints `MAKANI_ENV_NO_MODULE_COMMAND` (host and shell) when there is
+    no `module` command, and Lmod's own message when `module load conda` or the fallback fails. README section 4
+    says to use a bash login shell on a Polaris node. Checked on a login node: normal path unchanged
+    (`module-conda`, silent), a failing `module load conda` shows Lmod's message and falls back, no `module` names
+    itself.
   - **The 30-year test runs longer tests:** `--years N` (to 150); `horizons.py` reports each horizon (the decade
     ending 30/60/75/100 years after 2044) against the 30-year decade, and pairs two models at every horizon. Every
     job is now submitted `-r y` and keeps finished simulations and scoring on a restart. Validation 8063233

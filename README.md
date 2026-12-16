@@ -62,6 +62,9 @@ source makani_sfno/polaris/polaris_makani_env.sh   # makani settings, defines $S
 source "$SFNO_VENV/bin/activate"                   # the makani virtual environment
 ```
 
+Run them in bash on a Polaris node, in a login shell (an interactive session, or a script that starts with
+`#!/bin/bash -l`), so that the `module` command exists; `polaris_makani_env.sh` prints `ERROR` with the reason if not.
+
 Launch Python with `python -m torch.distributed.run`, not bare `torchrun` (the virtual environment has none, so the
 name resolves to the wrong Python), and never with `srun`. Every job needs `-A lighthouse-uchicago` and
 `-l filesystems=home:eagle`; the launcher scripts already carry both. Queues and limits are in

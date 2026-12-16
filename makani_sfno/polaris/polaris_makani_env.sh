@@ -59,11 +59,24 @@ fi
 
 module use /soft/modulefiles 2>/dev/null
 
+# Without a `module` command (a shell that did not start as a login shell, or a host that is not Polaris) both
+# attempts below fail, so say that first, with the host and shell, instead of blaming the modules.
+if [ -z "$(type -t module 2>/dev/null)" ]; then
+    echo "ERROR MAKANI_ENV_NO_MODULE_COMMAND: this shell has no 'module' command (host $(hostname), shell ${BASH:-$0})."
+    echo "  Source this file from bash on a Polaris login or compute node; in a script, start it with #!/bin/bash -l."
+    _mk_env_fail=1
+fi
+
 # ---- attempt 1: the sanctioned module ---------------------------------------
-if module load conda >/dev/null 2>&1 && command -v conda >/dev/null 2>&1; then
+# Lmod's own message is kept, and printed if this attempt fails: it names the module that could not load. It goes
+# through a file, not $(...): `module load` must run in this shell, and a command substitution is a subshell.
+_mk_msg="$(mktemp 2>/dev/null || echo /dev/null)"
+if module load conda > "${_mk_msg}" 2>&1 && command -v conda >/dev/null 2>&1; then
     MAKANI_ENV_SOURCE="module-conda"
     conda activate base
 else
+    echo "WARN MAKANI_ENV_MODULE_CONDA_FAILED on $(hostname): 'module load conda' did not provide conda. Lmod said:"
+    grep -v '^[[:space:]]*$' "${_mk_msg}" 2>/dev/null | tail -4 | sed 's/^/    /'
     # ---- attempt 2: reconstruct 2025-09-25.lua by hand ----------------------
     MAKANI_ENV_SOURCE="manual-reconstruction"
 
@@ -72,11 +85,13 @@ else
     #   cray-hdf5-parallel/1.14.3.5 -> 1.14.3.9  (soversion 200 -> 310, see below)
     #   gcc-native/14.2             -> 14        (affects CC/CXX for JIT only)
     if ! module load PrgEnv-gnu craype-x86-milan cudnn/9.13.0 gcc-native/14 \
-                     cray-hdf5-parallel/1.14.3.9 >/dev/null 2>&1; then
-        echo "ERROR MAKANI_ENV_MODULES_FAILED: the substitute module set no longer loads either."
+                     cray-hdf5-parallel/1.14.3.9 > "${_mk_msg}" 2>&1; then
+        echo "ERROR MAKANI_ENV_MODULES_FAILED on $(hostname): the substitute module set did not load either. Lmod said:"
+        grep -v '^[[:space:]]*$' "${_mk_msg}" 2>/dev/null | tail -4 | sed 's/^/    /'
         echo "  Tried: PrgEnv-gnu craype-x86-milan cudnn/9.13.0 gcc-native/14 cray-hdf5-parallel/1.14.3.9"
-        echo "  The PE has rolled again. Re-derive the set from /soft/modulefiles/conda/2025-09-25.lua"
-        echo "  and update this file AND polaris_pbs_notes.md §1 together."
+        echo "  On a Polaris node in a bash login shell, 'module load conda' worked on 2026-12-16. If it fails"
+        echo "  there too, the PE has rolled: re-derive the set from /soft/modulefiles/conda/2025-09-25.lua and"
+        echo "  update this file AND polaris_pbs_notes.md §1 together."
         _mk_env_fail=1
     fi
 
@@ -111,6 +126,7 @@ else
         conda activate base
     fi
 fi
+[ "${_mk_msg}" = /dev/null ] || rm -f "${_mk_msg}"
 
 # ---- repair torch 2.8.0's two dangling DT_NEEDED entries --------------------
 # `ldd .../torch/lib/libtorch_global_deps.so` reports two "not found" in a bare
