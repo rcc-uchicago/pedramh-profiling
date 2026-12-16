@@ -23,7 +23,7 @@ Details: DESIGN §1, roadmap §8.
 
 **Division of labor:** bring-up and training are **ours**; the **science is
 jesswan's** — variable sets, fill values, channel roles, loss definitions, physics.
-*Changing what a model computes needs her sign-off.*
+*The user decides on science and recipe changes.*
 
 ## Things NOT to do
 
