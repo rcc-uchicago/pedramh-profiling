@@ -53,11 +53,6 @@ source "${SFNO_VENV}/bin/activate"
 export PYTHONNOUSERSITE=1
 PY="${SFNO_VENV}/bin/python"
 
-if [ ! -d "${MAKANI_H5PY_OVERLAY:-/nonexistent}" ]; then
-    echo "ERROR MAKANI_H5PY_OVERLAY_MISSING: ${MAKANI_H5PY_OVERLAY:-<unset>}"
-    exit 3
-fi
-
 # sfno_training lives under <root>/src -- NOT <root>.
 export PYTHONPATH="${MAKANI_ROOT}/src:${PYTHONPATH:-}"
 export WANDB_MODE="${WANDB_MODE:-offline}"

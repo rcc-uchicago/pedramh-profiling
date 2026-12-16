@@ -19,8 +19,9 @@
 # libfabric 2.3.1 and every rank hit
 #     device_prepare_for_connection:2165 NCCL WARN NET/OFI
 #     Couldn't open a fabric access domain. RC: -38, ERROR: Function not implemented
-# then died on SIGSEGV (rc=139).  Same class as the broken conda modulefile:
-# ALCF rolled the PE forward and every pinned path in this repo died QUIETLY.
+# then died on SIGSEGV (rc=139).  Same class as the conda modulefile outage of
+# 2026-08 (fixed by ALCF 2026-09-16): ALCF rolled the PE forward and every
+# pinned path in this repo died QUIETLY.
 #
 # The candidates are not guesses -- they are what /soft/libraries/aws-ofi-nccl
 # actually contains, and their mtimes tell a story: the two `-libfabric-1.22.0`

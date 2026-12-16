@@ -52,14 +52,9 @@ ACE_DIR="${REPO}/ACE2_retrain/ace_exp"
 ACE2_TORCH="${ACE2_TORCH:-2.10.0}"
 TORCH_INDEX="${TORCH_INDEX:-https://download.pytorch.org/whl/cu129}"
 
-# ⚠ NOT `module load conda`. That is BROKEN cluster-side since the 2026-08 Cray
-# PE roll (dead cray-hdf5-parallel/1.14.3.5 and gcc-native/14.2 pins), and the
-# first version of this script died on it in 3 seconds:
-#     Lmod has detected the following error: The following module(s) are unknown
-# The sibling setup scripts (polaris_setup_ai_rossby_venv.sh,
-# polaris_setup_sfno_venv.sh) still open that way and are dead for the same
-# reason — TODO P0-10. polaris_ace2_env.sh already carries the fallback, so this
-# script uses it rather than growing a fourth copy of it.
+# The interpreter comes from polaris_ace2_env.sh (ALCF's conda module), the same
+# file every ACE2 launcher sources, so the venv is built on the base conda the
+# jobs run.
 #
 # polaris_env.sh must come first: ACE2_VENV is derived from MEMBER_ROOT there.
 # (`set -u` stays off through this block; conda's activation script trips it.)
@@ -94,8 +89,7 @@ echo "  uv      = $(command -v uv) ($(uv --version))"
 echo "  torch   = ${ACE2_TORCH} from ${TORCH_INDEX}"
 
 # include-system-site-packages stays FALSE (uv's default), so nothing resolves out
-# of the base conda. That is what lets polaris_ace2_env.sh skip makani's torch
-# repair and h5py overlay entirely.
+# of the base conda: torch, the nvidia libraries and h5py all come from this venv.
 uv venv --python "$(command -v python)" "${VENV}"
 
 # Torch FIRST, from the CUDA index. Installing fme first would let uv resolve

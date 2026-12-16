@@ -120,7 +120,7 @@ CONFIG="${CONFIG:-${ACE2_DIR}/config_polaris.yaml}"
 # ---- environment ------------------------------------------------------------
 # polaris_env.sh FIRST (MEMBER_ROOT, TMPDIR, wandb, HDF5_USE_FILE_LOCKING -- the
 # last is REQUIRED on Lustre: a bare netCDF open without it can hang), then the
-# interpreter + fabric bootstrap that survives the broken `conda` modulefile.
+# interpreter + fabric bootstrap (ALCF's conda module plus the fabric pins).
 # shellcheck disable=SC1091
 source "${REPO}/polaris_env.sh" || exit 2
 # shellcheck disable=SC1091

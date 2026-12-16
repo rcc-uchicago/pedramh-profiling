@@ -48,7 +48,7 @@ BASE_ARGV = [
     "--global-batch", "16",
     "--steps", "20",
     "--jobid", "7600001",
-    "--env-source", "manual-reconstruction",
+    "--env-source", "module-conda",
     "--omp-threads", "1",
 ]
 

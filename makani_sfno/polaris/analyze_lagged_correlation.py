@@ -38,8 +38,8 @@ member.  Comparing it against `sqrt(V_m)/s_k` says whether that member could hav
 helped under ANY weighting, which is the question the nested sweep alone cannot answer
 (it varies ensemble size, never the weights' functional form).
 
-Run under the SFNO venv; needs the h5py overlay on `PYTHONPATH` (see
-`polaris_makani_env.sh`).  CPU-only and CLAUDE.md #3 does not apply -- it reads two
+Run under the SFNO venv after sourcing `polaris_makani_env.sh`, whose base conda
+provides h5py.  CPU-only and CLAUDE.md #3 does not apply -- it reads two
 small HDF5 files -- but the login node's BLAS thread default does, so pin it:
 
     OMP_NUM_THREADS=1 python polaris/analyze_lagged_correlation.py \\

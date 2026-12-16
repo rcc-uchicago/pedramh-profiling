@@ -154,6 +154,59 @@ Status"). Record each new measurement in the log below.
 
 ## Decisions / changes log
 
+- **2026-12-16 (environment simplified; 100-year results; EZ seed-2 trained)** —
+  - **The conda workarounds are gone.** ALCF fixed the conda modulefile on 2026-09-16: it now depends on
+    cray-hdf5-parallel/1.14.3.9 and gcc-native/14. Under a plain `module load conda; conda activate base`, torch's
+    `libtorch_global_deps.so` has no unresolved library and the base h5py links HDF5 1.14.3.9. So the hand-built module
+    fallback, the torch library shims (cuda-13.0.1 path, `lib-shims` symlink) and the PyPI h5py overlay were removed:
+    `makani_sfno/polaris/polaris_makani_env.sh` now runs `module load conda` only. The ACE2 and ai-rossby env files lost
+    their fallback (unused while the module works). `polaris_setup_makani_h5py_overlay.sh` is deleted, submit scripts
+    stop passing `MAKANI_H5PY_OVERLAY`, comments and docs describe the current state (`polaris_pbs_notes.md` §1,
+    README §4, the `polaris_env.sh` header). CSV columns and `--env-source` are unchanged; `env_source` is now always
+    `module-conda`. Done by two Opus agents with a third, read-only, checking consistency (bash -n, py_compile, no
+    dangling references, verbatim env blocks still identical, docs agree); its fixes were applied.
+  - **Equivalence (CLAUDE.md #1/#6):** job 8067340 ran the same 1,819-step simulation with the old env twice and the
+    new env once, all `CLIMATE_ROLLOUT_OK`. Both envs import h5py 3.16.0 (old: the overlay; new: the base conda). The
+    comparison (8067397; the first try stopped on a comparator bug, text variables) is **`ENV_EQUIV_BITWISE`**: OLD vs
+    OLD and OLD vs NEW are bit-for-bit identical. Training smoke under the new env (8067399):
+    `MAKANI_MN_SCALING_OK`, 20 steps at 521 ms/step on 1 node, `env_source=module-conda`, libtorch dangling libs 0.
+  - **CLAUDE.md:** the division-of-labor line now says *the user decides on science and recipe changes* (the user's
+    2026-12-01 ruling, which had only been applied to a local copy), replacing "needs her sign-off".
+  - **`polaris_makani_env.sh` also works from any directory** (it sources `polaris_env.sh` itself when MEMBER_ROOT is
+    unset) and stops when MEMBER_ROOT is not an existing folder: before, sourced alone it carried on and tried to create
+    `/lib-shims` (the user's reproduction). It prints `ERROR` with the reason when `module` is missing or
+    `module load conda` fails (Lmod's message). These fixes were pushed to #34 after its merge point (aa44489f,
+    806d3e14) and are carried here.
+  - **EZ seed-2 (8059774) trained 60/60 epochs** (`Total training time` 43,476 s = 12.1 h); its idle job was cancelled
+    and the two 100-year runs were moved from preemptable (`queue_tags`, no nodes after 9 h) to capacity (the user's
+    decision).
+  - **100-year runs (8063331 December, 8063332 SD seed-1 epoch 40), 2045-2144:** both 8/8 runs stable to 2144. Median
+    change since the 30-year decade: December +1.1% (60 yr), +1.0% (75), +0.6% (100); SD +2.4%, +2.1%, +1.5%. Neither
+    drifts. SD vs December (8066874): -1.8% at 30 yr (22 better / 6 worse, reproducing the separate 30-year
+    comparison), -1.1% at 60, -0.6% at 75, -1.3% at 100 (24 / 10). The seed-2 replicate showed a seed spread (+2.65%)
+    larger than this gap, so SD's advantage is not established; EZ seed-2 vs SD seed-2 decides it.
+  - **Left stale on purpose:** `ACE2_retrain/polaris/ace2_polaris_results.md` is generated and still says the module
+    is broken; regenerating it would also pull in new CSV rows (do it in its own commit). `makani_port/PROGRESS.md`
+    lists h5py 3.16.0 "(overlay)" in its rebuild recipe and `PANGU_POLARIS_PROFILING_PLAN.md` says the base conda torch
+    is "not coming back"; both are historical records, now out of date on these points.
+  - **makani port archived (PR #36):** the 2026-10-01 port to upstream makani `main` never resumed after its red
+    slot-3 gate; `makani_port/`, the port's PBS jobs, `scripts/port_*.py` and their tests and
+    `polaris_setup_sfno_venv_main.sh` (34 files) are removed and kept in tag `archive/makani-port-2026-12-16`.
+    `compat.py` stays (production imports it). `conda-envs/sfno-venv-main` and `runs/makani_port/` remain on disk.
+  - **Disk cleanup (untracked files, on the user's instruction), about 1.8 TB:** in the main checkout's
+    `makani_sfno/`, 192 core dumps of sfno-venv Python (2026-07 to 2026-09, 1.33 TB), the 164 old PBS logs
+    (2026-07-14 to 2026-09-24; briefly tarred, then the tarball was deleted too) and an old vim swap file; in
+    `physicsnemo_ai_rossby/` and `PanguWeather/v2.0/`, 64 more core dumps (117 GB) and five untracked example
+    checkpoints. Old checkpoints under `runs/`: 30 files, 381 GB (Pangu SFNO per-epoch and latest checkpoints of
+    `pangu_sfno_full` and `pangu_sfno_alldata_full`, and the July physicsnemo probe/smoke runs), then, on the user's
+    second instruction, each Pangu run's `best_ckpt.tar` (19 GB each): no trained Pangu SFNO model remains. The repo
+    root still has 107 core dumps (416 GB), untouched.
+  - **The main checkout is on `main` again.** It had stayed on the 2026-09-21 branch `feat/multinode-ddp-port`
+    (its GitHub copy deleted on 12-14). The branch is kept as tag `archive/feat-multinode-ddp-port`, its uncommitted
+    edits as a stash (`pre-main-switch 2026-12-16`); every one was already on main or stale, except the CLAUDE.md
+    line and the polaris_pbs_notes.md evidence that this change carries. The editable installs (physicsnemo_sfno,
+    ACE2_retrain/ace_exp, physicsnemo_ai_rossby) are identical on both, so no venv changed.
+
 - **2026-12-15 (later: inference as a job, 100-year tests, SD seed-2 read)** —
   - **`makani_sfno/simulate/submit_simulation.sh`** submits one simulation of any checkpoint as a PBS job, so
     inference no longer needs an interactive compute node. It takes calendar dates (`--start`, `--end` or `--steps`,

@@ -2,42 +2,42 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 The University of Chicago.
 # SPDX-License-Identifier: Apache-2.0
 #
-# Environment bootstrap for ACE2 (ai2cm `fme`) on Polaris that does NOT depend on
-# the broken `conda` modulefile.  SOURCE it; do not execute it.
+# Environment bootstrap for ACE2 (ai2cm `fme`) on Polaris: ALCF's conda module
+# plus the Slingshot fabric pins.  SOURCE it; do not execute it.
 #
 #     source "<repo>/ACE2_retrain/polaris/polaris_ace2_env.sh" || exit 2
 #
-# WHY THIS FILE EXISTS
-#   `module load conda` has been BROKEN cluster-side since the 2026-08 Cray PE
-#   roll: /soft/modulefiles/conda/2025-09-25.lua declares
-#       depends_on("cray-hdf5-parallel/1.14.3.5")   -- only 1.14.3.9 installed
-#       depends_on("gcc-native/14.2")               -- only 14 installed
-#   so Lmod aborts and `conda` never lands.  -> polaris_pbs_notes.md §1 BLOCKER
+# WHAT IT DOES
+#   `module load conda; conda activate base`, then the fabric pins below.  The
+#   ACE2 venv imports nothing from the base conda (pyvenv.cfg
+#   include-system-site-packages=false; it ships the whole nvidia stack plus its
+#   own h5py/netCDF4 wheels), but its interpreter is a symlink into that tree
+#   (pyvenv.cfg home=), so the module is still load-bearing.  ACE2_ENV_SOURCE
+#   records the route (`module-conda`) for the `env_source` CSV column.
 #
 #   This is the third sibling of polaris_makani_env.sh / polaris_ai_rossby_env.sh.
 #   It is closest to the ai-rossby one, and the DELTAS ARE DELIBERATE:
 #
-#     * NO torch-2.8 DT_NEEDED repair and NO h5py overlay.  Those exist because
-#       makani runs the BASE CONDA's torch and imports the base conda's h5py.
-#       ACE2 runs its own venv (pyvenv.cfg include-system-site-packages=false),
-#       which ships the whole nvidia stack plus its own h5py/netCDF4 wheels.
-#     * NO /soft/libraries/nccl prepend, same reason as ai-rossby: it would put
-#       the system NCCL ahead of the one this venv's torch was built against and
-#       silently change the communication library under a scaling measurement.
+#     * NO /soft/libraries/nccl prepend of its own, same reason as ai-rossby: the
+#       venv's torch must keep the NCCL it was built against, or the
+#       communication library changes silently under a scaling measurement.  The
+#       conda module does prepend ALCF's NCCL 2.28.3 to LD_LIBRARY_PATH, but the
+#       venv's libtorch_cuda.so carries an RPATH to its own nvidia/nccl/lib, which
+#       outranks LD_LIBRARY_PATH (ldd, 2026-12-16).
 #     * IT DOES pin the fabric stack (below).  ai-rossby's launcher does that
 #       inline in its .pbs; ACE2 has two launchers (1-node and multi-node) that
 #       must agree bit-for-bit on the transport or their rows are not comparable,
 #       so the pin lives here, once.
 #
-# IT PREFERS THE OFFICIAL PATH.  `module load conda` is attempted FIRST; the
-# manual reconstruction is the fallback.  It always reports which of the two ran
-# (ACE2_ENV_SOURCE) -- the two are not guaranteed identical and no table should
-# mix them without saying so.
+# HISTORY.  From the 2026-08 Cray PE roll until ALCF fixed the modulefile on
+# 2026-09-16, `module load conda` failed, and this file rebuilt the module by hand
+# when it did (ACE2_ENV_SOURCE=manual-reconstruction).  That fallback was removed
+# on 2026-12-16; polaris_pbs_notes.md §1 has the history.
 #
 # ORDER MATTERS.  polaris_env.sh comes FIRST, because MEMBER_ROOT is defined
 # there and ACE2_VENV is derived from it:
 #     source polaris_env.sh              # repo paths: MEMBER_ROOT, TMPDIR, wandb
-#     source polaris_ace2_env.sh         # this file: interpreter + libs + fabric
+#     source polaris_ace2_env.sh         # this file: interpreter + fabric
 #     source "${ACE2_VENV}/bin/activate"
 #
 # KNOBS
@@ -64,60 +64,28 @@ fi
 
 export ACE2_VENV="${POLARIS_ACE2_VENV:-${MEMBER_ROOT:-/nonexistent}/conda-envs/fme-venv}"
 
-module use /soft/modulefiles 2>/dev/null
-
-# ---- attempt 1: the sanctioned module ---------------------------------------
-if module load conda >/dev/null 2>&1 && command -v conda >/dev/null 2>&1; then
-    ACE2_ENV_SOURCE="module-conda"
-    conda activate base
+# ALCF's conda module.  Lmod's own message is kept and printed if it fails,
+# because it names the module that could not load.  It goes through a file, not
+# $(...): `module load` must run in this shell, and a command substitution is a
+# subshell.
+if [ -z "$(type -t module 2>/dev/null)" ]; then
+    echo "ERROR ACE2_ENV_NO_MODULE_COMMAND: this shell has no 'module' command (host $(hostname), shell ${BASH:-$0})."
+    echo "  Source this file from bash on a Polaris login or compute node; in a script, start it with #!/bin/bash -l."
+    _ace2_env_fail=1
 else
-    # ---- attempt 2: reconstruct 2025-09-25.lua by hand ----------------------
-    ACE2_ENV_SOURCE="manual-reconstruction"
-
-    # The modulefile's depends_on lines. Two pins no longer exist; the
-    # substitutes are the only installed versions, NOT a preference:
-    #   cray-hdf5-parallel/1.14.3.5 -> 1.14.3.9
-    #   gcc-native/14.2             -> 14
-    if ! module load PrgEnv-gnu craype-x86-milan cudnn/9.13.0 gcc-native/14 \
-                     cray-hdf5-parallel/1.14.3.9 >/dev/null 2>&1; then
-        echo "ERROR ACE2_ENV_MODULES_FAILED: the substitute module set no longer loads either."
-        echo "  Tried: PrgEnv-gnu craype-x86-milan cudnn/9.13.0 gcc-native/14 cray-hdf5-parallel/1.14.3.9"
-        echo "  The PE has rolled again. Re-derive the set from /soft/modulefiles/conda/2025-09-25.lua"
-        echo "  and update this file, polaris_ai_rossby_env.sh, polaris_makani_env.sh AND"
-        echo "  polaris_pbs_notes.md §1 together."
-        _ace2_env_fail=1
-    fi
-
-    export CC=/usr/bin/gcc-14
-    export CXX=/usr/bin/g++-14
-    export TORCH_CUDA_ARCH_LIST=8.0          # A100 = sm80
-    export MPICH_GPU_SUPPORT_ENABLED=1
-    # The proxy is load-bearing for wandb: compute nodes have NO direct route and
-    # reach api.wandb.ai only through it (polaris_env.sh, job 7253810).
-    export https_proxy=http://proxy.alcf.anl.gov:3128
-    export http_proxy=http://proxy.alcf.anl.gov:3128
-
-    _ace2_cuda_home=/soft/compilers/cudatoolkit/cuda-12.9.1
-    export CUDA_HOME="${_ace2_cuda_home}"
-    export CUDA_PATH="${_ace2_cuda_home}"
-    export CUDA_TOOLKIT_BASE="${_ace2_cuda_home}"
-    export PATH="${_ace2_cuda_home}/bin:${PATH}"
-    export LD_LIBRARY_PATH="${_ace2_cuda_home}/extras/CUPTI/lib64:${LD_LIBRARY_PATH}"
-    export LD_LIBRARY_PATH="${_ace2_cuda_home}/lib64:${LD_LIBRARY_PATH}"
-
-    # Initialize conda from the install directory. The INSTALL is intact -- only
-    # the modulefile that points at it is broken. The venv's interpreter is a
-    # symlink into that same tree (pyvenv.cfg home=), so this is load-bearing.
-    _ace2_conda_dir=/soft/applications/conda/2025-09-25/mconda3
-    if [ ! -r "${_ace2_conda_dir}/etc/profile.d/conda.sh" ]; then
-        echo "ERROR ACE2_ENV_CONDA_GONE: ${_ace2_conda_dir} no longer holds conda.sh."
-        echo "  The base conda install itself has moved -- no longer a modulefile problem."
-        _ace2_env_fail=1
-    else
-        # shellcheck disable=SC1091
-        source "${_ace2_conda_dir}/etc/profile.d/conda.sh"
+    module use /soft/modulefiles 2>/dev/null
+    _ace2_msg="$(mktemp 2>/dev/null || echo /dev/null)"
+    if module load conda > "${_ace2_msg}" 2>&1 && command -v conda >/dev/null 2>&1; then
+        ACE2_ENV_SOURCE="module-conda"
         conda activate base
+    else
+        echo "ERROR ACE2_ENV_MODULE_CONDA_FAILED on $(hostname): 'module load conda' did not provide conda. Lmod said:"
+        grep -v '^[[:space:]]*$' "${_ace2_msg}" 2>/dev/null | tail -4 | sed 's/^/    /' || true
+        echo "  ALCF fixed this modulefile on 2026-09-16; if it fails again, the PE has rolled. The hand-built"
+        echo "  replacement this file used until 2026-12-16 is in git history (polaris_pbs_notes.md §1)."
+        _ace2_env_fail=1
     fi
+    [ "${_ace2_msg}" = /dev/null ] || rm -f "${_ace2_msg}"
 fi
 
 export ACE2_ENV_SOURCE

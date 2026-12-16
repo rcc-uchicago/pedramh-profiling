@@ -15,7 +15,7 @@ Read in this order:
 3. **[`makani_bench_report.md`](makani_bench_report.md)**: how fast makani-SFNO trains on Polaris. It covers why
    production moved from 128 nodes to few, how we put makani on Slingshot, and the current 4-node configuration.
 4. **[`polaris_pbs_notes.md`](polaris_pbs_notes.md)**: the durable Polaris reference (cluster facts, queues,
-   environment repair). If another document disagrees with it on a cluster fact, the notes win.
+   environment). If another document disagrees with it on a cluster fact, the notes win.
 5. **[`CLAUDE.md`](CLAUDE.md)** and **[`DESIGN.md`](DESIGN.md)**: how we work here, and what and why.
 
 ## 2. Where the Current Work Is
@@ -57,10 +57,15 @@ There is no installable package. Everything runs inside a PBS job, or an interac
 never on a login node:
 
 ```bash
-source polaris_env.sh                              # cluster paths
-source makani_sfno/polaris/polaris_makani_env.sh   # makani settings, defines $SFNO_VENV
+cd pedramh-profiling   # the top of your clone
+source polaris_env.sh                              # cluster paths, including $SFNO_VENV
+source makani_sfno/polaris/polaris_makani_env.sh   # ALCF's conda module
 source "$SFNO_VENV/bin/activate"                   # the makani virtual environment
 ```
+
+Run them in bash on a Polaris node, in a login shell (an interactive session, or a script that starts with
+`#!/bin/bash -l`) so the `module` command exists. `polaris_makani_env.sh` sources `polaris_env.sh` itself if you have
+not, so it also works from another directory, and it prints `ERROR` with the reason when it cannot work.
 
 Launch Python with `python -m torch.distributed.run`, not bare `torchrun` (the virtual environment has none, so the
 name resolves to the wrong Python), and never with `srun`. Every job needs `-A lighthouse-uchicago` and

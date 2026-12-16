@@ -146,7 +146,6 @@ build_settings() {
     "LOSS_ZERO_CHANNELS=Z3_l15:Z3_l16:Z3_l17"  # give those three computed heights no weight in the loss
     # The software and where the results go.
     "POLARIS_SFNO_VENV=${venv}"    # the Python environment the job runs in
-    "MAKANI_H5PY_OVERLAY=${SHARED_DIR}/conda-envs/makani-h5py-overlay"  # the h5py build that environment needs
     "MAKANI_SCALING_CSV=${MEMBER_ROOT}/bench/makani_production.csv"     # your timing table for production runs
   )
   # Tell the job which member folder to write to, when it is not the user name.

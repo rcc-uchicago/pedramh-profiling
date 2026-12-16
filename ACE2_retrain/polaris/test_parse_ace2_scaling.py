@@ -99,7 +99,7 @@ BASE_ARGV = [
     "--data", "nc",
     "--run-name", RUN_NAME,
     "--jobid", "7600001",
-    "--env-source", "manual-reconstruction",
+    "--env-source", "module-conda",
     "--omp-threads", "2",
 ]
 
