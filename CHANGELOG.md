@@ -154,6 +154,23 @@ Status"). Record each new measurement in the log below.
 
 ## Decisions / changes log
 
+- **2026-12-16 (long-horizon stability of the 100-year runs: study 11)** —
+  - The user asked for statistics beyond "stable": confidence intervals, standard errors, when stability stops, and
+    which fields go first. Pre-registered (sha256 at 20:09Z) and run by
+    `makani_sfno/thirty_year_test/long_stability.py` (debug 8067916, rerun 8068008 for figures; identical numbers).
+    Everything is in one folder: [`makani_sfno/docs/2026-12-17-long-stability/`](makani_sfno/docs/2026-12-17-long-stability/README.md).
+  - **Positive control passes:** the slow-field-weights model without the height fix (30 years) drifts in every field
+    (error +1564% per century at the median; 2-m temperature, column water vapour and lowest-level temperature drift up,
+    onsets in 8/8 runs).
+  - **December model:** 8/8 runs finished (95% interval on finishing 63-100%); climate drift stable in 99 of 99 fields,
+    error drift stable in 74 (the rest inconclusive), none drifting. **Four surface variables hidden:** climate stable in
+    97, error stable in 67, none drifting. No field shows rising variance or autocorrelation. Onsets (3 years beyond 3 σ
+    of E3SM's year-to-year spread) only in trendless fields that vary 2-4x more than E3SM: the level-4 north-south wind
+    (December 6/8 runs, hidden-inputs 8/8, much earlier) and sea-level pressure (December 5/8). Stability does not stop
+    within 100 years; the lower stratosphere and sea-level pressure are the watch list.
+  - Hidden-inputs vs December, run by run: error drift 2 better / 1 worse / 96 no clear difference; |climate drift| 10 /
+    3 / 86. Neither decides between the models (the seed spread is larger).
+
 - **2026-12-16 (environment simplified; 100-year results; EZ seed-2 trained)** —
   - **The conda workarounds are gone.** ALCF fixed the conda modulefile on 2026-09-16: it now depends on
     cray-hdf5-parallel/1.14.3.9 and gcc-native/14. Under a plain `module load conda; conda activate base`, torch's
