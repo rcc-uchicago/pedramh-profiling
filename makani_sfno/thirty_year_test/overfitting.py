@@ -577,6 +577,153 @@ def run_analyse(out_dir, gap_dir, models, ssts, pack):
 
 
 # ---------------------------------------------------------------------------------------------------------------------
+# --score-gap and --sweep: the same tests across checkpoints (overfitting_sweep_2026-12-17/PREREG.md)
+# ---------------------------------------------------------------------------------------------------------------------
+
+SWEEP_O1 = tuple(range(4, 41, 4))          # O1 epochs; the checkpoint of epoch e is ckpt_mp0_v(e-1)
+SWEEP_O4 = (8, 24, 32)                     # O4 epochs; epoch 40 comes from the 2026-12-16 tests
+SWEEP_MODELS = {"december": ("dec", "december_100yr", "overfit_dec_sst_p2"),
+                "sd": ("sd", "sd_seed1_e40_100yr", "overfit_sd_sst_p2")}   # short name, epoch-40 control and +2 K
+LR_RESTART = 24
+
+
+def sweep_label(model, epoch):
+    return "%s_v%02d" % (model, epoch - 1)
+
+
+def spearman(x, y):
+    rank = lambda a: np.argsort(np.argsort(np.asarray(a, np.float64)))  # noqa: E731
+    return float(np.corrcoef(rank(x), rank(y))[0, 1])
+
+
+def run_score_gap(gap_dir, label, run_dir, pack):
+    """Scores one checkpoint's 48 forecasts into gap_scores_<label>.npz, so the forecast files can be deleted."""
+    names = list(json.load(open(Path(run_dir) / "config.json"))["channel_names"])
+    g = score_gap(gap_dir, label, names, pack)
+    print("GAP_SCORED label=%s starts=%d" % (label, sum(len(v) for v in g.values())))
+    return 0
+
+
+def load_gap(gap_dir, label):
+    z = np.load(Path(gap_dir) / ("gap_scores_%s.npz" % label))
+    return {y: z["y%d" % y] for y in GAP_TRAIN + GAP_HELD}
+
+
+def sweep_figure(out, res):
+    plt = ls._plt()
+    fig, axs = plt.subplots(1, 2, figsize=(12, 4.2))
+    ax = axs[0]
+    for k, m in enumerate(SWEEP_MODELS):
+        for lead, ls_ in (("72 h", "-"), ("24 h", "--")):
+            med = [res["O1"][m][str(e)]["leads"][lead]["median_ratio"] for e in SWEEP_O1]
+            lo = [res["O1"][m][str(e)]["leads"][lead]["ci95"][0] for e in SWEEP_O1]
+            hi = [res["O1"][m][str(e)]["leads"][lead]["ci95"][1] for e in SWEEP_O1]
+            x = np.asarray(SWEEP_O1) + 0.3 * k
+            ax.errorbar(x, med, yerr=[np.subtract(med, lo), np.subtract(hi, med)], ls=ls_, marker="o", ms=4,
+                        capsize=3, color="C%d" % k, label="%s, %s" % (LABEL[m], lead))
+    nul = [res["O1"]["december"][str(e)]["null"]["72 h"]["median_ratio"] for e in SWEEP_O1]
+    ax.plot(SWEEP_O1, nul, ls=":", marker="x", color="grey", label="training / training, 72 h (December)")
+    ax.axhspan(0.95, GAP_OK, color="#9a9893", alpha=0.25)
+    ax.axhline(GAP_OVERFIT, color="#e34948", ls="--", lw=1)
+    ax.axvline(LR_RESTART, color="k", lw=0.6, ls=":")
+    ax.set_xlabel("epoch")
+    ax.set_ylabel("forecast error, held-out / training\n(median over 99 fields)")
+    ax.set_title("Training years against held-out years, by checkpoint")
+    ax.legend(fontsize=7)
+    ax = axs[1]
+    for k, m in enumerate(SWEEP_MODELS):
+        eps = sorted(int(e) for e in res["O4"][m])
+        s = [res["O4"][m][str(e)]["summary"]["TREFHT"] for e in eps]
+        mean = [v["mean"] for v in s]
+        err = [v["ci95"][1] - v["mean"] for v in s]
+        ax.errorbar(np.asarray(eps) + 0.3 * k, mean, yerr=err, marker="o", capsize=3, color="C%d" % k, label=LABEL[m])
+    ax.axhspan(EXPECT["TREFHT"][0], EXPECT["TREFHT"][1], color="#9a9893", alpha=0.3, label="expected for +2 K")
+    ax.axhline(PINNED_K, color="#e34948", ls="--", lw=1, label="pinned below this")
+    ax.axvline(LR_RESTART, color="k", lw=0.6, ls=":")
+    ax.set_xlabel("epoch")
+    ax.set_ylabel("2-m temperature change (K)")
+    ax.set_title("Response to a 2 K warmer ocean, by checkpoint")
+    ax.legend(fontsize=7)
+    fig.tight_layout()
+    fig.savefig(Path(out) / "overfitting_sweep.png", dpi=130)
+    plt.close(fig)
+
+
+def run_sweep(out_dir, gap_dir, tests_dir, pack):
+    out_dir, tests_dir = Path(out_dir), Path(tests_dir)
+    _, _, forc, lat = pack_layout(pack)
+    tm = np.load(Path(pack) / "stats" / "forcing_time_means.npy")[0]
+    land = (tm[forc.index("lsm")] > 0.5).astype(np.float64)
+    rng = np.random.default_rng(SEED)
+    prev = json.load(open(tests_dir / "overfitting_2026-12-16" / "overfitting.json"))
+    res = {"label": LABEL, "O1": {}, "O1_summary": {}, "O4": {}, "repro_e40": {}}
+    for m, (short, base100, p2_40) in SWEEP_MODELS.items():
+        res["O1"][m] = {str(e): o1(load_gap(gap_dir, sweep_label(m, e)), rng) for e in SWEEP_O1}
+        r72 = [res["O1"][m][str(e)]["leads"]["72 h"]["median_ratio"] for e in SWEEP_O1]
+        cls = [res["O1"][m][str(e)]["verdict"] for e in SWEEP_O1]
+        res["O1_summary"][m] = {"spearman_72h_vs_epoch": spearman(SWEEP_O1, r72),
+                                "earliest_overfit": next((e for e, c in zip(SWEEP_O1, cls) if c == "OVERFIT"), None),
+                                "all_overfit": all(c == "OVERFIT" for c in cls),
+                                "not_overfit": [e for e, c in zip(SWEEP_O1, cls) if c != "OVERFIT"]}
+        res["repro_e40"][m] = {l: [prev["O1"][m]["leads"][l]["median_ratio"],
+                                   res["O1"][m]["40"]["leads"][l]["median_ratio"]] for l in LEADS}
+        res["O4"][m] = {}
+        for e in SWEEP_O4 + (40,):
+            if e == 40:
+                pert, ctrl = tests_dir / p2_40, tests_dir / base100
+            else:
+                pert = tests_dir / ("overfit_sweep_%s_e%02d_sst_p2" % (short, e))
+                ctrl = tests_dir / ("overfit_sweep_%s_e%02d_ctrl" % (short, e))
+            mp, names, cp, n = sst_mean_maps(pert)
+            mc, names_c, cc, _ = sst_mean_maps(ctrl)
+            if names != names_c or len(mp) != len(mc):
+                raise ValueError("SWEEP_PAIR %s / %s do not match" % (pert, ctrl))
+            r = response(mp, mc, names, lat, land)
+            r.pop("global_mean_change_by_field")
+            r.update(verdict=sst_verdict(2, r), complete=cp, control_complete=cc, n_runs=n, pert=str(pert),
+                     control=str(ctrl))
+            res["O4"][m][str(e)] = r
+    for m in res["O1"]:
+        for e in res["O1"][m].values():
+            for v in e["leads"].values():
+                v.pop("per_field", None)
+            for v in e["null"].values():
+                v.pop("per_field", None)
+    json.dump(res, open(out_dir / "sweep.json", "w"), indent=1, default=float)
+    with open(out_dir / "sweep_by_checkpoint.csv", "w", newline="") as f:
+        wr = csv.writer(f)
+        wr.writerow(["model", "epoch", "ratio_6h", "ratio_24h", "ratio_72h", "ratio_72h_ci95_lo", "ratio_72h_ci95_hi",
+                     "O1_class", "trefht_plus2k", "tmq_plus2k_pct", "prect_plus2k_pct", "amp_plus2k", "O4_class"])
+        for m in SWEEP_MODELS:
+            for e in sorted(set(SWEEP_O1) | set(SWEEP_O4)):
+                g = res["O1"][m].get(str(e))
+                s = res["O4"][m].get(str(e))
+                wr.writerow([m, e] + (["%.4f" % g["leads"][l]["median_ratio"] for l in LEADS]
+                                      + ["%.4f" % x for x in g["leads"]["72 h"]["ci95"]] + [g["verdict"]]
+                                      if g else [""] * 6)
+                            + (["%.3f" % s["summary"]["TREFHT"]["mean"], "%.2f" % s["summary"]["TMQ"]["mean"],
+                                "%.2f" % s["summary"]["PRECT"]["mean"], "%.3f" % s["amp"], s["verdict"]]
+                               if s else [""] * 5))
+    sweep_figure(out_dir, res)
+    lines = []
+    for m in SWEEP_MODELS:
+        su = res["O1_summary"][m]
+        lines.append("SWEEP O1 %s: %s; 72 h ratio by epoch %s; spearman %.2f; earliest OVERFIT %s; not OVERFIT %s" % (
+            m, "ALL_OVERFIT" if su["all_overfit"] else "MIXED",
+            " ".join("%d:%.3f" % (e, res["O1"][m][str(e)]["leads"]["72 h"]["median_ratio"]) for e in SWEEP_O1),
+            su["spearman_72h_vs_epoch"], su["earliest_overfit"], su["not_overfit"]))
+        lines.append("SWEEP O4 %s: %s" % (m, " ".join("%s:%+.2fK(%s)" % (e, r["summary"]["TREFHT"]["mean"], r["verdict"])
+                                                      for e, r in res["O4"][m].items())))
+        lines.append("SWEEP repro e40 %s: %s" % (m, " ".join("%s %.4f->%.4f" % (l, a, b)
+                                                            for l, (a, b) in res["repro_e40"][m].items())))
+    open(out_dir / "summary.md", "w").write("# Overfitting across checkpoints (PREREG.md)\n\n" + "\n".join(lines) + "\n")
+    print("\n".join(lines))
+    print("OVERFITTING_SWEEP_OK " + " ".join(
+        "%s=%s" % (m, "ALL_OVERFIT" if res["O1_summary"][m]["all_overfit"] else "MIXED") for m in SWEEP_MODELS))
+    return 0
+
+
+# ---------------------------------------------------------------------------------------------------------------------
 # Self-test
 # ---------------------------------------------------------------------------------------------------------------------
 
@@ -621,6 +768,9 @@ def selftest():
     assert o3(long)["verdict"] == "ROBUST"
     long["err_L"][:, :, 1] += np.linspace(0, 1, 100)[None]
     assert o3(long)["drifting"] == ["B"]
+    # Sweep helpers
+    assert sweep_label("december", 4) == "december_v03" and sweep_label("sd", 40) == "sd_v39"
+    assert abs(spearman([1, 2, 3, 4], [1, 3, 2, 5]) - 0.8) < 1e-9 and spearman([1, 2, 3], [3, 2, 1]) == -1.0
     # Readers: a tiny pack and a tiny forecast file
     import h5py
     import netCDF4
@@ -674,10 +824,19 @@ def main(argv=None):
     p.add_argument("--model", action="append", default=[], help="LABEL=DIR of a scored 100-year test")
     p.add_argument("--sst", action="append", default=[], help="NAME=DIR:MODEL:OFFSET_K of a scored SST-changed test")
     p.add_argument("--pack", type=Path, default=sty.DEFAULT_PACK)
+    p.add_argument("--score-gap", action="store_true", help="score one checkpoint's forecasts (--label, --run-dir)")
+    p.add_argument("--label")
+    p.add_argument("--run-dir", type=Path)
+    p.add_argument("--sweep", action="store_true", help="the checkpoint sweep (--out-dir, --gap-dir, --tests-dir)")
+    p.add_argument("--tests-dir", type=Path)
     a = p.parse_args(argv)
     try:
         if a.selftest:
             return selftest()
+        if a.score_gap:
+            return run_score_gap(a.gap_dir, a.label, a.run_dir, a.pack)
+        if a.sweep:
+            return run_sweep(a.out_dir, a.gap_dir, a.tests_dir, a.pack)
         if a.truth:
             return run_truth(a.out_dir, a.pack)
         if a.analyse:
