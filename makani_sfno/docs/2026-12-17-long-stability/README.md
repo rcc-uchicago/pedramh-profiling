@@ -4,7 +4,7 @@
 
 ## The Question
 
-Every study so far judged a model on 30-year simulations: how close its climate stayed to E3SM's over the final decade, 2065–74. A model can pass that test and still be creeping away, too slowly to see in 30 years. We asked two questions of the two best models. Does their climate hold for 100 years? And if it does not, when does stability stop, and which fields go first?
+Every study so far judged a model on 30-year simulations: how close its climate stayed to E3SM's over the final decade, 2065–74. A model can pass that test and still be creeping away, too slowly to see in 30 years. We asked two questions of the two best models. Does their climate hold for 100 years? And if it does not, when does stability stop, and which fields go first? And is a model that never drifts simply overfitting?
 
 ## What We Ran
 
@@ -107,13 +107,52 @@ Run by run, the hidden-inputs model's error drifts less than the December model'
 
 *Figure 4. The hidden-inputs model minus the December model, field by field: error drift (left) and the size of the climate drift (right). Left of zero, the hidden-inputs model drifts less.*
 
+### Is the stability real, or is the model overfitting?
+
+A model that never drifts may have learned a stable climate, or it may simply sit on the climate it was trained on. Two facts make the second possibility worth testing. First, the E3SM simulation we train on repeats one year of sea-surface temperature, sea ice and sunlight, so the model's seven forcing inputs are the same in every year (we checked: the largest difference between the 2015 and the 2049 forcing is 0). The model cannot tell one year from another, and E3SM's own slow changes, which come from greenhouse gases and aerosols, are invisible to it. Second, every score so far measures the distance from the 2015–2044 climate, which is also the training period. We ran four more tests, written down before any number was computed ([`PREREG_overfitting.md`](PREREG_overfitting.md)).
+
+**Training years against held-out years.** This is the usual test for overfitting: a model that has memorised its training data does clearly better on it than on data it has never seen. We made 3-day forecasts with each model from 32 start dates in the training years 2018, 2026, 2034 and 2042, and from 16 start dates in 2048 and 2049, years used neither in training nor in choosing a checkpoint, and compared each forecast with E3SM (Table 5).
+
+| lead | December model | four surface variables hidden | two groups of training years (for scale) |
+|---|---|---|---|
+| 6 h | 1.029 [1.015, 1.047] | 1.030 [1.017, 1.047] | 1.012 |
+| 24 h | 1.145 [1.131, 1.169] | 1.148 [1.128, 1.168] | 1.008 |
+| 72 h | 1.380 [1.353, 1.407] | 1.379 [1.347, 1.410] | 1.002 |
+
+**Table 5.** Forecast error from the held-out start dates divided by the error from the training start dates: the median over the 99 fields, with its 95% interval. The last column compares the training years (2018, 2034) with (2026, 2042), the same way, for the December model.
+
+**Both models overfit their training years.** Forecasts from the held-out years are 3% worse at 6 hours, 14% at 24 hours and 38% at 72 hours, while two groups of training years differ by at most 1%. The gap covers every field: at 72 hours all 99 are worse from the held-out years, by 13% to 194%, and at 24 hours 83 of 99 are more than 10% worse. It is not caused by the held-out years being a slightly different climate. Across fields the gap is unrelated to how much E3SM itself changed between the training and the held-out years (rank correlation 0.00 at 72 hours), and the 92 fields that E3SM changed by no more than twice its own year-to-year noise have the same gap at 72 hours (1.37) as the rest. The largest gaps are in humidity at levels 0–3, where held-out forecasts are 2.2–2.9 times worse.
+
+*[Figure 5](figures/overfitting_gap.png): The forecast error ratio of Table 5 at each lead, with its 95% interval; grey crosses are the two groups of training years. The shaded band is the pre-registered "no overfitting" range and the dashed line the overfitting threshold.*
+
+**Response to a warmer and a cooler ocean.** We raised the sea-surface temperature by 2 K over the open ocean (sea ice and land unchanged) for both models, and lowered it by 2 K for the December model, starting from the same 8 states as the 100-year simulations. Each simulation was compared with the matching 100-year simulation over 2046–2049 (Table 6). Experiments that warm the ocean of a physical climate model uniformly give a known answer, scaled here to 2 K over 65% of the globe.
+
+| simulation | 2-m temperature (K) | over the ocean (K) | over land (K) | column water vapour | precipitation | tropical warming, level 10 / level 17 |
+|---|---|---|---|---|---|---|
+| expected for +2 K | +1.5 to +3.0 | about +2 | more than the ocean | +8% to +20% | +1% to +10% | above 1.2 |
+| December model, +2 K | +0.38 [+0.37, +0.39] | +0.48 | +0.17 | +1.8% | +1.6% | 0.95 |
+| December model, −2 K | -0.38 [-0.40, -0.36] | -0.46 | -0.21 | -1.7% | -1.6% | 0.93 |
+| four surface variables hidden, +2 K | +0.30 [+0.28, +0.31] | +0.36 | +0.15 | +1.2% | +1.6% | 0.85 |
+
+**Table 6.** The change in each global mean, the mean over 8 simulations with the 95% interval for the 2-m temperature. Every simulation finished.
+
+**The climate is pinned to the training climate.** With the ocean 2 K warmer, the December model's 2-m temperature rises by only 0.38 K, about a fifth of what is expected; over the ocean the air warms by 0.48 K above a sea surface that is 2 K warmer. Water vapour rises by 1.8% instead of 8%–20%, land warms less than the ocean rather than more, and the upper tropical troposphere does not warm more than the surface. The response has the right sign, is the same size with the ocean cooled, and the 8 simulations agree closely, so the model does see the ocean; it responds weakly, and the hidden-inputs model more weakly still (0.30 K). That is what one would expect of a model that never saw the ocean change from one year to the next.
+
+*[Figure 6](figures/overfitting_ocean_response.png): The responses of Table 6; the grey bands are the expected ranges for +2 K (and their mirror images for −2 K).*
+
+**The climate in the held-out years, and a fairer score.** Over 2045–2049 each December simulation's climate is 1.37 times further from the training climate than E3SM's own 2045–2049 climate is (median over fields; 1.29 with the four surface variables hidden), so its climate is not suspiciously close to the training climate, and its distance from E3SM's held-out climate is only 19% larger than from the training climate (21% with the four surface variables hidden). The exceptions are 8 fields at the top of the model (temperature at levels 0–2, height at level 0 and humidity at levels 0–3), which stay at the training climate where E3SM, driven by greenhouse gases, moved away. This test is weak: in 88 of 99 fields E3SM's own change between the two periods is mostly year-to-year noise. Finally, scored against E3SM's 2045–2049 climate instead of the 2015–2044 one, the 100-year simulations still drift in no field: 73 fields are stable and 26 inconclusive for the December model, 73 and 26 with the four surface variables hidden. The errors are 5%–7% higher against the held-out climate at every horizon.
+
+*[Figure 7](figures/overfitting_heldout_climate.png): For each field, the distance of the model's 2045–2049 climate from the training climate divided by the distance of E3SM's own 2045–2049 climate from it; below the dashed line the model would be pinned to the training climate.*
+
 ## Why We Tried It, and What We Concluded
 
 We tried it because a 30-year test cannot see a slow drift, and a model meant for long climate simulations has to hold its climate for longer than that. The conclusion is that both December models are stable for at least 100 years: their errors stay where they were at 30 years, and no field of either model drifts. Stability does not stop within 100 years. What the long runs do show is where to look first if it ever does: the lower stratosphere's north-south wind and temperatures, and sea-level pressure, whose global means vary more than E3SM's from year to year, more so with the four surface variables hidden.
 
+The overfitting tests qualify this. The stability is real, in the sense that no field drifts even against E3SM's held-out climate, but it is the stability of a model that barely responds to its ocean and that forecasts the years it was trained on clearly better than the years it was not: both models overfit their training years at weather time scales. Both are what 40 epochs of training on one repeating ocean year would produce, and they mean that 100 stable years do not yet show the model would get a changing climate right. A next step is the same forecast comparison on earlier checkpoints, which would show whether the gap grows with training.
+
 Two limits remain. Eight simulations per model can only bound the failure rate (below 37%), not rule out rare failures. And the hidden-inputs model's small advantage over the December model is within the spread between two training runs of the same recipe (study 10), so this study does not decide between them.
 
-The numbers for every field, with standard errors and intervals: [`stability_by_field.csv`](stability_by_field.csv). The analysis: `makani_sfno/thirty_year_test/long_stability.py`; the 100-year simulations: `submit_thirty_year_test.sh --years 100`.
+The numbers for every field, with standard errors and intervals: [`stability_by_field.csv`](stability_by_field.csv). The analyses: `makani_sfno/thirty_year_test/long_stability.py` and, for the overfitting tests, `overfitting.py` with `sst_perturbed_rollout.py` (submitted by `submit_overfitting.sh`); the 100-year simulations: `submit_thirty_year_test.sh --years 100`.
 
 ## Files in this folder
 
@@ -132,5 +171,11 @@ The numbers for every field, with standard errors and intervals: [`stability_by_
 | [`figures/early_warning_december.png`](figures/early_warning_december.png) | rolling variance and year-to-year correlation, December model |
 | [`figures/early_warning_sd.png`](figures/early_warning_sd.png) | the same, four surface variables hidden |
 | [`figures/compare_sd_vs_december.png`](figures/compare_sd_vs_december.png) | Figure 4: the two models compared |
+| [`PREREG_overfitting.md`](PREREG_overfitting.md) | the overfitting tests and their thresholds, written before any number was computed |
+| [`overfitting_by_field.csv`](overfitting_by_field.csv) | every field of both models: forecast error ratios at 6, 24 and 72 hours, the held-out climate distances, and the drift against the held-out climate |
+| [`overfitting_summary.md`](overfitting_summary.md) | the overfitting analysis job's own summary |
+| [`figures/overfitting_gap.png`](figures/overfitting_gap.png) | Figure 5: training years against held-out years |
+| [`figures/overfitting_ocean_response.png`](figures/overfitting_ocean_response.png) | Figure 6: the response to the ocean changed by ±2 K |
+| [`figures/overfitting_heldout_climate.png`](figures/overfitting_heldout_climate.png) | Figure 7: the climate in the held-out years |
 
-The full result file (`stability.json`) stays with the run, in `runs/makani_eval/thirty_year_tests/stability_100yr_2026-12-16/`.
+The full result files stay with the runs: `stability.json` in `runs/makani_eval/thirty_year_tests/stability_100yr_2026-12-16/` and `overfitting.json` in `runs/makani_eval/thirty_year_tests/overfitting_2026-12-16/`.

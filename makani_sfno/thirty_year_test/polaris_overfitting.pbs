@@ -13,7 +13,7 @@
 #
 #   MODE=gap      on the GPUs: 3-day forecasts (12 steps, a snapshot every step) of the December model and of SD
 #                 from 8 start dates in each of the training years 2018, 2026, 2034, 2042 and the test years 2048,
-#                 2049: 96 forecasts, 4 at a time per GPU, through the 30-year test's rollout. Ends with GAP_OK.
+#                 2049: 96 forecasts, 2 at a time per GPU, through the 30-year test's rollout. Ends with GAP_OK.
 #   MODE=analyse  on the CPUs: E3SM's 2045-2049 yearly maps, then tests O0-O4. Ends with OVERFITTING_OK; the
 #                 forecast files are deleted once scored.
 #
@@ -63,12 +63,13 @@ el() { echo "t+$(( ($(date +%s) - T0) / 60 ))m"; }
 mkdir -p "${GAP}/nc" "${GAP}/logs"
 echo "=== overfitting MODE=${MODE}: $(date -Iseconds) host=$(hostname) PBS_JOBID=${PBS_JOBID} sha=${SHA} ==="
 echo "$(date -Iseconds) ${MODE} PBS_JOBID=${PBS_JOBID}" >> "${OUT}/attempts.txt"
-sha256sum -c "${OUT}/PREREG.sha256" 2>/dev/null | head -1
+(cd "${OUT}" && sha256sum -c PREREG.sha256 2>/dev/null | head -1)
 
 if [ "${MODE}" = gap ]; then
     # The analysis's self-test, early and not fatal here: a failure shows in this log before the analysis job runs.
-    t=$("${CPU[@]}" "${PY}" "${TT}/overfitting.py" --selftest 2>&1 | grep -E '^(OVERFITTING_SELFTEST_OK|ERROR)' | tail -1)
-    echo "analysis self-test (early): ${t:-no token}"
+    "${CPU[@]}" "${PY}" "${TT}/overfitting.py" --selftest > "${GAP}/logs/selftest_early.log" 2>&1
+    t=$(grep -E '^(OVERFITTING_SELFTEST_OK|ERROR)' "${GAP}/logs/selftest_early.log" | tail -1)
+    echo "analysis self-test (early): ${t:-no token} (log: ${GAP}/logs/selftest_early.log)"
     for m in december sd; do
         ema="${GAP}/ema_${m}.tar"
         if [ ! -s "${ema}" ]; then
@@ -98,7 +99,8 @@ if [ "${MODE}" = gap ]; then
     for job in "${TODO[@]}"; do
         IFS=: read -r m y f <<< "${job}"
         tag="$(printf '%s_%d_%04d' "${m}" "${y}" "${f}")"
-        while [ "$(jobs -rp | wc -l)" -ge 16 ]; do wait -n; done
+        # 8 at once, two per GPU as in the 30-year test: 16 at once ran out of resources when NCCL started.
+        while [ "$(jobs -rp | wc -l)" -ge 8 ]; do wait -n; done
         CUDA_VISIBLE_DEVICES=$((slot % 4)) "${PY}" -m torch.distributed.run --standalone --nproc_per_node=1 \
             "${TT}/thirty_year_rollout.py" --run-dir "${RUN[$m]}" --ckpt "${GAP}/ema_${m}.tar" \
             --start "${y}" "${f}" --n-steps 12 --score-start "${y}" $((f + 1)) --member-id "${tag}" \

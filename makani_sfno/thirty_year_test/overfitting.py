@@ -604,11 +604,13 @@ def selftest():
     base = np.ones((8, 5, H, W)) * np.array([288.0, 25.0, 3e-8, 230.0, 288.0])[None, :, None, None]
     land = np.zeros((H, W))
     land[:, :3] = 1.0
-    good = base + np.array([2.2, 3.5, 1.2e-9, 3.6, 2.0])[None, :, None, None] + 0.01 * rng.standard_normal(base.shape)
+    noise = 1e-4 * base * rng.standard_normal(base.shape)          # small against each field's own size
+    good = base + np.array([2.2, 3.5, 1.2e-9, 3.6, 2.0])[None, :, None, None] + noise
     r = response(good, base, names, lat, land)
     assert abs(r["summary"]["TREFHT"]["mean"] - 2.2) < 0.02 and abs(r["summary"]["TMQ"]["mean"] - 14.0) < 0.2
+    assert abs(r["summary"]["PRECT"]["mean"] - 4.0) < 0.1 and abs(r["amp"] - 1.8) < 0.05
     assert sst_verdict(2, r) == "RESPONDS"
-    flat = base + 0.01 * rng.standard_normal(base.shape)
+    flat = base + noise
     assert sst_verdict(2, response(flat, base, names, lat, land)) == "PINNED"
     cool = base - np.array([2.0, 3.0, 1e-9, 3.3, 1.9])[None, :, None, None]
     assert sst_verdict(-2, response(cool, base, names, lat, land), plus=2.2) == "SYMMETRIC"
