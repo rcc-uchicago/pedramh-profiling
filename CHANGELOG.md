@@ -154,6 +154,26 @@ Status"). Record each new measurement in the log below.
 
 ## Decisions / changes log
 
+- **2026-12-17 (overfitting tests of the long simulations: study 11)** —
+  - The user asked whether the 100-year "no drift" means overfitting. Pre-registered
+    (`runs/makani_eval/thirty_year_tests/overfitting_2026-12-16/PREREG.md`, sha256 7f957064 at 2026-12-16T22:25Z) and
+    run by `makani_sfno/thirty_year_test/overfitting.py` (preemptable/debug 8068196-8, 8069460, 8068200).
+  - **Fact checked first:** the training data repeats one year of SST, sea ice and sunlight
+    (`E3SMv3_SSP245AMIP_CTL_SST0051_REST0101`); the model's forcing is identical in every year (max difference
+    2015 vs 2049 = 0), so it cannot tell the years apart and E3SM's greenhouse-gas changes are invisible to it.
+  - **O1 OVERFIT (both models):** 3-day forecasts from the held-out years 2048-49 vs training years: error ratio
+    1.029 at 6 h, 1.145 at 24 h, 1.380 at 72 h (null 1.00-1.01); all 99 fields at 72 h; unrelated to E3SM's own change
+    between the periods.
+  - **O4 PINNED:** SST +2 K over open ocean -> 2-m temperature +0.38 K (expected +1.5 to +3), ocean air +0.48 K;
+    -2 K symmetric; SD +0.30 K.
+  - **O2 GENERALIZES** (climate 1.37x further from the training climate than E3SM's own 2045-49; weak test) and
+    **O3 ROBUST** (re-scored against E3SM 2045-49: 73 stable, 26 inconclusive, 0 drifting).
+  - Meaning: the 100-year stability is real but is that of a model that barely responds to its ocean and fits its
+    training years; it does not show the model would handle a changing climate. Next (not run): the forecast test on
+    earlier checkpoints, to see whether the gap grows with training.
+  - Failed approach: 16 rollouts at once on one node (4 per GPU) fail at NCCL start ("Resource temporarily
+    unavailable"); 8 (2 per GPU) work. PBS copies a job script at qsub, so later edits to the .pbs do not reach
+    a queued job (Python files it calls are read at run time).
 - **2026-12-16 (long-horizon stability of the 100-year runs: study 11)** —
   - The user asked for statistics beyond "stable": confidence intervals, standard errors, when stability stops, and
     which fields go first. Pre-registered (sha256 at 20:09Z) and run by

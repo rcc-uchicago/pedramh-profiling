@@ -71,17 +71,18 @@ LEVEL_NAMES = {"T": "temperature", "U": "east-west wind", "V": "north-south wind
 
 
 def set_last_year(last_year):
-    """Scores the years 2045 to last_year instead of 2045 to 2074, for simulations longer than 30 years.
+    """Scores the years 2045 to last_year instead of 2045 to 2074, for simulations longer or shorter than 30 years.
 
     --annual then writes one yearly map per year up to last_year. --compare stays on 2045-2074, the span its verdicts
-    and stored references use; horizons.py compares longer simulations.
+    and stored references use; horizons.py compares longer simulations. The short forcing-response runs of
+    overfitting.py end in 2049.
 
     Args:
-        last_year: The last simulated year, 2074 or later.
+        last_year: The last simulated year, 2045 or later.
     """
     global YEARS
-    if last_year < 2074:
-        raise ValueError("LAST_YEAR %d is before 2074" % last_year)
+    if last_year < 2045:
+        raise ValueError("LAST_YEAR %d is before 2045" % last_year)
     YEARS = tuple(range(2045, last_year + 1))
 
 
