@@ -154,6 +154,16 @@ Status"). Record each new measurement in the log below.
 
 ## Decisions / changes log
 
+- **2026-12-19 (overfitting across checkpoints: study 11)** —
+  - The user asked whether the epoch-40 result holds for all checkpoints. Pre-registered
+    (`runs/makani_eval/thirty_year_tests/overfitting_sweep_2026-12-17/PREREG.md`, sha256 de2fa867) and run as one
+    restartable job (8070584; moved from preemptable to capacity, 2 h 48 min).
+  - **O1:** OVERFIT at every epoch from 8 to 40 for both models; epoch 4 inconclusive (1.090 / 1.091 at 72 h). The gap
+    grows with training (Spearman 0.90 / 0.87) and dips at the epoch-24 LR restart (1.203). The held-out forecast error
+    still falls and is lowest at epoch 40, so the overfitting has not yet started to hurt unseen years. Epoch 4's
+    held-out error is 36% worse than epoch 40's.
+  - **O4:** PINNED at epochs 8, 24, 32 and 40 for both models (December +0.32 K, +0.33 K, +0.38 K, +0.38 K; SD +0.21 K, +0.24 K, +0.28 K, +0.30 K).
+  - The epoch-40 re-run reproduced 2026-12-16 exactly.
 - **2026-12-17 (overfitting tests of the long simulations: study 11)** —
   - The user asked whether the 100-year "no drift" means overfitting. Pre-registered
     (`runs/makani_eval/thirty_year_tests/overfitting_2026-12-16/PREREG.md`, sha256 7f957064 at 2026-12-16T22:25Z) and

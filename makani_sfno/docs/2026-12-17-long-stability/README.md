@@ -144,11 +144,32 @@ A model that never drifts may have learned a stable climate, or it may simply si
 
 *[Figure 7](figures/overfitting_heldout_climate.png): For each field, the distance of the model's 2045–2049 climate from the training climate divided by the distance of E3SM's own 2045–2049 climate from it; below the dashed line the model would be pinned to the training climate.*
 
+**Across checkpoints.** Every result above is for epoch 40, the checkpoint all the studies use. We repeated the forecast test at every fourth epoch and the warmer-ocean test at epochs 8, 24 and 32 (epoch 40 is the result above), each against its own unchanged control, for both models ([`PREREG_overfitting_sweep.md`](PREREG_overfitting_sweep.md); Table 7).
+
+| epoch | December model: held-out / training, 72 h | held-out error, against epoch 40 | 2-m temperature for +2 K | four surface variables hidden: held-out / training, 72 h | held-out error, against epoch 40 | 2-m temperature for +2 K |
+|---|---|---|---|---|---|---|
+| 4 | 1.090 (inconclusive) | +36% |  | 1.091 (inconclusive) | +36% |  |
+| 8 | 1.192 (overfit) | +16% | +0.32 K | 1.187 (overfit) | +16% | +0.21 K |
+| 12 | 1.242 (overfit) | +8% |  | 1.245 (overfit) | +9% |  |
+| 16 | 1.284 (overfit) | +5% |  | 1.299 (overfit) | +6% |  |
+| 20 | 1.317 (overfit) | +3% |  | 1.325 (overfit) | +4% |  |
+| 24 | 1.203 (overfit) | +9% | +0.33 K | 1.208 (overfit) | +11% | +0.24 K |
+| 28 | 1.290 (overfit) | +5% |  | 1.297 (overfit) | +5% |  |
+| 32 | 1.334 (overfit) | +3% | +0.38 K | 1.338 (overfit) | +3% | +0.28 K |
+| 36 | 1.367 (overfit) | +1% |  | 1.369 (overfit) | +1% |  |
+| 40 | 1.380 (overfit) | (reference) | +0.38 K | 1.379 (overfit) | (reference) | +0.30 K |
+
+**Table 7.** The forecast error ratio of Table 5 at 72 hours for each checkpoint, with its pre-registered class; the held-out forecast error at 72 hours relative to epoch 40 (median over the 99 fields; descriptive); and the 2-m temperature response to a 2 K warmer ocean (expected +1.5 to +3.0 K).
+
+**The overfitting grows with training, but has not yet started to hurt.** From epoch 8 on, every checkpoint of both models overfits; only epoch 4 does not (1.09 at 72 hours for both models, inconclusive). The gap grows steadily with training (rank correlation with epoch 0.90 and 0.87), except at epoch 24, where the learning rate restarts and the gap falls back to 1.20 before growing again. The forecasts of the held-out years still improve almost every epoch, though, and are best at epoch 40 for both models: training longer helps on years the model never saw, only much more on the years it trained on. Epoch 4 is no better model: it overfits less because it fits everything worse, and its held-out forecasts are 36% worse than epoch 40's. The weak response to the ocean is there at every checkpoint, +0.32 K at epoch 8 rising to +0.38 K at epoch 40 for the December model, and weaker still with the four surface variables hidden; it is not a result of training too long.
+
+*[Figure 8](figures/overfitting_sweep.png): Left, the forecast error ratio at 24 hours (dashed) and 72 hours (solid) for each checkpoint, with the two groups of training years in grey; the dotted line marks the learning-rate restart. Right, the 2-m temperature response to a 2 K warmer ocean, with the expected range shaded.*
+
 ## Why We Tried It, and What We Concluded
 
 We tried it because a 30-year test cannot see a slow drift, and a model meant for long climate simulations has to hold its climate for longer than that. The conclusion is that both December models are stable for at least 100 years: their errors stay where they were at 30 years, and no field of either model drifts. Stability does not stop within 100 years. What the long runs do show is where to look first if it ever does: the lower stratosphere's north-south wind and temperatures, and sea-level pressure, whose global means vary more than E3SM's from year to year, more so with the four surface variables hidden.
 
-The overfitting tests qualify this. The stability is real, in the sense that no field drifts even against E3SM's held-out climate, but it is the stability of a model that barely responds to its ocean and that forecasts the years it was trained on clearly better than the years it was not: both models overfit their training years at weather time scales. Both are what 40 epochs of training on one repeating ocean year would produce, and they mean that 100 stable years do not yet show the model would get a changing climate right. A next step is the same forecast comparison on earlier checkpoints, which would show whether the gap grows with training.
+The overfitting tests qualify this. The stability is real, in the sense that no field drifts even against E3SM's held-out climate, but it is the stability of a model that barely responds to its ocean and that forecasts the years it was trained on clearly better than the years it was not: both models overfit their training years at weather time scales. Both are what 40 epochs of training on one repeating ocean year would produce, and they mean that 100 stable years do not yet show the model would get a changing climate right. The checkpoint sweep shows the gap growing with training from epoch 8 on while the held-out forecasts still improve, and the weak ocean response at every checkpoint. No earlier checkpoint is a better choice: the only one that does not overfit, epoch 4, forecasts the held-out years 36% worse than epoch 40.
 
 Two limits remain. Eight simulations per model can only bound the failure rate (below 37%), not rule out rare failures. And the hidden-inputs model's small advantage over the December model is within the spread between two training runs of the same recipe (study 10), so this study does not decide between them.
 
@@ -177,5 +198,9 @@ The numbers for every field, with standard errors and intervals: [`stability_by_
 | [`figures/overfitting_gap.png`](figures/overfitting_gap.png) | Figure 5: training years against held-out years |
 | [`figures/overfitting_ocean_response.png`](figures/overfitting_ocean_response.png) | Figure 6: the response to the ocean changed by ±2 K |
 | [`figures/overfitting_heldout_climate.png`](figures/overfitting_heldout_climate.png) | Figure 7: the climate in the held-out years |
+| [`PREREG_overfitting_sweep.md`](PREREG_overfitting_sweep.md) | the checkpoint sweep's tests and thresholds, written before any number was computed |
+| [`overfitting_sweep_by_checkpoint.csv`](overfitting_sweep_by_checkpoint.csv) | every checkpoint of both models: forecast error ratios, their classes, and the response to a 2 K warmer ocean |
+| [`overfitting_sweep_summary.md`](overfitting_sweep_summary.md) | the sweep job's own summary |
+| [`figures/overfitting_sweep.png`](figures/overfitting_sweep.png) | Figure 8: the overfitting tests by checkpoint |
 
-The full result files stay with the runs: `stability.json` in `runs/makani_eval/thirty_year_tests/stability_100yr_2026-12-16/` and `overfitting.json` in `runs/makani_eval/thirty_year_tests/overfitting_2026-12-16/`.
+The full result files stay with the runs: `stability.json` in `runs/makani_eval/thirty_year_tests/stability_100yr_2026-12-16/` `overfitting.json` in `runs/makani_eval/thirty_year_tests/overfitting_2026-12-16/` and `sweep.json` in `runs/makani_eval/thirty_year_tests/overfitting_sweep_2026-12-17/`.
