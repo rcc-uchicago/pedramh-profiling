@@ -154,6 +154,24 @@ Status"). Record each new measurement in the log below.
 
 ## Decisions / changes log
 
+- **2026-12-20 (forecast skill, ocean input test, reviews: study 11)** —
+  - **Forecast skill (8078433; pre-registration forecast_skill_2026-12-19/PREREG.md, sha256 ccc32ef3):**
+    - All 9 checkpoints (December/SD e8/e20/e40, previous best e40, October picks e16/e15) are USEFUL (500 hPa height
+      ACC at day 5 0.86-0.91) and BEAT_BASELINES on 2048-49.
+    - December e40 vs previous best: no field differs at days 3/5 (RMSE or ACC); their day-3 gap is the SAME
+      (-0.002 [-0.022, +0.015]).
+    - The gap grows with epochs and is the same across recipes.
+  - **Ocean input test (8078472; sst_ablation_2026-12-19/PREREG.md, sha256 5df7f614):**
+    - Air over the open ocean follows imposed SST changes with slope 0.32 (annual-mean ocean) and 0.34 (6-month
+      shift), WEAK; physically about 1.
+    - With no ocean seasonal cycle, 75% of the ocean-air seasonal cycle remains.
+    - 3-day forecasts: annual IGNORES_SST, shift6 USES_SST (2-m T +19%).
+  - **Two Fable reviews (our record; literature): BENIGN gap.**
+    - Validation loss falls every epoch except the e24 LR restart (0.01848 at e40).
+    - Training years 0.99-1.01 incl. 2042; held-out 1.38/1.39.
+    - The 7 top-of-model fields are a GHG-shifted climate (gap 2.16 vs 1.37).
+  - **Write-up corrected:** "overfit" is reserved for held-out error rising; the 7 fields are explained.
+  - Epochs past 60 were not recommended: the 30-yr climate of SD seed-2 e60 is not better than its e40.
 - **2026-12-19 (overfitting across checkpoints: study 11)** —
   - The user asked whether the epoch-40 result holds for all checkpoints. Pre-registered
     (`runs/makani_eval/thirty_year_tests/overfitting_sweep_2026-12-17/PREREG.md`, sha256 de2fa867) and run as one
