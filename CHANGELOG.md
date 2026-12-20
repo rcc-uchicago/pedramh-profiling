@@ -154,6 +154,54 @@ Status"). Record each new measurement in the log below.
 
 ## Decisions / changes log
 
+- **2026-12-20 (forecast skill, ocean input test, reviews: study 11)** —
+  - **Forecast skill (8078433; pre-registration forecast_skill_2026-12-19/PREREG.md, sha256 ccc32ef3):**
+    - All 9 checkpoints (December/SD e8/e20/e40, previous best e40, October picks e16/e15) are USEFUL (500 hPa height
+      ACC at day 5 0.86-0.91) and BEAT_BASELINES on 2048-49.
+    - December e40 vs previous best: no field differs at days 3/5 (RMSE or ACC); their day-3 gap is the SAME
+      (-0.002 [-0.022, +0.015]).
+    - The gap grows with epochs and is the same across recipes.
+  - **Ocean input test (8078472; sst_ablation_2026-12-19/PREREG.md, sha256 5df7f614):**
+    - Air over the open ocean follows imposed SST changes with slope 0.32 (annual-mean ocean) and 0.34 (6-month
+      shift), WEAK; physically about 1.
+    - With no ocean seasonal cycle, 75% of the ocean-air seasonal cycle remains.
+    - 3-day forecasts: annual IGNORES_SST, shift6 USES_SST (2-m T +19%).
+  - **Two Fable reviews (our record; literature): BENIGN gap.**
+    - Validation loss falls every epoch except the e24 LR restart (0.01848 at e40).
+    - Training years 0.99-1.01 incl. 2042; held-out 1.38/1.39.
+    - The 7 top-of-model fields are a GHG-shifted climate (gap 2.16 vs 1.37).
+  - **Write-up corrected:** "overfit" is reserved for held-out error rising; the 7 fields are explained.
+  - Epochs past 60 were not recommended: the 30-yr climate of SD seed-2 e60 is not better than its e40.
+- **2026-12-19 (overfitting across checkpoints: study 11)** —
+  - The user asked whether the epoch-40 result holds for all checkpoints. Pre-registered
+    (`runs/makani_eval/thirty_year_tests/overfitting_sweep_2026-12-17/PREREG.md`, sha256 de2fa867) and run as one
+    restartable job (8070584; moved from preemptable to capacity, 2 h 48 min).
+  - **O1:** OVERFIT at every epoch from 8 to 40 for both models; epoch 4 inconclusive (1.090 / 1.091 at 72 h). The gap
+    grows with training (Spearman 0.90 / 0.87) and dips at the epoch-24 LR restart (1.203). The held-out forecast error
+    still falls and is lowest at epoch 40, so the overfitting has not yet started to hurt unseen years. Epoch 4's
+    held-out error is 36% worse than epoch 40's.
+  - **O4:** PINNED at epochs 8, 24, 32 and 40 for both models (December +0.32 K, +0.33 K, +0.38 K, +0.38 K; SD +0.21 K, +0.24 K, +0.28 K, +0.30 K).
+  - The epoch-40 re-run reproduced 2026-12-16 exactly.
+- **2026-12-17 (overfitting tests of the long simulations: study 11)** —
+  - The user asked whether the 100-year "no drift" means overfitting. Pre-registered
+    (`runs/makani_eval/thirty_year_tests/overfitting_2026-12-16/PREREG.md`, sha256 7f957064 at 2026-12-16T22:25Z) and
+    run by `makani_sfno/thirty_year_test/overfitting.py` (preemptable/debug 8068196-8, 8069460, 8068200).
+  - **Fact checked first:** the training data repeats one year of SST, sea ice and sunlight
+    (`E3SMv3_SSP245AMIP_CTL_SST0051_REST0101`); the model's forcing is identical in every year (max difference
+    2015 vs 2049 = 0), so it cannot tell the years apart and E3SM's greenhouse-gas changes are invisible to it.
+  - **O1 OVERFIT (both models):** 3-day forecasts from the held-out years 2048-49 vs training years: error ratio
+    1.029 at 6 h, 1.145 at 24 h, 1.380 at 72 h (null 1.00-1.01); all 99 fields at 72 h; unrelated to E3SM's own change
+    between the periods.
+  - **O4 PINNED:** SST +2 K over open ocean -> 2-m temperature +0.38 K (expected +1.5 to +3), ocean air +0.48 K;
+    -2 K symmetric; SD +0.30 K.
+  - **O2 GENERALIZES** (climate 1.37x further from the training climate than E3SM's own 2045-49; weak test) and
+    **O3 ROBUST** (re-scored against E3SM 2045-49: 73 stable, 26 inconclusive, 0 drifting).
+  - Meaning: the 100-year stability is real but is that of a model that barely responds to its ocean and fits its
+    training years; it does not show the model would handle a changing climate. Next (not run): the forecast test on
+    earlier checkpoints, to see whether the gap grows with training.
+  - Failed approach: 16 rollouts at once on one node (4 per GPU) fail at NCCL start ("Resource temporarily
+    unavailable"); 8 (2 per GPU) work. PBS copies a job script at qsub, so later edits to the .pbs do not reach
+    a queued job (Python files it calls are read at run time).
 - **2026-12-16 (long-horizon stability of the 100-year runs: study 11)** —
   - The user asked for statistics beyond "stable": confidence intervals, standard errors, when stability stops, and
     which fields go first. Pre-registered (sha256 at 20:09Z) and run by

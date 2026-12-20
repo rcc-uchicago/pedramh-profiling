@@ -32,9 +32,12 @@
 #   PACK         the training data, whose statistics define the climate
 #   END_YEAR     the last simulated year (default 2074, the 30-year test; 2144 = 100 years)
 #   HORIZONS     (long tests) the horizons to report, in years, separated by colons (default 30:60:75:100)
+#   SST_OFFSET_K (optional) kelvin added to the sea-surface temperature over open ocean, a test of the response to
+#                the forcing (sst_perturbed_rollout.py); empty = the real forcing, as in every other test
 #
 # Steps and their success lines:
 #   self-test of the scorer                                   THIRTY_YEAR_SELFTEST_OK
+#   self-test of the SST change (when SST_OFFSET_K is set)    SST_PERTURB_SELFTEST_OK
 #   self-test of the horizon report (long tests)              HORIZONS_SELFTEST_OK
 #   averaged weights, when EXTRACT_EMA=1                      "source=... epoch=N" in logs/ema_extract.log
 #   a 200-step simulation across the 2049 -> 2050 repeat      CLIMATE_ROLLOUT_OK and LONGROLL_PERPETUAL
@@ -83,7 +86,9 @@ CPU=(env CUDA_VISIBLE_DEVICES="" OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NU
 SHA="$(cd "${REPO}" && git rev-parse --short=12 HEAD 2>/dev/null || echo unknown)"
 END_YEAR="${END_YEAR:-2074}"                   # the last simulated year
 HORIZONS="${HORIZONS:-30:60:75:100}"           # (long tests) the horizons to report
-export MAKANI_ROOT LONGROLL_LAST_YEAR=2049
+ROLLOUT_PY="${TT}/thirty_year_rollout.py"      # the simulation; the SST-changed one when SST_OFFSET_K is set
+[ -n "${SST_OFFSET_K:-}" ] && ROLLOUT_PY="${TT}/sst_perturbed_rollout.py"
+export MAKANI_ROOT LONGROLL_LAST_YEAR=2049 SST_OFFSET_K="${SST_OFFSET_K:-}"
 mkdir -p "${ROLL}" "${LOGS}"
 T0=$(date +%s)
 el() { echo "t+$(( ($(date +%s) - T0) / 60 ))m"; }
@@ -103,7 +108,7 @@ FLAGS=(--dry-air-fix "${DRY_AIR}")
 echo "=== thirty_year_test ${NAME}: $(date -Iseconds) host=$(hostname) PBS_JOBID=${PBS_JOBID} sha=${SHA} ==="
 echo "run=${RUN_DIR}  ckpt=${CKPT}  ema=${EXTRACT_EMA}  height_fix=${HEIGHT_FIX}  dry_air=${DRY_AIR}  dates=${DATES}"
 echo "out=${OUT}  compare_to=${COMPARE_TO}  python=${SFNO_VENV}  user=${USER}"
-echo "years=2045-${END_YEAR}  attempt=$(wc -l < "${OUT}/attempts.txt")$([ "${END_YEAR}" -gt 2074 ] && echo "  horizons=${HORIZONS}")"
+echo "years=2045-${END_YEAR}  attempt=$(wc -l < "${OUT}/attempts.txt")$([ "${END_YEAR}" -gt 2074 ] && echo "  horizons=${HORIZONS}")$([ -n "${SST_OFFSET_K}" ] && echo "  sst_offset_k=${SST_OFFSET_K}")"
 lfs quota -p 11644 /lus/eagle 2>/dev/null | awk 'NR == 3 {printf "eagle project quota: %.2f of %.2f TB used\n", $2 / 1e9, $3 / 1e9}'
 
 # --- self-test of the scorer, before any GPU time is spent ---
@@ -111,6 +116,11 @@ lfs quota -p 11644 /lus/eagle 2>/dev/null | awk 'NR == 3 {printf "eagle project 
 t=$(grep -E '^(THIRTY_YEAR_SELFTEST_OK|ERROR)' "${LOGS}/selftest.log" | tail -1)
 echo "self-test: ${t:-no token} ($(el))"
 [ "${t}" = THIRTY_YEAR_SELFTEST_OK ] || { echo "ERROR THIRTY_YEAR_SELFTEST"; tail -8 "${LOGS}/selftest.log"; exit 1; }
+if [ -n "${SST_OFFSET_K}" ]; then
+    t=$("${CPU[@]}" "${PY}" "${ROLLOUT_PY}" --selftest 2>&1 | grep -E '^(SST_PERTURB_SELFTEST_OK|ERROR)' | tail -1)
+    echo "SST self-test: ${t:-no token}"
+    [ "${t}" = SST_PERTURB_SELFTEST_OK ] || { echo "ERROR SST_PERTURB_SELFTEST"; exit 1; }
+fi
 if [ "${END_YEAR}" -gt 2074 ]; then
     "${CPU[@]}" "${PY}" "${TT}/horizons.py" --selftest > "${LOGS}/horizons_selftest.log" 2>&1
     t=$(grep -E '^(HORIZONS_SELFTEST_OK|ERROR)' "${LOGS}/horizons_selftest.log" | tail -1)
@@ -154,7 +164,7 @@ fi
 
 rollout() {  # name gpu start_year start_frame n_steps score_year out log
     CUDA_VISIBLE_DEVICES="$2" "${PY}" -m torch.distributed.run --standalone --nproc_per_node=1 \
-        "${TT}/thirty_year_rollout.py" --run-dir "${RUN_DIR}" --ckpt "${WEIGHTS}" \
+        "${ROLLOUT_PY}" --run-dir "${RUN_DIR}" --ckpt "${WEIGHTS}" \
         --start "$3" "$4" --n-steps "$5" --score-start "$6" 0 --member-id "$1" --chunk-len "${CHUNK_LEN}" \
         --snapshot-every 0 --years-dir "${ROLL}/years/$1" --out "$7" --git-sha "${SHA}" "${FLAGS[@]}" > "$8" 2>&1
 }
@@ -165,7 +175,9 @@ if [ "${#TODO[@]}" -gt 0 ]; then
     rm -rf "${ROLL}/smoke" "${ROLL}/years/SMOKE"
     mkdir -p "${ROLL}/smoke"
     rollout SMOKE 0 2049 1400 200 2050 "${ROLL}/smoke/member_SMOKE.nc" "${LOGS}/smoke.log"
-    if grep -q '^CLIMATE_ROLLOUT_OK' "${LOGS}/smoke.log" && grep -q '^LONGROLL_PERPETUAL' "${LOGS}/smoke.log"; then
+    if grep -q '^CLIMATE_ROLLOUT_OK' "${LOGS}/smoke.log" && grep -q '^LONGROLL_PERPETUAL' "${LOGS}/smoke.log" \
+            && { [ -z "${SST_OFFSET_K}" ] || grep -q '^SST_PERTURB ' "${LOGS}/smoke.log"; }; then
+        [ -n "${SST_OFFSET_K}" ] && grep -E '^SST_PERTURB ' "${LOGS}/smoke.log" | head -1
         echo "smoke: $(grep -oE 'dry_air_fix=[01]' "${LOGS}/smoke.log" | head -1)" \
              "$(grep -E '^Z3_HYPSO' "${LOGS}/smoke.log" | sed -E 's/ lev_hpa=.*//' || true) ($(el))"
         rm -rf "${ROLL}/smoke" "${ROLL}/years/SMOKE"
