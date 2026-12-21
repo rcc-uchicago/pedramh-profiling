@@ -32,6 +32,8 @@
 #   PACK         the training data, whose statistics define the climate
 #   END_YEAR     the last simulated year (default 2074, the 30-year test; 2144 = 100 years)
 #   HORIZONS     (long tests) the horizons to report, in years, separated by colons (default 30:60:75:100)
+#   SEED_BASE    (models trained with input noise) simulation i draws its noise from seed SEED_BASE + i, the smoke from
+#                SEED_BASE + 8 (default 1000). Ignored for a deterministic model, which gets no seed.
 #
 # Steps and their success lines:
 #   self-test of the scorer                                   THIRTY_YEAR_SELFTEST_OK
@@ -100,10 +102,20 @@ fi
 FLAGS=(--dry-air-fix "${DRY_AIR}")
 [ "${HEIGHT_FIX}" = off ] || FLAGS+=(--z3-hypso-levels "${HEIGHT_FIX//:/,}")
 
+# A model trained with input noise (config.json's input_noise) is an ensemble: every simulation needs its own noise seed,
+# or all 8 would draw the same noise. climate_rollout.py refuses such a model without --member-seed and a deterministic
+# model with one, so the seed is passed only when the config has input_noise. The seed depends only on the simulation's
+# index, so a restarted attempt draws the same noise.
+SEED_BASE="${SEED_BASE:-1000}"
+[[ "${SEED_BASE}" =~ ^[0-9]+$ ]] || { echo "ERROR THIRTY_YEAR_SEED_BASE: ${SEED_BASE} (a whole number)"; exit 2; }
+NOISE=$("${PY}" -c'import json, sys; print(1 if json.load(open(sys.argv[1])).get("input_noise") else 0)' \
+            "${RUN_DIR}/config.json") || { echo "ERROR THIRTY_YEAR_CONFIG: cannot read ${RUN_DIR}/config.json"; exit 2; }
+
 echo "=== thirty_year_test ${NAME}: $(date -Iseconds) host=$(hostname) PBS_JOBID=${PBS_JOBID} sha=${SHA} ==="
 echo "run=${RUN_DIR}  ckpt=${CKPT}  ema=${EXTRACT_EMA}  height_fix=${HEIGHT_FIX}  dry_air=${DRY_AIR}  dates=${DATES}"
 echo "out=${OUT}  compare_to=${COMPARE_TO}  python=${SFNO_VENV}  user=${USER}"
 echo "years=2045-${END_YEAR}  attempt=$(wc -l < "${OUT}/attempts.txt")$([ "${END_YEAR}" -gt 2074 ] && echo "  horizons=${HORIZONS}")"
+[ "${NOISE}" = 1 ] && echo "input noise: member seeds ${SEED_BASE}-$((SEED_BASE + 7)), smoke $((SEED_BASE + 8))"
 lfs quota -p 11644 /lus/eagle 2>/dev/null | awk 'NR == 3 {printf "eagle project quota: %.2f of %.2f TB used\n", $2 / 1e9, $3 / 1e9}'
 
 # --- self-test of the scorer, before any GPU time is spent ---
@@ -152,11 +164,14 @@ if [ "${EXTRACT_EMA}" = 1 ] && [ "${#TODO[@]}" -gt 0 ]; then
     echo "averaged weights: $(grep -oE 'epoch=[0-9]+ iters=[0-9]+' "${LOGS}/ema_extract.log" | head -1) ($(el))"
 fi
 
-rollout() {  # name gpu start_year start_frame n_steps score_year out log
+rollout() {  # name gpu start_year start_frame n_steps score_year out log seed
+    local seed=()
+    [ "${NOISE}" = 1 ] && seed=(--member-seed "$9")
     CUDA_VISIBLE_DEVICES="$2" "${PY}" -m torch.distributed.run --standalone --nproc_per_node=1 \
         "${TT}/thirty_year_rollout.py" --run-dir "${RUN_DIR}" --ckpt "${WEIGHTS}" \
         --start "$3" "$4" --n-steps "$5" --score-start "$6" 0 --member-id "$1" --chunk-len "${CHUNK_LEN}" \
-        --snapshot-every 0 --years-dir "${ROLL}/years/$1" --out "$7" --git-sha "${SHA}" "${FLAGS[@]}" > "$8" 2>&1
+        --snapshot-every 0 --years-dir "${ROLL}/years/$1" --out "$7" --git-sha "${SHA}" "${FLAGS[@]}" "${seed[@]}" \
+        > "$8" 2>&1
 }
 
 # --- a short simulation across the 2049 -> 2050 repeat, to fail in minutes rather than in an hour ---
@@ -164,7 +179,7 @@ rollout() {  # name gpu start_year start_frame n_steps score_year out log
 if [ "${#TODO[@]}" -gt 0 ]; then
     rm -rf "${ROLL}/smoke" "${ROLL}/years/SMOKE"
     mkdir -p "${ROLL}/smoke"
-    rollout SMOKE 0 2049 1400 200 2050 "${ROLL}/smoke/member_SMOKE.nc" "${LOGS}/smoke.log"
+    rollout SMOKE 0 2049 1400 200 2050 "${ROLL}/smoke/member_SMOKE.nc" "${LOGS}/smoke.log" $((SEED_BASE + 8))
     if grep -q '^CLIMATE_ROLLOUT_OK' "${LOGS}/smoke.log" && grep -q '^LONGROLL_PERPETUAL' "${LOGS}/smoke.log"; then
         echo "smoke: $(grep -oE 'dry_air_fix=[01]' "${LOGS}/smoke.log" | head -1)" \
              "$(grep -E '^Z3_HYPSO' "${LOGS}/smoke.log" | sed -E 's/ lev_hpa=.*//' || true) ($(el))"
@@ -183,9 +198,10 @@ for i in "${TODO[@]}"; do
     f=${FRAMES[$i]}
     n=$(( (FPY - f) + FPY * (END_YEAR - y) - 1 ))
     tag="${NAME}$(printf '%02d' "${i}")"
-    rollout "${tag}" $((i % 4)) "${y}" "${f}" "${n}" 2045 "${ROLL}/member_${tag}.nc" "${ROLL}/member_${tag}.log" &
+    rollout "${tag}" $((i % 4)) "${y}" "${f}" "${n}" 2045 "${ROLL}/member_${tag}.nc" "${ROLL}/member_${tag}.log" \
+        $((SEED_BASE + i)) &
     PIDS[$tag]=$!
-    echo "started ${tag}: ${y} frame ${f}, ${n} steps, GPU $((i % 4))"
+    echo "started ${tag}: ${y} frame ${f}, ${n} steps, GPU $((i % 4))$([ "${NOISE}" = 1 ] && echo ", seed $((SEED_BASE + i))")"
 done
 ok=1
 for tag in $(printf '%s\n' "${!PIDS[@]}" | sort); do

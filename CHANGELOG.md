@@ -187,10 +187,20 @@ Status"). Record each new measurement in the log below.
     - the December schedule, 40 epochs, 4 nodes, about 40 h;
     - moved from preemptable to capacity on 12-21;
     - a watchdog stops it on a non-finite loss or a post-training exit hang.
-  - **Open.**
-    - The noise correlation length is 100 km (makani's preprocessor default; the yaml had claimed 500 km). This is
-      the user's call.
-    - The 30-year test tool still needs a --member-seed passthrough before the result can be scored.
+  - **Member seeds in the 30-year test (12-21).** polaris_thirty_year_test.pbs reads input_noise from the run's
+    config.json. For a noise model, simulation i gets --member-seed SEED_BASE + i (default 1000) and the smoke gets
+    SEED_BASE + 8; a deterministic model gets no seed, so its command is unchanged. Checked with a stub python on the
+    CRPS smoke config and on the December config. A GPU check (debug, on the CRPS smoke checkpoint) was not run: the
+    user declined the submission.
+  - **Noise correlation length: what makani says (12-21).**
+    - DiffusionNoiseS2's constructor default is 500 km (`kT=0.5*(500/6370)**2`, noise.py:280), but makani's own
+      preprocessor, the path every run takes, passes 100 km unless the config sets kT (preprocessor.py:128,
+      comment "use various scales"). Neither gives a reason for its number.
+    - makani's shipped FourCastNet-3 config (`external/makani-upstream/config/fourcastnet3.yaml:172`, all three
+      stages) sets a LIST, one scale per noise channel: 50, 100, 200, 400, 800, 1600, 3200 and 6400 km. 500 km is not
+      used anywhere. makani c9704308 accepts the list (`len(kT) == num_channels`).
+    - Our run uses 100 km on all 8 channels, which copies none of these. Changing it is the user's call; 8081428
+      would have to be resubmitted with the new yaml.
 
 - **2026-12-16 (long-horizon stability of the 100-year runs: study 11)** —
   - The user asked for statistics beyond "stable": confidence intervals, standard errors, when stability stops, and
