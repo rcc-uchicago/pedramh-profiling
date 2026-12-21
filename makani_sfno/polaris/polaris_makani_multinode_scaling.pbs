@@ -760,6 +760,14 @@ TRAIN_ARGS=(
     --save_checkpoint "${SAVE_CKPT}"
 )
 [ "${DATA}" = "synthetic" ] && TRAIN_ARGS+=( --enable_synthetic_data )
+# -v CHECKPOINTING_LEVEL=<0-3> (opt-in, 2026-12-20): makani's activation checkpointing (sfnonet.py: >=1 the
+# encoder and decoder, >=2 also each block's MLP, >=3 also every whole block), recomputed in the backward pass.
+# train_plasim.py copies the CLI value over the yaml's, so this flag is the only way to set it; unset passes
+# nothing and the command line of every other run is unchanged.
+if [ -n "${CHECKPOINTING_LEVEL:-}" ]; then
+    [[ "${CHECKPOINTING_LEVEL}" =~ ^[0-3]$ ]] || { echo "ERROR CHECKPOINTING_LEVEL_INVALID: ${CHECKPOINTING_LEVEL} (0-3)"; exit 2; }
+    TRAIN_ARGS+=( --checkpointing_level "${CHECKPOINTING_LEVEL}" )
+fi
 # -v SKIP_TRAIN=1: restore-and-VALIDATE-only. With -v RUN_NUM=<existing run>,
 # makani detects the checkpoints (resuming=True), restore_from_checkpoint loads
 # model+optimizer+scheduler+counters, and --skip_training runs just the

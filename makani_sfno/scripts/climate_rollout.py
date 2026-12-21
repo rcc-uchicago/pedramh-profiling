@@ -19,6 +19,9 @@ Usage::
         scripts/climate_rollout.py --run-dir $RUN --ckpt $RUN/training_checkpoints/best_ckpt_mp0.tar \\
         --start 2044 1092 --n-steps 7667 --score-start 2045 0 --member-id m00 \\
         --out $OUT/m00.nc
+
+An ensemble (a model trained with ``input_noise``) runs one member per process, each with
+its own ``--member-seed N``; the same IC and seed reproduce the member.
 """
 from __future__ import annotations
 
@@ -89,6 +92,11 @@ def _parse_args(argv=None) -> argparse.Namespace:
                         "forces bf16 autocast (and so a bf16 carried state) on a run whose amp_mode "
                         "is not bf16 -- the same pair load_eval_params derives from amp_mode bf16. "
                         "TF32 flags are PyTorch's defaults and are logged")
+    p.add_argument("--member-seed", type=int, default=None,
+                   help="Noise seed of this ensemble member, for a model trained with input noise (the run "
+                        "config's input_noise). Required for such a model and refused for a deterministic one; "
+                        "give every member its own seed. The noise is drawn as in training: a stationary draw at "
+                        "lead 1, then the noise process's own update each lead. Default: none (deterministic)")
     return p.parse_args(argv)
 
 
@@ -163,6 +171,15 @@ def main(argv=None) -> int:
         # AMP_BF16_EQUIV_OK checks it reproduces a bf16 run's --amp config rollout bitwise.
         eval_params.amp_enabled = True
         eval_params.amp_dtype = torch.bfloat16
+    # Ensemble member: refuse before any setup. Without a seed every member would draw the
+    # same noise (makani's default seed is the same for every single-rank process).
+    noise_spec = eval_params.get("input_noise", None)
+    if noise_spec and args.member_seed is None:
+        raise ValueError("MEMBER_SEED_REQUIRED: the run config has input_noise; pass --member-seed, "
+                         "a different one per member")
+    if not noise_spec and args.member_seed is not None:
+        raise ValueError("MEMBER_SEED: --member-seed given but the run config has no input_noise; "
+                         "a deterministic model has no members")
     pack = args.pack
     if pack is None:
         tdp = eval_params.train_data_path
@@ -203,6 +220,12 @@ def main(argv=None) -> int:
         provenance["z3_hypso_levels"] = ",".join(str(j) for j in z3_hypso_levels)
     elif getattr(wrapper.preprocessor, "z3_hypso_fix", None) is not None:
         raise RuntimeError("Z3_HYPSO active without --z3-hypso-levels (the run config carries z3_hypso_levels)")
+    if args.member_seed is not None:
+        if getattr(wrapper.preprocessor, "input_noise", None) is None:
+            raise RuntimeError("MEMBER_SEED: input_noise in the config but the wrapper's preprocessor has none")
+        wrapper.preprocessor.seed_noise(args.member_seed, batch_size=1)   # a rollout carries one state
+        provenance["member_seed"] = args.member_seed
+        provenance["input_noise"] = dict(noise_spec)
     res = cd.run_member(
         wrapper=wrapper, dataset=dataset, eval_params=eval_params, device=device,
         start=start, n_steps=args.n_steps, score_start=score_start,
@@ -211,6 +234,7 @@ def main(argv=None) -> int:
         zonal=args.zonal_mean, provenance=provenance,
         assert_contract=not args.no_assert_contract,
         feedback_fp32=args.feedback_fp32,
+        stochastic=args.member_seed is not None,
     )
 
     # --- concise read-out (≤10 lines) ---
@@ -224,6 +248,8 @@ def main(argv=None) -> int:
           + ("" if args.amp == "config" else
              f" amp={args.amp} tf32_matmul={int(torch.backends.cuda.matmul.allow_tf32)}"
              f" tf32_cudnn={int(torch.backends.cudnn.allow_tf32)}"))
+    if args.member_seed is not None:
+        print(f"MEMBER_SEED seed={args.member_seed} input_noise={json.dumps(provenance['input_noise'], sort_keys=True)}")
     if z3_hypso_levels:
         print(f"Z3_HYPSO levels={provenance['z3_hypso_levels']} "
               f"lev_hpa={','.join(f'{x:g}' for x in eval_params.z3_hypso_lev_hpa)}")

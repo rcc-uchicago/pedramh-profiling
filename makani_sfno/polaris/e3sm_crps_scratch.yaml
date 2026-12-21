@@ -1,0 +1,221 @@
+### E3SM ALL-DATA, nosoil channels: **CRPS ENSEMBLE TRAINED FROM SCRATCH** (Polaris).
+###
+### Plan: docs/2026-12-20_crps_ensemble_plan.md. Launcher: polaris/polaris_crps_scratch.pbs
+### (4 nodes, capacity). The user chose this over a fine-tune of the December model (12-20:
+### "fine-tuning is not worth it"): the earlier fine-tunes from epoch 40 never beat their parent.
+###
+### WHAT THIS IS. The December model's recipe (run ez_z3diag_4n_b32_e40_scratch_fp32_nf4_seed1,
+### e3sm_alldata_nosoil.yaml + submit_december_model.sh's knobs, 40 epochs from random weights)
+### trained as a 2-member ensemble under the FourCastNet-3 objective: almost-fair CRPS + spectral
+### CRPS at relative weight 0.1, members made different by makani's stateful input noise.
+###
+### DIFFERENCES FROM e3sm_alldata_nosoil.yaml + the December knobs, and NOTHING else:
+###     ensemble_size 1 -> 2            losses l2 -> ensemble_crps + ensemble_spectral_crps
+###     input_noise (new)               checkpointing_level 0 -> 3 (memory, see below)
+###     samples per GPU 2 -> 1          (each sample carries 2 members; global batch 16)
+###     fast_train_step True -> False   no_host_sync_fwd True -> False
+### Kept: the schedule (lr 2e-3, cosine restarts every 20 epochs, 3 warm-up epochs from 1% of
+### the peak, 40 epochs), channels (99 out, soil dropped), z3_hypso_levels [15,16,17],
+### loss_zero_channels Z3_l15-17, EMA 0.9995, AdamW beta2 0.95, clip 32, fp32, MULTISTEP=5.
+###
+### fast_train_step and no_host_sync_fwd are off because the fast epoch never reaches
+### EnsembleTrainer's loop (PlasimEnsembleTrainer refuses them at init).
+###
+### MEMORY. The smoke 8079691 (12-20) ran out of the A100's 40 GiB in the CRPS loss at
+### 1 sample x 2 members x 5 steps, although the deterministic bound measured in
+### docs/2026-09-10_fcn3_recipe_vs_ours.md §4a allowed it: the ensemble loss and the noise
+### add their own buffers. Activation checkpointing trades compute for memory and leaves the loss unchanged.
+### makani sfnonet levels: 1 = the encoder and decoder, 2 = also each block's MLP, 3 = also every whole block;
+### this run uses 3. ONLY THE COMMAND LINE SETS IT: train_plasim.py copies --checkpointing_level (default 0)
+### over the yaml's value, so polaris_crps_scratch.pbs passes CHECKPOINTING_LEVEL=3 to the launcher and checks
+### the "checkpointing_level = 3" line in the log; the key below only documents the value.
+###
+### NOISE and LOSS: as in e3sm_crps_finetune.yaml (diffusion noise, 8 concatenated input
+### channels, skillspread CRPS with alpha 0.95, spectral CRPS at relative weight 0.1).
+###
+### {{OUTPUT_ROOT}} / {{EXP_DIR}} are substituted by the launcher.
+
+e3sm_crps_scratch:
+
+    # --- Dataset paths ---
+    metadata_json_path: "{{OUTPUT_ROOT}}/metadata/data.json"
+    train_data_path:   "{{OUTPUT_ROOT}}/train"
+    valid_data_path:   "{{OUTPUT_ROOT}}/valid"
+    inf_data_path:     "{{OUTPUT_ROOT}}/test"
+    exp_dir:           "{{EXP_DIR}}"
+
+    # --- Image / time (E3SM: 1-degree equiangular, 6-hourly) ---
+    img_shape_x: 180
+    img_shape_y: 360
+    dhours: 6
+    dt: 1
+    multifiles: !!bool True
+
+    # --- Grids (E3SM is equiangular, NOT legendre-gauss) ---
+    model_grid_type: "equiangular"
+    data_grid_type:  "equiangular"
+    sht_grid_type:   "equiangular"
+
+    # --- Channels: the December model's 99 (101 minus the two soil fields) ---
+    # Identical to e3sm_alldata_nosoil.yaml; channel_subset_gate.py (run by the launcher
+    # because dropped_channel_names is present) aborts on drift.
+    dropped_channel_names: ["SOILWATER_10CM","TSOI_10CM"]
+    channel_names: ["PS","TREFHT","U10","RHREFHT","PSL","TMQ","FSNT","FSNTOA","T_l00","T_l01","T_l02","T_l03","T_l04","T_l05","T_l06","T_l07","T_l08","T_l09","T_l10","T_l11","T_l12","T_l13","T_l14","T_l15","T_l16","T_l17","U_l00","U_l01","U_l02","U_l03","U_l04","U_l05","U_l06","U_l07","U_l08","U_l09","U_l10","U_l11","U_l12","U_l13","U_l14","U_l15","U_l16","U_l17","V_l00","V_l01","V_l02","V_l03","V_l04","V_l05","V_l06","V_l07","V_l08","V_l09","V_l10","V_l11","V_l12","V_l13","V_l14","V_l15","V_l16","V_l17","Z3_l00","Z3_l01","Z3_l02","Z3_l03","Z3_l04","Z3_l05","Z3_l06","Z3_l07","Z3_l08","Z3_l09","Z3_l10","Z3_l11","Z3_l12","Z3_l13","Z3_l14","Z3_l15","Z3_l16","Z3_l17","RELHUM_l00","RELHUM_l01","RELHUM_l02","RELHUM_l03","RELHUM_l04","RELHUM_l05","RELHUM_l06","RELHUM_l07","RELHUM_l08","RELHUM_l09","RELHUM_l10","RELHUM_l11","RELHUM_l12","RELHUM_l13","RELHUM_l14","RELHUM_l15","RELHUM_l16","RELHUM_l17","PRECT"]
+
+    diagnostic_h5_path: "fields_diagnostic"
+    n_state_channels: 98   # 100 - 2 dropped; inputs 105 = 98 + 7 forcing (+ 8 noise), outputs 99
+    n_diagnostic_channels: 1
+    forcing_h5_path: "forcing"
+    n_forcing_channels: 7
+    forcing_channel_names: ["lsm","topo","glacier","natveg","sst","solin","ice"]
+    forcing_global_means_path: "{{OUTPUT_ROOT}}/stats/forcing_global_means.npy"
+    forcing_global_stds_path:  "{{OUTPUT_ROOT}}/stats/forcing_global_stds.npy"
+    forcing_time_means_path:   "{{OUTPUT_ROOT}}/stats/forcing_time_means.npy"
+
+    # --- Normalization ---
+    normalization: "zscore"
+    global_means_path: "{{OUTPUT_ROOT}}/stats/global_means.npy"
+    global_stds_path:  "{{OUTPUT_ROOT}}/stats/global_stds.npy"
+    time_means_path:   "{{OUTPUT_ROOT}}/stats/time_means.npy"
+
+    # --- SFNO (the December model's dims) ---
+    nettype: "SFNO"
+    filter_type: "linear"
+    scale_factor: 3
+    embed_dim: 384
+    num_layers: 8
+    complex_activation: "real"
+    normalization_layer: "instance_norm"
+    hard_thresholding_fraction: 1.0
+    use_mlp: !!bool True
+    mlp_mode: "serial"
+    mlp_ratio: 2
+    separable: !!bool False
+    operator_type: "dhconv"
+    activation_function: "gelu"
+    pos_embed: "none"
+
+    # --- Aux features all OFF (asserted by PlasimTrainer._set_data_shapes) ---
+    add_grid:      !!bool False
+    add_zenith:    !!bool False
+    add_orography: !!bool False
+    add_landmask:  !!bool False
+    add_soiltype:  !!bool False
+    history_normalization_mode: "none"
+
+    # --- Ensemble ---
+    # Members per sample, folded into the batch by EnsembleTrainer (memory and compute
+    # scale linearly in E). 2 is FCN3's stage-2 value and what 40 GiB allows at n_future 4:
+    # the deterministic bound (n_future+1) * samples_per_GPU * E <= 13.76 (fcn3 doc §4a) did NOT
+    # hold for the ensemble: 5 * 1 * 2 = 10 ran out of memory without checkpointing (smoke
+    # 8079691), hence checkpointing_level 3. Raising to 4 members needs a new memory smoke. There is no ensemble-parallel knob in train_plasim (comm.init gets
+    # model_parallel_sizes only, the ensemble group is size 1), so E cannot be spread over
+    # GPUs without adding one. Global batch = LOCAL_BATCH * 16 GPUs = 16 either way.
+    ensemble_size: 2
+
+    # Activation checkpointing (see MEMORY in the header: set on the command line, documented here).
+    checkpointing_level: 3
+
+    # --- Noise (makani key; see the header) ---
+    # Flow form on ONE line: the launcher rewrites flat keys line by line, and a block
+    # mapping here would be split by a later `setkey`. sigma 1.0 = unit variance in the
+    # network's normalised input units; the encoder learns from scratch what to do with it.
+    # centered false: antithetic pairs need an ensemble-parallel group of even size, which
+    # this run does not have. kT = 0.5 * (100 km / 6370 km)^2: a 100 km correlation length,
+    # makani Preprocessor2D's own default (preprocessor.py:128), written out so it is explicit
+    # (DiffusionNoiseS2's constructor default of 500 km is NOT what makani uses). With the noise
+    # SHT truncated at l = 90 the noise is nearly white down to ~220 km. lambd 1 = one 6-h step
+    # of temporal memory. Both are recipe choices for the user (12-20 review).
+    input_noise: {type: "diffusion", mode: "concatenate", n_channels: 8, sigma: 1.0, kT: 1.2322E-4, centered: !!bool False, learnable: !!bool False}
+    # Legacy flat keys, not read by the preprocessor; kept at the December values.
+    add_noise:  !!bool False
+    noise_std:  0.0
+
+
+    # --- Loss: FCN3 stage-2 objective (see the header) ---
+    losses:
+    -   type: "ensemble_crps"
+        channel_weights: "constant"
+        temp_diff_normalization: !!bool False
+        relative_weight: 1.0
+        parameters:
+            crps_type: "skillspread"
+            alpha: 0.95
+    -   type: "ensemble_spectral_crps"
+        channel_weights: "constant"
+        temp_diff_normalization: !!bool False
+        relative_weight: 0.1
+        parameters:
+            crps_type: "skillspread"
+            alpha: 0.95
+            absolute: !!bool True
+
+    # --- Schedule: the December model's (submit_december_model.sh; the launcher's -v knobs win) ---
+    # batch_size is GLOBAL and is overridden on the CLI (16 = 16 GPUs x 1 sample x 2 members).
+    lr: 2.0E-3
+    n_eval_samples: 512
+    n_train_samples_per_epoch: 43776
+    max_epochs: 40
+    batch_size: 16
+    weight_decay: 0.0
+    n_history: 0
+    n_future: 0
+    valid_autoreg_steps: 3
+    prediction_type: "iterative"
+
+    scheduler: "CosineAnnealingWarmRestarts"
+    scheduler_T_0: 20
+    scheduler_T_mult: 1
+    scheduler_T_max: 100
+    scheduler_factor: 0.5
+    scheduler_patience: 1
+    scheduler_step_size: 1
+    scheduler_gamma: 0.5
+    lr_warmup_steps: 3
+    lr_start: 0.01
+    scheduler_min_lr: 1.0E-6
+    optimizer_type: "AdamW"
+    optimizer_beta1: 0.9
+    optimizer_beta2: 0.95
+    optimizer_max_grad_norm: 32
+
+    num_data_workers: 8
+    num_visualization_workers: 0
+    crop_size_x: None
+    crop_size_y: None
+
+    ics_type: "specify_number"
+    save_raw_forecasts: !!bool True
+    save_channel:       !!bool False
+    masked_acc:         !!bool False
+    maskpath: None
+    perturb:    !!bool False
+    pretrained: !!bool False
+
+    target: "tendency"
+    normalize_residual: !!bool False
+
+    log_to_screen: !!bool True
+    log_to_wandb: !!bool False
+    log_video: 0
+    save_checkpoint: "legacy"
+    # EMA as in the December run. decay 0.9995 ~ 2000 updates ~ 0.7 epoch at 2736
+    # updates/epoch (global batch 16). Flow form on ONE line (launcher rewrites flat keys).
+    ema: {enabled: !!bool True, decay: 0.9995}
+    verbose: !!bool True
+
+    wireup_info: "mpi"
+    wireup_store: "tcp"
+    print_timings_frequency: 10
+    checkpoint_num_versions: 250
+    # Stock train step and stock forward (see the header); the launcher must be given
+    # FAST_TRAIN_STEP=0 NO_HOST_SYNC_FWD=0 or it rewrites these to True.
+    fast_train_step: !!bool False
+    no_host_sync_fwd: !!bool False
+    loader_state_slice: !!bool True
+    seed: 1
+    # The December height fix: Z3 at levels 15-17 diagnosed from T inside the training
+    # rollout, and those three channels given zero loss weight. Rollouts of this run must
+    # keep --z3-hypso-levels 15,16,17 (the 30-year test's default).
+    z3_hypso_levels: [15, 16, 17]
+    loss_zero_channels: ["Z3_l15", "Z3_l16", "Z3_l17"]

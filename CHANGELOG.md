@@ -154,6 +154,44 @@ Status"). Record each new measurement in the log below.
 
 ## Decisions / changes log
 
+- **2026-12-20/21 (CRPS ensemble training, from scratch)** —
+  - The user chose item 3 of the improvement review, probabilistic training, and asked for it to be trained from
+    scratch ("fine-tuning is not worth it").
+  - **Code.**
+    - Written by 2 Opus and 2 Fable agents and integrated by the main session.
+    - Reviewed by 2 Opus agents and a Fable principal engineer; all three said GO after fixes, and the fixes were
+      applied.
+    - PlasimEnsembleTrainer now trains a 2-member ensemble through makani's EnsembleTrainer loop, with almost-fair
+      CRPS plus spectral CRPS at relative weight 0.1 and 8 concatenated diffusion-noise input channels.
+    - Fork-side fixes for three makani c9704308 ensemble bugs:
+      - the forcing cache is restored for each member;
+      - SpectralBaseLoss.n_channels recursed;
+      - with several loss terms and multistep, the weights were tiled step-major against term-major outputs.
+    - Warm start by zero-widening the input layers; inference --member-seed.
+    - Opt-in launcher knob CHECKPOINTING_LEVEL: train_plasim copies the CLI value over the yaml's, so the yaml alone
+      never set it.
+  - **Gates (all on Polaris compute nodes).**
+    - Smoke 8081429 = ALL_GATES_OK:
+      - unit tests 118 passed;
+      - warm-start widening bitwise;
+      - ensemble CRPS_SMOKE_OK;
+      - the deterministic December recipe, new code vs main bdf914b6: maxrel 0.0 under the user's 1e-6 relative
+        threshold (bitwise identical, reported as information).
+    - From-scratch smoke 8080677: CRPS_SCRATCH_OK.
+      - Peak memory 23.75 GB torch + 7.97 GB other at checkpointing level 3.
+      - 1.1-1.2 s/step on 1 node; loss 0.865 -> 0.569.
+    - Resume test 8081426: CRPS_SCRATCH_OK resumed=1 (epoch 3 continued from the epoch-2 checkpoint).
+  - **Failed approach: level-0 memory.** Without activation checkpointing, 1 sample x 2 members x 5 steps runs out
+    of an A100's 40 GiB in makani's CRPS kernel (smoke 8079691), although the deterministic bound allowed it.
+  - **Run.** crps-scratch-ens2-noise8-e40-seed1, job 8081428:
+    - the December schedule, 40 epochs, 4 nodes, about 40 h;
+    - moved from preemptable to capacity on 12-21;
+    - a watchdog stops it on a non-finite loss or a post-training exit hang.
+  - **Open.**
+    - The noise correlation length is 100 km (makani's preprocessor default; the yaml had claimed 500 km). This is
+      the user's call.
+    - The 30-year test tool still needs a --member-seed passthrough before the result can be scored.
+
 - **2026-12-16 (long-horizon stability of the 100-year runs: study 11)** —
   - The user asked for statistics beyond "stable": confidence intervals, standard errors, when stability stops, and
     which fields go first. Pre-registered (sha256 at 20:09Z) and run by

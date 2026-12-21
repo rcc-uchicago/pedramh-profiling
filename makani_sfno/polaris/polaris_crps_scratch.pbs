@@ -1,0 +1,229 @@
+#!/bin/bash -l
+#PBS -N makani_crps_scratch
+#PBS -A lighthouse-uchicago
+#PBS -q capacity
+#PBS -l select=4:system=polaris
+#PBS -l place=scatter
+#PBS -l filesystems=home:eagle
+#PBS -l walltime=96:00:00
+#PBS -r y
+# ^ `-r y`: on a node failure PBS runs the job again and the launcher RESUMES the run
+#   (same RUN_NUM -> same expDir -> makani restores model+optimizer+scheduler+counters;
+#   same RUN_NUM). Submit a resume by hand with the same qsub line.
+#PBS -j oe
+# ============================================================================
+# CRPS ENSEMBLE TRAINED FROM SCRATCH -- polaris/e3sm_crps_scratch.yaml on 4 nodes
+# (16 GPUs x 1 sample x 2 members, global batch 16), the December model's 40-epoch schedule,
+# capacity queue. Plan: docs/2026-12-20_crps_ensemble_plan.md. The user chose training from
+# scratch over a fine-tune (12-20).
+#
+# What it does: renders e3sm_crps_scratch.yaml, hands it with the December recipe's knobs
+# (submit_december_model.sh) to the production launcher polaris/polaris_makani_multinode_scaling.pbs
+# (-> MAKANI_MN_SCALING_OK), then checks the log: "ENSEMBLE mode: ensemble_size=2",
+# ENSEMBLE_TRAINER_READY, EMA_ASSERT_OK, FABRIC_CXI_CONFIRMED (multi-node), no nan/inf loss,
+# TRAIN_STEP_DEFAULTS with FAST_TRAIN_STEP=0                        -> CRPS_SCRATCH_OK
+# Rollouts of the result keep the height fix (--z3-hypso-levels 15,16,17), the dry-air fix,
+# and need --member-seed per member (climate_rollout.py refuses a noise model without it).
+#
+# Submit from makani_sfno/:
+#     qsub polaris/polaris_crps_scratch.pbs
+# A 1-node smoke of the same recipe on debug (memory check, a few steps):
+#     qsub -q debug -l select=1:system=polaris -l walltime=01:00:00 \
+#          -v NODES=1,STEPS=40,EPOCHS=2,RUN_NUM=crps_scratch_smoke polaris/polaris_crps_scratch.pbs
+# Knobs (qsub -v, all optional):
+#   RUN_NUM=<name>     run directory under $MEMBER_ROOT/runs/makani_mn_scaling/e3sm_mn_scaling/
+#                      (an existing name RESUMES)
+#   NODES=4            nodes (must match -l select)
+#   STEPS=<n>          stop each epoch after n steps (smoke only; unset = full epochs)
+#   EPOCHS=40          epochs; the schedule restarts every 20
+#   ENSEMBLE_SIZE=2    members; 4 needs MULTISTEP=3 or more memory
+#   MULTISTEP=5        rollout steps per sample (n_future = MULTISTEP-1)
+#   N_NOISE_CHAN=8     must equal the yaml's input_noise.n_channels
+#   CKPT_LEVEL=3       makani activation checkpointing (1 encoder/decoder, 2 + MLPs, 3 + whole blocks)
+#   PACK=<dir>         training pack (default: the production pack)
+# ============================================================================
+
+cd "${PBS_O_WORKDIR}" || exit 2
+MAKANI_ROOT="$(cd "${PBS_O_WORKDIR}" && pwd)"
+if [ ! -d "${MAKANI_ROOT}/src/sfno_training" ]; then
+    # ⚠ TRY THE REPO ROOT BEFORE THE PARENT. Submitting from the repo root sent
+    # `..` to $MEMBER_ROOT and REPO to `/members`, so the job died in 0 s on
+    # `members/polaris_env.sh: No such file or directory` -- three times
+    # (7633629/7633630/7633633, 2026-09-19). Nothing was burned but three queue
+    # waits were. ACE2's launcher already probes its own subdirectory this way.
+    if [ -d "${MAKANI_ROOT}/makani_sfno/src/sfno_training" ]; then
+        MAKANI_ROOT="${MAKANI_ROOT}/makani_sfno"
+    else
+        MAKANI_ROOT="$(cd "${PBS_O_WORKDIR}/.." && pwd)"
+    fi
+fi
+REPO="$(cd "${MAKANI_ROOT}/.." && pwd)"
+# Fail HERE, naming both paths, rather than on a `source` of a nonexistent file
+# whose error message names neither the submission dir nor the expected layout.
+if [ ! -r "${REPO}/polaris_env.sh" ]; then
+    echo "ERROR MAKANI_ROOT_NOT_FOUND"
+    echo "  PBS_O_WORKDIR = ${PBS_O_WORKDIR}"
+    echo "  derived MAKANI_ROOT = ${MAKANI_ROOT}  (wanted a dir with src/sfno_training)"
+    echo "  derived REPO = ${REPO}  (wanted a dir with polaris_env.sh)"
+    echo "  Submit from the repo root or from makani_sfno/."
+    exit 2
+fi
+
+# ---- environment ------------------------------------------------------------
+# polaris_env.sh FIRST (it defines MEMBER_ROOT, SFNO_VENV and the caches), then
+# polaris_makani_env.sh, which loads ALCF's conda module and activates its base.
+# shellcheck disable=SC1091
+source "${REPO}/polaris_env.sh" || exit 2
+# shellcheck disable=SC1091
+source "${MAKANI_ROOT}/polaris/polaris_makani_env.sh" || exit 2
+
+if [ ! -x "${SFNO_VENV}/bin/python" ]; then
+    echo "ERROR SFNO_VENV_MISSING: ${SFNO_VENV}"
+    echo "  Build it on a LOGIN node:  bash ${REPO}/polaris_setup_sfno_venv.sh"
+    exit 3
+fi
+# shellcheck disable=SC1091
+source "${SFNO_VENV}/bin/activate"
+export PYTHONNOUSERSITE=1
+PY="${SFNO_VENV}/bin/python"
+
+# sfno_training lives under <root>/src -- NOT <root>.
+export PYTHONPATH="${MAKANI_ROOT}/src:${PYTHONPATH:-}"
+# NOTE: never add $POLARIS_TOPUPS here -- its torch_harmonics 0.7.4 shadows the
+# venv's 0.9.x because PYTHONPATH outranks site-packages. Gate below catches it.
+export WANDB_MODE="${WANDB_MODE:-offline}"
+export HDF5_USE_FILE_LOCKING=FALSE
+export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
+# -----------------------------------------------------------------------------
+set -u
+JOBID="${PBS_JOBID%%.*}"
+SHARED_DIR="/eagle/projects/lighthouse-uchicago/members/mehta5"
+NODES="${NODES:-4}"
+STEPS="${STEPS:-}"
+N_NOISE_CHAN="${N_NOISE_CHAN:-8}"
+EPOCHS="${EPOCHS:-40}"
+LR="${LR:-2.0E-3}"
+ENSEMBLE_SIZE="${ENSEMBLE_SIZE:-2}"
+MULTISTEP="${MULTISTEP:-5}"
+CKPT_LEVEL="${CKPT_LEVEL:-3}"
+PACK="${PACK:-${SHARED_DIR}/data/e3sm_makani_alldata_production}"
+RUN_NUM="${RUN_NUM:-crps-scratch-ens${ENSEMBLE_SIZE}-noise${N_NOISE_CHAN}-e${EPOCHS}-seed1}"
+LAUNCHER="${MAKANI_ROOT}/polaris/polaris_makani_multinode_scaling.pbs"
+EXP_DIR="${MEMBER_ROOT}/runs/makani_mn_scaling"
+RUN_DIR="${EXP_DIR}/e3sm_mn_scaling/${RUN_NUM}"
+OUT="${MEMBER_ROOT}/runs/makani_probe/crps_scratch/${RUN_NUM}"
+mkdir -p "${OUT}" || exit 2
+echo "=== makani_crps_scratch: $(date -Iseconds) job=${JOBID} ==="
+echo "run=${RUN_DIR}"
+echo "recipe: December recipe from scratch as a CRPS ensemble, members=${ENSEMBLE_SIZE} noise_chan=${N_NOISE_CHAN} lr=${LR} epochs=${EPOCHS} multistep=${MULTISTEP} nodes=${NODES} steps=${STEPS:-full}"
+echo "pack=${PACK}"
+[ -r "${PACK}/metadata/data.json" ] || { echo "ERROR PACK_MISSING: ${PACK}"; exit 3; }
+[[ "${RUN_NUM}" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "ERROR BAD_RUN_NUM ${RUN_NUM}"; exit 2; }
+[[ "${EPOCHS}" =~ ^[0-9]+$ ]] && [ "${EPOCHS}" -ge 2 ] || { echo "ERROR BAD_EPOCHS ${EPOCHS} (need an integer >= 2)"; exit 2; }
+# The deterministic memory bound of docs/2026-09-10_fcn3_recipe_vs_ours.md §4a (1 sample/GPU) applies only without
+# activation checkpointing; the ensemble shape 5 x 2 already ran out of memory at level 0 (smoke 8079691).
+if [ "${CKPT_LEVEL}" = 0 ] && [ $(( MULTISTEP * ENSEMBLE_SIZE )) -gt 9 ]; then
+    echo "ERROR MEMORY_SHAPE MULTISTEP*ENSEMBLE_SIZE=$(( MULTISTEP * ENSEMBLE_SIZE )) > 9 does not fit 40 GiB at 1 sample/GPU without checkpointing (CKPT_LEVEL 0)"
+    exit 2
+fi
+RESUMING=0
+if compgen -G "${RUN_DIR}/training_checkpoints/ckpt_mp0*.tar" > /dev/null; then
+    RESUMING=1; echo "run directory has checkpoints: the launcher RESUMES ${RUN_NUM}"
+fi
+
+
+# ---- 2. render the config and train through the production launcher ----------------
+echo "=== 2. training ==="
+# The launcher substitutes OUTPUT_ROOT/EXP_DIR and renames the root key from the file's
+# basename, so only ensemble_size is rendered here. The rendered file is kept beside the
+# run's own rendered yaml for provenance.
+RENDERED="${OUT}/e3sm_crps_scratch.yaml"
+sed -e "s|^    ensemble_size: .*|    ensemble_size: ${ENSEMBLE_SIZE}|" \
+    "${MAKANI_ROOT}/polaris/e3sm_crps_scratch.yaml" > "${RENDERED}" || exit 2
+grep -q "^    ensemble_size: ${ENSEMBLE_SIZE}$" "${RENDERED}" || { echo "ERROR RENDER_FAILED ensemble_size"; exit 2; }
+grep -q "n_channels: ${N_NOISE_CHAN}," "${RENDERED}" \
+    || { echo "ERROR NOISE_CHANNEL_MISMATCH yaml input_noise.n_channels != N_NOISE_CHAN=${N_NOISE_CHAN} "; exit 2; }
+
+# The December recipe (submit_december_model.sh build_settings), then this run's
+# differences. FAST_TRAIN_STEP=0 is the one that matters: with the launcher's default (1)
+# PlasimTrainer runs its deterministic fast epoch and the ensemble loop is never entered.
+SETTINGS=(
+    TARGET_NODES="${NODES}" HPAR=1 WPAR=1 LOCAL_BATCH=1 EPOCHS="${EPOCHS}" EVAL_SAMPLES=512 WANDB=0
+    RUN_NUM="${RUN_NUM}" BETA2=0.95 MAX_GRAD_NORM=32 CKPT_VERSIONS=250 EMA=1 EMA_DECAY=0.9995
+    CONFIG_YAML="${RENDERED}" PACK="${PACK}" AMP_MODE=none MULTISTEP="${MULTISTEP}" SEED=1
+    Z3_HYPSO_LEVELS=15:16:17 LOSS_ZERO_CHANNELS=Z3_l15:Z3_l16:Z3_l17
+    MAKANI_SCALING_CSV="${MEMBER_ROOT}/bench/makani_crps_scratch.csv"
+    # the December schedule (submit_december_model.sh)
+    LR="${LR}" SCHED=CosineAnnealingWarmRestarts SCHED_T0=20 SCHED_TMULT=1 SCHED_MIN_LR=1.0E-6
+    WARMUP_EPOCHS=3 LR_START=0.01
+    # the ensemble needs makani's training loop (PlasimEnsembleTrainer refuses the fast step)
+    FAST_TRAIN_STEP=0 NO_HOST_SYNC_FWD=0
+    # activation checkpointing: only the command line sets it (train_plasim overwrites the yaml's value)
+    CHECKPOINTING_LEVEL="${CKPT_LEVEL}"
+)
+# full epochs, or a smoke that stops each epoch after STEPS steps
+if [ -n "${STEPS}" ]; then SETTINGS+=(STEPS="${STEPS}"); else SETTINGS+=(FULL=1); fi
+echo "launcher settings: ${SETTINGS[*]}"
+TLOG="${EXP_DIR}/${RUN_NUM}.log"
+# A rerun (-r y or a hand resubmit) would overwrite the earlier attempt's logs: keep them.
+n_att=$(ls "${OUT}"/train.out.attempt* 2>/dev/null | wc -l)
+for f in "${OUT}/train.out" "${TLOG}"; do
+    [ -s "${f}" ] && mv "${f}" "${f}.attempt$(( n_att + 1 ))" && echo "kept the earlier attempt's log as ${f}.attempt$(( n_att + 1 ))"
+done
+rm -f "${OUT}/post_train_hang_killed"
+
+# Watchdog, in the background while the launcher runs: stop the run (a) on a non-finite loss, rather than after
+# the full walltime, and (b) when the program hangs after training (makani runs have hung at exit to the walltime,
+# holding the project's only capacity slot): "Total training time" logged and no exit 10 minutes later.
+watchdog() {
+    local done_at=""
+    while sleep 60; do
+        [ -s "${TLOG}" ] || continue
+        if grep -qiE "(current loss|training loss|ENSEMBLE_EPOCH.*loss=)[^0-9a-z]*(nan|inf)" "${TLOG}"; then
+            echo "ERROR LOSS_NONFINITE $(grep -m1 -iE "(current loss|training loss|ENSEMBLE_EPOCH.*loss=)[^0-9a-z]*(nan|inf)" "${TLOG}" | cut -c1-200)"
+            pkill -u "${USER}" -f mpiexec; return
+        fi
+        if [ -z "${done_at}" ] && grep -q "Total training time" "${TLOG}"; then done_at=$(date +%s); fi
+        if [ -n "${done_at}" ] && [ $(( $(date +%s) - done_at )) -gt 600 ]; then
+            echo "POST_TRAIN_HANG_KILLED training finished $(( ($(date +%s) - done_at) / 60 )) min ago and the program did not exit"
+            touch "${OUT}/post_train_hang_killed"; pkill -u "${USER}" -f mpiexec; return
+        fi
+    done
+}
+watchdog &
+WATCHDOG_PID=$!
+env "${SETTINGS[@]}" bash "${LAUNCHER}" 2>&1 | tee "${OUT}/train.out"
+rc=${PIPESTATUS[0]}
+kill "${WATCHDOG_PID}" 2>/dev/null
+
+# ---- 3. readout ----------------------------------------------------------------------
+echo "=== 3. readout (rc=${rc}) ==="
+fails=()
+grep -q "TRAIN_STEP_DEFAULTS LOADER_STATE_SLICE=1 FAST_TRAIN_STEP=0 NO_HOST_SYNC_FWD=0" "${OUT}/train.out" || fails+=(train_step_defaults)
+grep -q "CHANNEL_SUBSET_GATE_OK" "${OUT}/train.out" || fails+=(channel_subset_gate)
+[ "${NODES}" = 1 ] || grep -q "FABRIC_CXI_CONFIRMED" "${OUT}/train.out" || fails+=(fabric)
+grep -q "EMA_ASSERT_OK" "${OUT}/train.out" || fails+=(ema)
+# after a watchdog kill of a post-training hang the launcher's own OK line never comes; the epoch check below decides
+[ -f "${OUT}/post_train_hang_killed" ] || grep -q "MAKANI_MN_SCALING_OK" "${OUT}/train.out" || fails+=(launcher_ok)
+grep -q "ENSEMBLE mode: ensemble_size=${ENSEMBLE_SIZE}" "${TLOG}" 2>/dev/null || fails+=(ensemble_mode)
+grep -q "ENSEMBLE_TRAINER_READY" "${TLOG}" 2>/dev/null || fails+=(ensemble_trainer)
+grep -qE "checkpointing_level *= *${CKPT_LEVEL}\b" "${TLOG}" 2>/dev/null || fails+=("checkpointing_level_not_${CKPT_LEVEL}")
+grep -q "LOSS_TERMS_REALIGNED" "${TLOG}" 2>/dev/null || fails+=(loss_terms_realigned)
+n_nan=$(grep -ciE "loss.*\b(nan|inf)\b" "${TLOG}" 2>/dev/null || true)
+[ "${n_nan:-0}" = "0" ] || fails+=("nan_lines=${n_nan}")
+grep -E "ENSEMBLE_EPOCH" "${TLOG}" 2>/dev/null | tail -2
+# the last epoch must be reached with a finite loss and members that differ (spread > 0)
+last=$(grep -oE "ENSEMBLE_EPOCH epoch=[0-9]+ members=[0-9]+ loss=[^ ]+ spread=[^ ]+" "${TLOG}" 2>/dev/null | tail -1)
+"${PY}" - "${last}" "${EPOCHS}" <<'PY' || fails+=("final_epoch: ${last:-no ENSEMBLE_EPOCH line}")
+import math, re, sys
+m = re.match(r"ENSEMBLE_EPOCH epoch=(\d+) members=\d+ loss=(\S+) spread=(\S+)", sys.argv[1])
+ok = bool(m) and int(m.group(1)) >= int(sys.argv[2]) - 1 and math.isfinite(float(m.group(2))) \
+    and math.isfinite(float(m.group(3))) and float(m.group(3)) > 0.0
+sys.exit(0 if ok else 1)
+PY
+if [ "${#fails[@]}" -eq 0 ]; then
+    echo "CRPS_SCRATCH_OK run=${RUN_DIR} epochs=${EPOCHS} members=${ENSEMBLE_SIZE} resumed=${RESUMING}"
+    exit 0
+fi
+echo "ERROR CRPS_SCRATCH_FAILED rc=${rc} missing=${fails[*]} (see ${OUT}/train.out, ${TLOG})"
+exit 5
