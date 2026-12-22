@@ -154,6 +154,38 @@ Status"). Record each new measurement in the log below.
 
 ## Decisions / changes log
 
+- **2026-12-22 (SRM fit, extremes scorecard, SRM interpolation pre-registration)** —
+  - **SRM fit.** The user asked whether the project's state fits the SRM-emulator project description. Two Fable
+    assessors (workflow wf_6c5613d1-f8b, facts-only prompts) both said PARTLY_RECONCILES, high confidence.
+    - Met: an E3SM emulator that is fast and stable for 100 years.
+    - Not met:
+      - SRM scenario data: only one control run exists, with identical forcing every year;
+      - an input that carries the intervention;
+      - a physical forced response (+0.38 K for +2 K SST);
+      - an interpolation test.
+    - Extremes have never been measured.
+    - The CRPS run serves only the extremes part.
+  - **The user then asked for steps 3-4: an extremes scorecard now, and a pre-registered interpolation test.**
+  - **Extremes scorecard:** `makani_sfno/thirty_year_test/extremes.py`; pre-registration
+    `makani_sfno/docs/2026-12-22_extremes_scorecard_prereg.md`.
+    - Daily TX/TN/PR/WX/PN fields; 22 metrics: tail quantiles, yearly extremes, 20-yr GEV return levels, hot-spell
+      and dry-spell length.
+    - R = RMS(model - E3SM) / E3SM odd-vs-even sampling noise; a tail-width index; 12 regions.
+    - Daily fields come from an opt-in `--daily-out` hook in `thirty_year_rollout.py`, which wraps the driver's
+      `stream_rollout`; `climate_driver.py` is unchanged. The 30-year PBS has `EXTREMES=1`, and
+      `submit_thirty_year_test.sh --extremes` queues `polaris_extremes_score.pbs` after the test.
+    - Checked so far: syntax and byte-compile only (no venv Python on login nodes). The self-test and the hook's
+      equivalence gate (M2: the December test unchanged vs its stored result) run in the first GPU job.
+  - **SRM interpolation test pre-registered:** `makani_sfno/docs/2026-12-22_srm_interpolation_test_prereg.md`.
+    - Preconditions:
+      - C1: E3SM S0 + three graded SRM arms with year-varying SST, ice and GHG;
+      - C2: a scenario forcing channel;
+      - C3: the SST +2 K test no longer pinned (>= +1.5 K);
+      - C4: two seeds.
+    - Protocol: hold out the middle arm. Metrics: R_Δ, amplitude and pattern correlation of responses, a
+      regional sign test, and a pattern-scaling baseline.
+    - Cannot run until the data exists.
+
 - **2026-12-20/21 (CRPS ensemble training, from scratch)** —
   - The user chose item 3 of the improvement review, probabilistic training, and asked for it to be trained from
     scratch ("fine-tuning is not worth it").
