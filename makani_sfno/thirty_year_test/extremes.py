@@ -219,21 +219,19 @@ def _ref_year(job):
 
     year, path, state_names, ref_dir = job
     t0 = time.time()
-    out = {}
-    with h5py.File(path, "r", rdcc_nbytes=1 << 30) as f:
-        for fld, (ch, how, factor, _, _) in FIELDS.items():
-            if ch in out:
-                x = out[ch]
-            else:
-                if ch == "PRECT":
-                    x = np.asarray(f["fields_diagnostic"][:, 0], dtype=np.float32)
-                else:
-                    x = np.asarray(f["fields_state"][:, state_names.index(ch)], dtype=np.float32)
-                out[ch] = x
-            d = (daily_from_6h(x.astype(np.float64), how) * factor).astype(np.float32)
-            if d.shape[0] != DAYS_PER_YEAR or not np.isfinite(d).all():
-                raise ValueError("REF_YEAR %d %s shape %s finite=%s" % (year, fld, d.shape, np.isfinite(d).all()))
-            np.save(Path(ref_dir) / ("%s_%d.npy" % (fld, year)), d)
+    # The pack's chunks hold all 100 state channels of a frame (25.9 MB). With h5py's default 1 MiB chunk cache,
+    # smaller than a chunk, HDF5 reads only the selected channels' bytes; a cache larger than a chunk would read
+    # every chunk whole, about 25x the data. The three state channels are read in one pass.
+    chans = sorted({ch for ch, _, _, _, _ in FIELDS.values() if ch != "PRECT"}, key=state_names.index)
+    with h5py.File(path, "r") as f:
+        block = np.asarray(f["fields_state"][:, [state_names.index(c) for c in chans]], dtype=np.float32)
+        out = {c: block[:, i] for i, c in enumerate(chans)}
+        out["PRECT"] = np.asarray(f["fields_diagnostic"][:, 0], dtype=np.float32)
+    for fld, (ch, how, factor, _, _) in FIELDS.items():
+        d = (daily_from_6h(out[ch].astype(np.float64), how) * factor).astype(np.float32)
+        if d.shape[0] != DAYS_PER_YEAR or not np.isfinite(d).all():
+            raise ValueError("REF_YEAR %d %s shape %s finite=%s" % (year, fld, d.shape, np.isfinite(d).all()))
+        np.save(Path(ref_dir) / ("%s_%d.npy" % (fld, year)), d)
     return year, time.time() - t0
 
 
@@ -258,7 +256,10 @@ def build_ref(pack, ref_dir, workers=10):
     np.save(ref_dir / "lat.npy", lat)
     print("pack layout (shape, chunks): %s" % layout, flush=True)
     t0 = time.time()
-    jobs = [(y, str(files[y]), state_names, str(ref_dir)) for y in REF_YEARS]
+    done = [y for y in REF_YEARS if all((ref_dir / ("%s_%d.npy" % (f, y))).is_file() for f in FIELDS)]
+    if done:
+        print("ref years already built (kept): %d" % len(done), flush=True)
+    jobs = [(y, str(files[y]), state_names, str(ref_dir)) for y in REF_YEARS if y not in done]
     with ProcessPoolExecutor(max_workers=workers) as ex:
         for year, s in ex.map(_ref_year, jobs):
             print("ref year %d: %.0f s" % (year, s), flush=True)
@@ -292,8 +293,9 @@ def longest_run(mask):
 def gev_return_level(maxima, period=RETURN_PERIOD):
     """Return level of yearly maxima (n, ...) for `period` years, by a GEV fitted with L-moments (Hosking 1990).
 
-    Hosking's shape k (scipy's c) comes from his rational approximation k = 7.8590 z + 2.9554 z^2,
-    z = 2/(3 + t3) - ln 2 / ln 3, clipped to (-0.9, 0.9); a sample with no spread returns its value.
+    Hosking's shape k (scipy's c) comes from his approximation k = 7.8590 z + 2.9554 z^2, z = 2/(3 + t3) - ln 2 / ln 3,
+    which is accurate for -0.5 <= k <= 0.5. Outside that range the value is not a GEV fit; k is clipped to (-0.9, 0.9)
+    only to keep Gamma(1 + k) finite. A sample with no spread returns its value.
     """
     from scipy.special import gamma
 
@@ -459,6 +461,7 @@ def run_score(daily_dir, name, ref_dir, out_dir, delete_daily=False):
     if not (ref_dir / "ref.json").is_file():
         return _err("EXTREMES_NO_REF %s (run --build-ref)" % ref_dir)
     lat, lsm = np.load(ref_dir / "lat.npy"), np.load(ref_dir / "lsm.npy")
+    out_dir.mkdir(parents=True, exist_ok=True)
     import netCDF4
 
     used, skipped = [], []
@@ -480,7 +483,23 @@ def run_score(daily_dir, name, ref_dir, out_dir, delete_daily=False):
     t0 = time.time()
     results = {"metrics": {}, "tail_index": {}, "regions": {}}
     all_maps = {}
+    part = out_dir / "partial"
+    part.mkdir(parents=True, exist_ok=True)
     for field in FIELDS:
+        pj, pm = part / ("%s.json" % field), part / ("%s_maps.npz" % field)
+        if pj.is_file() and pm.is_file():            # scored by an earlier attempt of this job
+            res = json.load(open(pj))
+            with np.load(pm) as z:
+                maps = {k: (z[k + "__model"], z[k + "__e3sm"]) for k in res["metrics"]}
+            for k in ("metrics", "tail_index"):
+                results[k].update(res[k])
+            for rn, v in res["regions"].items():
+                results["regions"].setdefault(rn, {}).update(v)
+            all_maps.update(maps)
+            for k in ("floor_scale", "n_model_years", "n_ref_years"):
+                results[k] = res[k]
+            print("  %s kept from an earlier attempt" % field, flush=True)
+            continue
         model = {field: np.concatenate([read_daily(p, field)[0] for p, _, _ in used], axis=0)}
         if not np.isfinite(model[field]).all():
             return _err("EXTREMES_NONFINITE model %s" % field)
@@ -494,12 +513,14 @@ def run_score(daily_dir, name, ref_dir, out_dir, delete_daily=False):
         all_maps.update(maps)
         results["floor_scale"], results["n_model_years"], results["n_ref_years"] = (
             res["floor_scale"], res["n_model_years"], res["n_ref_years"])
+        json.dump(res, open(pj, "w"), default=float)
+        np.savez(pm, **{"%s__model" % k: v[0] for k, v in maps.items()},
+                 **{"%s__e3sm" % k: v[1] for k, v in maps.items()})
         print("  %s scored (%.0f s)" % (field, time.time() - t0), flush=True)
         del model, ref
     results.update(name=name, daily_dir=str(daily_dir), ref_dir=str(ref_dir),
                    runs=[p.name for p, _, _ in used], skipped=[p.name for p, _, _ in skipped],
                    extremes_ready=extremes_ready(results), prereg="docs/2026-12-22_extremes_scorecard_prereg.md")
-    out_dir.mkdir(parents=True, exist_ok=True)
     json.dump(results, open(out_dir / "extremes.json", "w"), indent=1, default=float)
     np.savez_compressed(out_dir / "extremes_maps.npz", lat=lat, lsm=lsm,
                         **{"%s__model" % k: v[0] for k, v in all_maps.items()},
@@ -574,7 +595,11 @@ def run_compare(test_dir, ref_dir, out_dir):
     for k, m in t["metrics"].items():
         if k in r["metrics"]:
             rows.append((k, m["R"], r["metrics"][k]["R"]))
-    t4a = all(next(x for x in rows if x[0] == g)[1] <= next(x for x in rows if x[0] == g)[2] for g in GATED)
+    rt = {k: (a, b) for k, a, b in rows}
+    missing = [g for g in GATED if g not in rt]
+    if missing:
+        return _err("EXTREMES_COMPARE_MISSING gated metrics %s not in both extremes.json" % missing)
+    t4a = all(rt[g][0] <= rt[g][1] for g in GATED)
     out = {"test": t["name"], "reference": r["name"],
            "by_metric": {k: {"R_test": a, "R_reference": b, "R_ratio": a / b if b else math.inf} for k, a, b in rows},
            "tail_index": {f: {"test": t["tail_index"][f]["TI"], "reference": r["tail_index"][f]["TI"]}
@@ -620,6 +645,11 @@ def selftest():
         got = float(gev_return_level(s)[0])
         assert abs(got - true) / abs(true) < 0.02, (c, got, true)
     assert float(gev_return_level(np.full((30, 1), 3.0))[0]) == 3.0
+    for c in (-0.2, 0.0, 0.15):                       # the block sizes used (30 years): mean over 2000 samples
+        s = genextreme.rvs(c, loc=10, scale=2, size=(30, 2000), random_state=rng)
+        true = genextreme.ppf(1 - 1 / RETURN_PERIOD, c, loc=10, scale=2)
+        got = float(gev_return_level(s).mean())
+        assert abs(got - true) / abs(true) < 0.08, ("n=30", c, got, true)
     # tail index and R: a model drawn from E3SM's own distribution scores R ~ 1 and TI ~ 1; a damped one does not
     H, W, ny = 6, 12, 30
     lat = 90.0 - (np.arange(H) + 0.5) * 180.0 / H
@@ -639,10 +669,12 @@ def selftest():
     same, _ = score_arrays(draw(4 * ny), ref, odd, even, lat, lsm, 4 * ny)
     rs = [m["R"] for m in same["metrics"].values()]
     assert 0.5 < float(np.median(rs)) < 1.6, rs
+    print("null R by metric: " + " ".join("%s=%.2f" % (k, m["R"]) for k, m in same["metrics"].items()))
+    assert all(0.3 < r < 3.0 for r in rs), {k: m["R"] for k, m in same["metrics"].items()}
     assert all(abs(t["TI"] - 1) < 0.1 for t in same["tail_index"].values()), same["tail_index"]
     assert len(same["metrics"]) == 22 and len(same["regions"]) >= 6
     damped, _ = score_arrays(draw(4 * ny, damp=0.6), ref, odd, even, lat, lsm, 4 * ny)
-    assert all(t["class"] == "DAMPED" for f, t in damped["tail_index"].items() if f != "PR"), damped["tail_index"]
+    assert all(t["class"] == "DAMPED" for t in damped["tail_index"].values()), damped["tail_index"]
     assert damped["metrics"]["TX_q99.9"]["R"] > 3 * same["metrics"]["TX_q99.9"]["R"]
     assert extremes_ready(damped) == "NO"
     # the writer, fed synthetic normalised predictions, writes what daily_from_6h computes from the same frames

@@ -74,8 +74,13 @@ def install_daily_writer(argv):
     i = argv.index("--daily-out")
     path = argv[i + 1]
     del argv[i:i + 2]
-    s, c = argv.index("--start"), argv.index("--score-start")
-    start, score_start = (int(argv[s + 1]), int(argv[s + 2])), (int(argv[c + 1]), int(argv[c + 2]))
+    s = argv.index("--start")
+    start = (int(argv[s + 1]), int(argv[s + 2]))
+    if "--score-start" in argv:                   # climate_rollout's default: 1 January of the year after the start
+        c = argv.index("--score-start")
+        score_start = (int(argv[c + 1]), int(argv[c + 2]))
+    else:
+        score_start = (start[0] + 1, 0)
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from extremes import DailyWriter
 

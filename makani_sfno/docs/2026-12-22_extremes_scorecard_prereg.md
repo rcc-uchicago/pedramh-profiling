@@ -69,10 +69,11 @@ TX, TN and PR all OK.
 ## Mechanics: must hold before any number is read
 
 - **M1:** `EXTREMES_SELFTEST_OK`. Synthetic data with known answers:
-  - a model drawn from E3SM's own distribution gives median R in (0.5, 1.6) and TI within 0.1
-    of 1;
-  - a damped model is DAMPED;
-  - the GEV return level is within 2 % of the truth;
+  - a model drawn from E3SM's own distribution gives median R in (0.5, 1.6), **every one of the
+    22 R values in (0.3, 3.0)** (printed per metric), and TI within 0.1 of 1;
+  - a damped model is DAMPED in all five fields, PR included;
+  - the GEV return level is within 2 % of the truth at n = 20,000, and **its mean over 2,000
+    samples of 30 years is within 8 %**;
   - the writer reproduces the offline reduction.
 - **M2: the daily writer changes nothing else.** The December model's 30-year test, run with
   EXTREMES=1, compared with its stored result (`E-eq-hooktrain-e40N`) gives median change
@@ -116,3 +117,20 @@ Recorded now; they are predictions, not gates.
 - **Results:** `<test>/extremes/`: `extremes.json`, `summary.md`, `extremes_maps.npz`,
   `extremes_gated.png`.
 - **Success line:** `EXTREMES_TEST_OK`.
+- **Restarts:** the E3SM reference keeps finished years, and the scorer keeps finished fields
+  (`extremes/partial/`), so resubmitting an interrupted job resumes it.
+- **Length:** `--extremes` is for 30-year tests only; the scorer holds one field of all
+  simulations in memory.
+
+## Amendment log
+
+- **2026-12-22**, after a 2-agent review, before any extremes number existed (job 8083535 still
+  queued):
+  - **M1 strengthened:** a per-metric null bound, a GEV check at 30-year samples, and PR in the
+    DAMPED check.
+  - **The E3SM reference build reads only the needed channels.** Before, each read loaded every
+    25.9 MB chunk whole, about 3.4 TB for 30 years; now it reads about 45 GB.
+  - Reference years and scored fields resume after an interruption.
+  - The return level's docstring now says Hosking's approximation is accurate for |k| <= 0.5, and
+    that the clip only keeps the Gamma function finite.
+  - The metrics, bars and predictions are unchanged.

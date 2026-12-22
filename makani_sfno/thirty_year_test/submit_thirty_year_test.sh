@@ -210,6 +210,8 @@ main() {
     die "QUEUE_TOO_SHORT ${queue} allows 1 hour; ${years} years need ${walltime} (use --queue preemptable or capacity)"
   fi
   [ -x "${venv}/bin/python" ] || die "VENV_NOT_FOUND ${venv}"
+  # The scorer holds 8 simulations x all days of one field in memory (about 23 GB for 30 years) in one 1-hour job.
+  [ "${extremes}" = 0 ] || [ "${years}" -eq 30 ] || die "EXTREMES_30_YEARS_ONLY (--extremes is for 30-year tests)"
   if [ "${extremes_ref}" != none ]; then
     [ "${extremes}" = 1 ] || die "EXTREMES_COMPARE_NEEDS_EXTREMES (add --extremes)"
     extremes_ref="$(cd "${extremes_ref}" 2>/dev/null && pwd)" || die "EXTREMES_COMPARE_TO_NOT_FOUND"
@@ -322,6 +324,7 @@ main() {
     ext_settings+=",PACK=${SHARED_DIR}/data/e3sm_makani_alldata_production,COMPARE_TO=${extremes_ref}"
     ext_settings+=",POLARIS_SFNO_VENV=${venv}"
     [ -z "${member}" ] || ext_settings+=",POLARIS_MEMBER=${member}"
+    for s in "${out_dir}" "${extremes_ref}" "${SHARED_DIR}"; do [[ "${s}" != *,* ]] || die "COMMA_IN_PATH ${s}"; done
     ext_cmd=(qsub -q debug -r y -l walltime=01:00:00 -o "${out_dir}/extremes_job.log" -v "${ext_settings}")
     echo "extremes:  then ${out_dir}/extremes (compare: ${extremes_ref})"
   fi

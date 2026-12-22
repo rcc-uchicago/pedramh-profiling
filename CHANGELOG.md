@@ -185,6 +185,25 @@ Status"). Record each new measurement in the log below.
     - Protocol: hold out the middle arm. Metrics: R_Δ, amplitude and pattern correlation of responses, a
       regional sign test, and a pattern-scaling baseline.
     - Cannot run until the data exists.
+  - **2-agent review (12-22, wf_d230350b-b5f, Fable, read-only):** both said HAS_MAJOR, no BLOCKER.
+    - The code reviewer traced job 8083535 as correct: the hook's argument handling, the unchanged driver outputs,
+      the channel indices and the day boundaries.
+    - **MAJOR, fixed:** `--build-ref` would have read about 3.4 TB, because a 1 GiB chunk cache pulled whole
+      25.9 MB 100-channel chunks for each channel. It now makes one selection with the default cache (about 45 GB),
+      and resumes per year.
+    - **MAJOR, fixed in the SRM pre-registration:** the amplitude slope was attenuated by E3SM's noise. It is now
+      corrected, and its bar applies only above 2 floor_E.
+    - **MINOR, fixed:**
+      - the CRPS plan §4 submission line and the missing `--extremes-compare-to`;
+      - the SRM rollouts follow each scenario's forcing, with the tool change listed;
+      - the regional floor;
+      - a stronger self-test;
+      - resume of scored fields;
+      - `--score-start` default;
+      - a named missing metric in compare;
+      - `--extremes` for 30-year tests only.
+    - Record: `makani_sfno/docs/2026-12-22_extremes_scorecard_review.md`.
+    - Fixes landed before 8083535 started, so it runs the fixed commit.
 
 - **2026-12-20/21 (CRPS ensemble training, from scratch)** —
   - The user chose item 3 of the improvement review, probabilistic training, and asked for it to be trained from
