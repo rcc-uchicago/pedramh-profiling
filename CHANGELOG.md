@@ -154,6 +154,71 @@ Status"). Record each new measurement in the log below.
 
 ## Decisions / changes log
 
+- **2026-12-22 (SRM fit, extremes scorecard, SRM interpolation pre-registration)** —
+  - **SRM fit.** The user asked whether the project's state fits the SRM-emulator project description. Two Fable
+    assessors (workflow wf_6c5613d1-f8b, facts-only prompts) both said PARTLY_RECONCILES, high confidence.
+    - Met: an E3SM emulator that is fast and stable for 100 years.
+    - Not met:
+      - SRM scenario data: only one control run exists, with identical forcing every year;
+      - an input that carries the intervention;
+      - a physical forced response (+0.38 K for +2 K SST);
+      - an interpolation test.
+    - Extremes have never been measured.
+    - The CRPS run serves only the extremes part.
+  - **The user then asked for steps 3-4: an extremes scorecard now, and a pre-registered interpolation test.**
+  - **Extremes scorecard:** `makani_sfno/thirty_year_test/extremes.py`; pre-registration
+    `makani_sfno/docs/2026-12-22_extremes_scorecard_prereg.md`.
+    - Daily TX/TN/PR/WX/PN fields; 22 metrics: tail quantiles, yearly extremes, 20-yr GEV return levels, hot-spell
+      and dry-spell length.
+    - R = RMS(model - E3SM) / E3SM odd-vs-even sampling noise; a tail-width index; 12 regions.
+    - Daily fields come from an opt-in `--daily-out` hook in `thirty_year_rollout.py`, which wraps the driver's
+      `stream_rollout`; `climate_driver.py` is unchanged. The 30-year PBS has `EXTREMES=1`, and
+      `submit_thirty_year_test.sh --extremes` queues `polaris_extremes_score.pbs` after the test.
+    - Checked so far: syntax and byte-compile only (no venv Python on login nodes). The self-test and the hook's
+      equivalence gate (M2: the December test unchanged vs its stored result) run in the first GPU job.
+  - **SRM interpolation test pre-registered:** `makani_sfno/docs/2026-12-22_srm_interpolation_test_prereg.md`.
+    - Preconditions:
+      - C1: E3SM S0 + three graded SRM arms with year-varying SST, ice and GHG;
+      - C2: a scenario forcing channel;
+      - C3: the SST +2 K test no longer pinned (>= +1.5 K);
+      - C4: two seeds.
+    - Protocol: hold out the middle arm. Metrics: R_Δ, amplitude and pattern correlation of responses, a
+      regional sign test, and a pattern-scaling baseline.
+    - Cannot run until the data exists.
+  - **2-agent review (12-22, wf_d230350b-b5f, Fable, read-only):** both said HAS_MAJOR, no BLOCKER.
+    - The code reviewer traced job 8083535 as correct: the hook's argument handling, the unchanged driver outputs,
+      the channel indices and the day boundaries.
+    - **MAJOR, fixed:** `--build-ref` would have read about 3.4 TB, because a 1 GiB chunk cache pulled whole
+      25.9 MB 100-channel chunks for each channel. It now makes one selection with the default cache (about 45 GB),
+      and resumes per year.
+    - **MAJOR, fixed in the SRM pre-registration:** the amplitude slope was attenuated by E3SM's noise. It is now
+      corrected, and its bar applies only above 2 floor_E.
+    - **MINOR, fixed:**
+      - the CRPS plan §4 submission line and the missing `--extremes-compare-to`;
+      - the SRM rollouts follow each scenario's forcing, with the tool change listed;
+      - the regional floor;
+      - a stronger self-test;
+      - resume of scored fields;
+      - `--score-start` default;
+      - a named missing metric in compare;
+      - `--extremes` for 30-year tests only.
+    - Record: `makani_sfno/docs/2026-12-22_extremes_scorecard_review.md`.
+    - Fixes landed before 8083535 started, so it runs the fixed commit.
+  - **The December model's first extremes scorecard (8083535 + 8083586):**
+    `makani_sfno/docs/2026-12-22_december_extremes/README.md`.
+    - Mechanics: M1-M4 all passed. M2, the hook unchanged: 99 fields, median +0.00 %, 0 better, 0 worse. The E3SM
+      reference took 241 s.
+    - Verdict: NOT extremes-ready (2 CONSISTENT, 13 BIASED, 7 POOR of 22).
+    - **The tail widths are right** (TI 0.91-1.02 in all five fields). The errors are shifts and persistence:
+      - wettest day -11 %, its 20-yr level -13 % (tropical West Pacific);
+      - dry spells 49 vs 41 days;
+      - hot extremes 2-4 K too cool over the northern continents;
+      - Siberian cold extremes up to 4 K too mild;
+      - tropical hot spells too long (R 10-15).
+    - Predictions: only "not ready" right. P1 half; P2-P5 wrong. The damped-tails premise behind the CRPS run does
+      not hold for this model.
+    - The spell metrics' units printed as K/mm/day in the job's files are days; fixed in the code.
+
 - **2026-12-20/21 (CRPS ensemble training, from scratch)** —
   - The user chose item 3 of the improvement review, probabilistic training, and asked for it to be trained from
     scratch ("fine-tuning is not worth it").
