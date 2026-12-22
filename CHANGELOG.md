@@ -199,8 +199,9 @@ Status"). Record each new measurement in the log below.
     - makani's shipped FourCastNet-3 config (`external/makani-upstream/config/fourcastnet3.yaml:172`, all three
       stages) sets a LIST, one scale per noise channel: 50, 100, 200, 400, 800, 1600, 3200 and 6400 km. 500 km is not
       used anywhere. makani c9704308 accepts the list (`len(kT) == num_channels`).
-    - Our run uses 100 km on all 8 channels, which copies none of these. Changing it is the user's call; 8081428
-      would have to be resubmitted with the new yaml.
+    - Our run uses 100 km on all 8 channels, which copies none of these.
+    - **Decision (user, 12-22): keep 100 km.** 8081428 runs unchanged. The finetune/smoke yaml comments that called
+      500 km makani's default are corrected (comments only).
 
 - **2026-12-16 (long-horizon stability of the 100-year runs: study 11)** —
   - The user asked for statistics beyond "stable": confidence intervals, standard errors, when stability stops, and

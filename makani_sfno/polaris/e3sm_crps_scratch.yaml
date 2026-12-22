@@ -125,7 +125,8 @@ e3sm_crps_scratch:
     # makani Preprocessor2D's own default (preprocessor.py:128), written out so it is explicit
     # (DiffusionNoiseS2's constructor default of 500 km is NOT what makani uses). With the noise
     # SHT truncated at l = 90 the noise is nearly white down to ~220 km. lambd 1 = one 6-h step
-    # of temporal memory. Both are recipe choices for the user (12-20 review).
+    # of temporal memory. The user kept 100 km on all 8 channels (12-21); makani's FCN3 config
+    # instead gives each channel its own scale, 50 to 6400 km (fourcastnet3.yaml:172).
     input_noise: {type: "diffusion", mode: "concatenate", n_channels: 8, sigma: 1.0, kT: 1.2322E-4, centered: !!bool False, learnable: !!bool False}
     # Legacy flat keys, not read by the preprocessor; kept at the December values.
     add_noise:  !!bool False

@@ -147,8 +147,9 @@ e3sm_crps_finetune:
     # network's normalised input units; the encoder columns for these channels start at
     # exactly zero (warm start), so the noise has no effect until the optimizer uses it.
     # centered false: antithetic pairs need an ensemble-parallel group of even size, which
-    # this run does not have. kT/lambd left at makani's defaults (500 km correlation,
-    # lambd 1 = one 6-h step of memory).
+    # this run does not have. kT/lambd left at makani's defaults: Preprocessor2D passes a
+    # 100 km correlation (preprocessor.py:128; DiffusionNoiseS2's own 500 km default is not
+    # used) and lambd 1 = one 6-h step of memory.
     input_noise: {type: "diffusion", mode: "concatenate", n_channels: 8, sigma: 1.0, centered: !!bool False, learnable: !!bool False}
     # Legacy flat keys, not read by the preprocessor; kept at the December values.
     add_noise:  !!bool False
