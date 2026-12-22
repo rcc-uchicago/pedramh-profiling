@@ -295,6 +295,7 @@ def stream_rollout(
     out_scale: torch.Tensor | None = None,
     feedback_fp32: bool = False,
     assert_contract: bool = True,
+    stochastic: bool = False,
 ) -> StreamInfo:
     """Roll ``n_steps`` leads from ``ic_global_idx`` holding one state.
 
@@ -315,6 +316,14 @@ def stream_rollout(
     next step's state, instead of leaving it at ``pred``'s native (autocast)
     dtype. Off by default, which keeps this function bitwise identical to
     before this parameter existed (handoff §2 item 4, the fp32-feedback arm).
+
+    ``stochastic``: one ensemble member of a model with input noise
+    (``params.input_noise``). The noise is then drawn as in training (makani
+    ``MultiStepWrapper._forward_train``): a fresh stationary draw at lead 1, then
+    the noise process's own update every lead (``replace_state=False``), which
+    keeps the temporal correlation of ``diffusion`` noise. The plain
+    ``wrapper(inpt)`` call redraws from scratch at every lead. Off by default:
+    the call is then exactly ``wrapper(inpt)``, as before this parameter existed.
     """
     if dataset.n_future != 0:
         raise ClimateDriverError(
@@ -373,7 +382,10 @@ def stream_rollout(
                 enabled=autocast_enabled,
                 dtype=autocast_dtype,
             ):
-                pred = wrapper(inpt)
+                if stochastic:
+                    pred = wrapper(inpt, update_state=True, replace_state=(k == 1))
+                else:
+                    pred = wrapper(inpt)
                 pred = _apply_force_positive(pred, pos_idx, pos_floor_z)  # no-op unless configured
 
             if assert_contract:
@@ -768,10 +780,12 @@ def run_member(
     provenance: dict | None = None,
     assert_contract: bool = True,
     feedback_fp32: bool = False,
+    stochastic: bool = False,
 ) -> MemberResult:
     """Roll one member from ``start=(year, frame)`` for ``n_steps`` leads; write its NetCDF.
 
-    ``feedback_fp32``: see :func:`stream_rollout`. The ``force_positive_names``
+    ``feedback_fp32``, ``stochastic``: see :func:`stream_rollout`; a stochastic
+    member's seed is the caller's (``preprocessor.seed_noise``). The ``force_positive_names``
     clamp (same function) needs no argument here — it is read off ``eval_params``
     and this function always has ``mean``/``std`` on hand to drive it.
     """
@@ -856,7 +870,7 @@ def run_member(
                               n_steps=n_steps, chunk_len=chunk_len, eval_params=eval_params,
                               device=device, on_step=on_step, out_bias=out_bias,
                               out_scale=out_scale, feedback_fp32=feedback_fp32,
-                              assert_contract=assert_contract)
+                              assert_contract=assert_contract, stochastic=stochastic)
     except BaseException:
         writer.abort()
         raise

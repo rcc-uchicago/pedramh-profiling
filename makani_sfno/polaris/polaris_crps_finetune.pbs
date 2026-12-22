@@ -1,0 +1,256 @@
+#!/bin/bash -l
+#PBS -N makani_crps_finetune
+#PBS -A lighthouse-uchicago
+#PBS -q capacity
+#PBS -l select=4:system=polaris
+#PBS -l place=scatter
+#PBS -l filesystems=home:eagle
+#PBS -l walltime=16:00:00
+#PBS -r y
+# ^ `-r y`: on a node failure PBS runs the job again and the launcher RESUMES the run
+#   (same RUN_NUM -> same expDir -> makani restores model+optimizer+scheduler+counters;
+#   the warm start is skipped once checkpoints exist). Submit a resume by hand with the
+#   same qsub line.
+#PBS -j oe
+# ============================================================================
+# CRPS ENSEMBLE FINE-TUNE of the December model -- polaris/e3sm_crps_finetune.yaml on
+# 4 nodes (16 GPUs x 1 sample x 2 members, global batch 16), 8 epochs, capacity queue.
+# Plan: docs/2026-12-20_crps_ensemble_plan.md §3. DO NOT SUBMIT before
+# polaris_crps_smoke.pbs printed CRPS_SMOKE_ALL_OK 3/3 on the same code (CLAUDE.md #6).
+#
+# What it does, in order:
+#   1. widens the December EMA checkpoint by N_NOISE_CHAN zero input columns with
+#      scripts/warmstart_ensemble_ckpt.py (skipped if the file exists) and re-runs the
+#      smoke's state-dict check on it                               -> WARMSTART_EQUIV_OK
+#   2. renders e3sm_crps_finetune.yaml with the widened checkpoint's path and hands it,
+#      with the December recipe's knobs (submit_december_model.sh build_settings) and the
+#      fine-tune's overrides, to the production launcher
+#      polaris/polaris_makani_multinode_scaling.pbs                 -> MAKANI_MN_SCALING_OK
+#   3. checks the log: "ENSEMBLE mode: ensemble_size=2", "WARM_START_ENSEMBLE_OK", "loaded weights
+#      from" (first attempt only), EMA_ASSERT_OK, FABRIC_CXI_CONFIRMED, no nan/inf loss,
+#      TRAIN_STEP_DEFAULTS with FAST_TRAIN_STEP=0                    -> CRPS_FINETUNE_OK
+#
+# The December model is the recipe's deterministic parent: everything not listed under
+# "fine-tune overrides" below is its value. Rollouts of the result must keep the height
+# fix (--z3-hypso-levels 15,16,17) and run the dry-air fix, as the December model does.
+#
+# Submit from makani_sfno/ (or the repo root):
+#     qsub polaris/polaris_crps_finetune.pbs
+#     qsub -v RUN_NUM=my_name,EPOCHS=6 polaris/polaris_crps_finetune.pbs
+# Knobs (qsub -v, all optional):
+#   RUN_NUM=<name>        run directory name under $MEMBER_ROOT/runs/makani_mn_scaling/
+#                         e3sm_mn_scaling/ (default below; an existing name RESUMES)
+#   EPOCHS=8              epochs (full passes over 2015-2044); SCHED_TMAX follows as EPOCHS-1
+#   LR=2.0E-4             peak learning rate
+#   ENSEMBLE_SIZE=2       members; 4 needs MULTISTEP=3 (memory, see the yaml) -- both are
+#                         rewritten into the rendered yaml / qsub line here
+#   MULTISTEP=5           rollout steps per sample (n_future = MULTISTEP-1)
+#   N_NOISE_CHAN=8        noise input channels (must equal the yaml's input_noise.n_channels)
+#   DEC_CKPT=<tar>        source checkpoint (default: the December run's ckpt_mp0_v39.tar)
+#   WARMSTART_OUT=<tar>   the widened checkpoint (default under $MEMBER_ROOT/runs/crps_warmstart/)
+#   PACK=<dir>            training pack (default: the production pack)
+# ============================================================================
+
+cd "${PBS_O_WORKDIR}" || exit 2
+MAKANI_ROOT="$(cd "${PBS_O_WORKDIR}" && pwd)"
+if [ ! -d "${MAKANI_ROOT}/src/sfno_training" ]; then
+    # ⚠ TRY THE REPO ROOT BEFORE THE PARENT. Submitting from the repo root sent
+    # `..` to $MEMBER_ROOT and REPO to `/members`, so the job died in 0 s on
+    # `members/polaris_env.sh: No such file or directory` -- three times
+    # (7633629/7633630/7633633, 2026-09-19). Nothing was burned but three queue
+    # waits were. ACE2's launcher already probes its own subdirectory this way.
+    if [ -d "${MAKANI_ROOT}/makani_sfno/src/sfno_training" ]; then
+        MAKANI_ROOT="${MAKANI_ROOT}/makani_sfno"
+    else
+        MAKANI_ROOT="$(cd "${PBS_O_WORKDIR}/.." && pwd)"
+    fi
+fi
+REPO="$(cd "${MAKANI_ROOT}/.." && pwd)"
+# Fail HERE, naming both paths, rather than on a `source` of a nonexistent file
+# whose error message names neither the submission dir nor the expected layout.
+if [ ! -r "${REPO}/polaris_env.sh" ]; then
+    echo "ERROR MAKANI_ROOT_NOT_FOUND"
+    echo "  PBS_O_WORKDIR = ${PBS_O_WORKDIR}"
+    echo "  derived MAKANI_ROOT = ${MAKANI_ROOT}  (wanted a dir with src/sfno_training)"
+    echo "  derived REPO = ${REPO}  (wanted a dir with polaris_env.sh)"
+    echo "  Submit from the repo root or from makani_sfno/."
+    exit 2
+fi
+
+# ---- environment ------------------------------------------------------------
+# polaris_env.sh FIRST (it defines MEMBER_ROOT, SFNO_VENV and the caches), then
+# polaris_makani_env.sh, which loads ALCF's conda module and activates its base.
+# shellcheck disable=SC1091
+source "${REPO}/polaris_env.sh" || exit 2
+# shellcheck disable=SC1091
+source "${MAKANI_ROOT}/polaris/polaris_makani_env.sh" || exit 2
+
+if [ ! -x "${SFNO_VENV}/bin/python" ]; then
+    echo "ERROR SFNO_VENV_MISSING: ${SFNO_VENV}"
+    echo "  Build it on a LOGIN node:  bash ${REPO}/polaris_setup_sfno_venv.sh"
+    exit 3
+fi
+# shellcheck disable=SC1091
+source "${SFNO_VENV}/bin/activate"
+export PYTHONNOUSERSITE=1
+PY="${SFNO_VENV}/bin/python"
+
+# sfno_training lives under <root>/src -- NOT <root>.
+export PYTHONPATH="${MAKANI_ROOT}/src:${PYTHONPATH:-}"
+# NOTE: never add $POLARIS_TOPUPS here -- its torch_harmonics 0.7.4 shadows the
+# venv's 0.9.x because PYTHONPATH outranks site-packages. Gate below catches it.
+export WANDB_MODE="${WANDB_MODE:-offline}"
+export HDF5_USE_FILE_LOCKING=FALSE
+export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
+# -----------------------------------------------------------------------------
+set -u
+JOBID="${PBS_JOBID%%.*}"
+SHARED_DIR="/eagle/projects/lighthouse-uchicago/members/mehta5"
+DEC_RUN="${SHARED_DIR}/runs/makani_mn_scaling/e3sm_mn_scaling/ez_z3diag_4n_b32_e40_scratch_fp32_nf4_seed1"
+DEC_CKPT="${DEC_CKPT:-${DEC_RUN}/training_checkpoints/ckpt_mp0_v39.tar}"
+N_NOISE_CHAN="${N_NOISE_CHAN:-8}"
+EPOCHS="${EPOCHS:-8}"
+LR="${LR:-2.0E-4}"
+ENSEMBLE_SIZE="${ENSEMBLE_SIZE:-2}"
+MULTISTEP="${MULTISTEP:-5}"
+PACK="${PACK:-${SHARED_DIR}/data/e3sm_makani_alldata_production}"
+WS_CKPT="${WARMSTART_OUT:-${MEMBER_ROOT}/runs/crps_warmstart/december_v39_ema_noise${N_NOISE_CHAN}.tar}"
+RUN_NUM="${RUN_NUM:-december-crps-ens${ENSEMBLE_SIZE}-noise${N_NOISE_CHAN}-lr${LR}-e${EPOCHS}}"
+LAUNCHER="${MAKANI_ROOT}/polaris/polaris_makani_multinode_scaling.pbs"
+EXP_DIR="${MEMBER_ROOT}/runs/makani_mn_scaling"
+RUN_DIR="${EXP_DIR}/e3sm_mn_scaling/${RUN_NUM}"
+OUT="${MEMBER_ROOT}/runs/makani_probe/crps_finetune/${RUN_NUM}"
+mkdir -p "${OUT}" "$(dirname "${WS_CKPT}")" || exit 2
+echo "=== makani_crps_finetune: $(date -Iseconds) job=${JOBID} ==="
+echo "run=${RUN_DIR}"
+echo "recipe: December model + CRPS ensemble, members=${ENSEMBLE_SIZE} noise_chan=${N_NOISE_CHAN} lr=${LR} epochs=${EPOCHS} multistep=${MULTISTEP}"
+echo "source ckpt=${DEC_CKPT}  widened=${WS_CKPT}  pack=${PACK}"
+[ -r "${DEC_CKPT}" ] || { echo "ERROR DEC_CKPT_MISSING: ${DEC_CKPT}"; exit 3; }
+[ -r "${PACK}/metadata/data.json" ] || { echo "ERROR PACK_MISSING: ${PACK}"; exit 3; }
+[[ "${RUN_NUM}" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "ERROR BAD_RUN_NUM ${RUN_NUM}"; exit 2; }
+# One warmup epoch + a cosine over the rest: CosineAnnealingLR needs T_max = EPOCHS-1 >= 1.
+[[ "${EPOCHS}" =~ ^[0-9]+$ ]] && [ "${EPOCHS}" -ge 2 ] || { echo "ERROR BAD_EPOCHS ${EPOCHS} (need an integer >= 2)"; exit 2; }
+# The memory bound measured in docs/2026-09-10_fcn3_recipe_vs_ours.md §4a, at 1 sample/GPU.
+if [ $(( MULTISTEP * ENSEMBLE_SIZE )) -gt 13 ]; then
+    echo "ERROR MEMORY_SHAPE MULTISTEP*ENSEMBLE_SIZE=$(( MULTISTEP * ENSEMBLE_SIZE )) > 13: does not fit 40 GiB at 1 sample/GPU (ensemble 4 needs MULTISTEP=3)"
+    exit 2
+fi
+RESUMING=0
+if compgen -G "${RUN_DIR}/training_checkpoints/ckpt_mp0*.tar" > /dev/null; then
+    RESUMING=1; echo "run directory has checkpoints: the launcher RESUMES ${RUN_NUM}"
+fi
+
+# ---- 1. the widened warm-start checkpoint (idempotent) ------------------------------
+echo "=== 1. warm-start checkpoint ==="
+if [ -s "${WS_CKPT}" ]; then
+    echo "exists: ${WS_CKPT} (re-checking it; delete the file to rebuild)"
+else
+    "${PY}" "${MAKANI_ROOT}/scripts/warmstart_ensemble_ckpt.py" \
+        --src "${DEC_CKPT}" --out "${WS_CKPT}" --n-noise-chan "${N_NOISE_CHAN}" --ema \
+        > "${OUT}/warmstart.log" 2>&1 || { tail -5 "${OUT}/warmstart.log"; echo "ERROR WARMSTART_SCRIPT_FAILED (see ${OUT}/warmstart.log)"; exit 4; }
+    tail -3 "${OUT}/warmstart.log"
+fi
+# Same state-dict check as polaris_crps_smoke.pbs section 1 (kept in step with it).
+"${PY}" - "${DEC_CKPT}" "${WS_CKPT}" "${N_NOISE_CHAN}" "${MAKANI_ROOT}/scripts" <<'PY' > "${OUT}/warmstart_check.log" 2>&1
+import sys
+import torch
+src_path, out_path, k, scripts_dir = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4]
+sys.path.insert(0, scripts_dir)
+from extract_ema_ckpt import ema_model_state  # noqa: E402
+
+def model_state(ckpt):
+    return ckpt["model_state"] if isinstance(ckpt, dict) and "model_state" in ckpt else ckpt
+
+src = torch.load(src_path, map_location="cpu", weights_only=False)
+ref = ema_model_state(src)
+out = model_state(torch.load(out_path, map_location="cpu", weights_only=False))
+if set(ref) != set(out):
+    print("ERROR WARMSTART_EQUIV_FAILED key sets differ: only_src=%s only_out=%s"
+          % (sorted(set(ref) - set(out))[:5], sorted(set(out) - set(ref))[:5]))
+    sys.exit(1)
+widened = []
+for name, r in ref.items():
+    o = out[name]
+    if o.shape == r.shape:
+        if not torch.equal(o, r):
+            print("ERROR WARMSTART_EQUIV_FAILED %s changed (max abs %.3e)" % (name, (o.float() - r.float()).abs().max()))
+            sys.exit(1)
+        continue
+    if o.dim() != r.dim() or o.dim() < 2 or o.shape[1] != r.shape[1] + k or o.shape[0] != r.shape[0] or o.shape[2:] != r.shape[2:]:
+        print("ERROR WARMSTART_EQUIV_FAILED %s shape %s -> %s is not a +%d input widening" % (name, tuple(r.shape), tuple(o.shape), k))
+        sys.exit(1)
+    if not torch.equal(o[:, : r.shape[1]], r):
+        print("ERROR WARMSTART_EQUIV_FAILED %s leading input slice differs from the source" % name)
+        sys.exit(1)
+    extra = o[:, r.shape[1]:]
+    if extra.abs().max().item() != 0.0:
+        print("ERROR WARMSTART_EQUIV_FAILED %s new input columns are not zero (max abs %.3e)" % (name, extra.abs().max()))
+        sys.exit(1)
+    widened.append(name)
+if k > 0 and not widened:
+    print("ERROR WARMSTART_EQUIV_FAILED expected at least one widened input tensor, got %s" % widened)
+    sys.exit(1)
+if k == 0 and widened:
+    print("ERROR WARMSTART_EQUIV_FAILED n_noise_chan 0 but tensors changed shape: %s" % widened)
+    sys.exit(1)
+print("WARMSTART_EQUIV_OK state-dict: %d tensors bitwise, widened=%s +%d zero input columns"
+      % (len(ref) - len(widened), widened[0] if widened else "none", k))
+PY
+cat "${OUT}/warmstart_check.log"
+grep -q "^WARMSTART_EQUIV_OK" "${OUT}/warmstart_check.log" || { echo "ERROR CRPS_FINETUNE_ABORTED bad warm-start checkpoint"; exit 4; }
+
+# ---- 2. render the config and train through the production launcher ----------------
+echo "=== 2. training ==="
+# The launcher substitutes OUTPUT_ROOT/EXP_DIR and renames the root key from the file's
+# basename, so only the fine-tune's own placeholder and knobs are rendered here. The
+# rendered file is kept beside the run's own rendered yaml for provenance.
+RENDERED="${OUT}/e3sm_crps_finetune.yaml"
+# warm_start_ensemble_from takes the December checkpoint itself; the trainer widens and checks it in process.
+sed -e "s|{{WARMSTART_CKPT}}|${DEC_CKPT}|g" \
+    -e "s|^    ensemble_size: .*|    ensemble_size: ${ENSEMBLE_SIZE}|" \
+    "${MAKANI_ROOT}/polaris/e3sm_crps_finetune.yaml" > "${RENDERED}" || exit 2
+grep -q "^    ensemble_size: ${ENSEMBLE_SIZE}$" "${RENDERED}" || { echo "ERROR RENDER_FAILED ensemble_size"; exit 2; }
+grep -q "n_channels: ${N_NOISE_CHAN}," "${RENDERED}" \
+    || { echo "ERROR NOISE_CHANNEL_MISMATCH yaml input_noise.n_channels != N_NOISE_CHAN=${N_NOISE_CHAN} (the widened checkpoint would not load)"; exit 2; }
+
+# The December recipe (submit_december_model.sh build_settings), then the fine-tune's
+# overrides. FAST_TRAIN_STEP=0 is the one that matters: with the launcher's default (1)
+# PlasimTrainer runs its deterministic fast epoch and the ensemble loop is never entered.
+SETTINGS=(
+    TARGET_NODES=4 HPAR=1 WPAR=1 LOCAL_BATCH=1 FULL=1 EPOCHS="${EPOCHS}" EVAL_SAMPLES=512 WANDB=0
+    RUN_NUM="${RUN_NUM}" BETA2=0.95 MAX_GRAD_NORM=32 CKPT_VERSIONS=250 EMA=1 EMA_DECAY=0.9995
+    CONFIG_YAML="${RENDERED}" PACK="${PACK}" AMP_MODE=none MULTISTEP="${MULTISTEP}" SEED=1
+    Z3_HYPSO_LEVELS=15:16:17 LOSS_ZERO_CHANNELS=Z3_l15:Z3_l16:Z3_l17
+    MAKANI_SCALING_CSV="${MEMBER_ROOT}/bench/makani_crps_finetune.csv"
+    # fine-tune overrides
+    LR="${LR}" SCHED=CosineAnnealingLR SCHED_TMAX=$(( EPOCHS - 1 )) SCHED_MIN_LR=1.0E-6
+    WARMUP_EPOCHS=1 LR_START=0.1
+    FAST_TRAIN_STEP=0 NO_HOST_SYNC_FWD=0
+)
+echo "launcher settings: ${SETTINGS[*]}"
+env "${SETTINGS[@]}" bash "${LAUNCHER}" 2>&1 | tee "${OUT}/train.out"
+rc=${PIPESTATUS[0]}
+
+# ---- 3. readout ----------------------------------------------------------------------
+echo "=== 3. readout (rc=${rc}) ==="
+TLOG="${EXP_DIR}/${RUN_NUM}.log"
+fails=()
+grep -q "TRAIN_STEP_DEFAULTS LOADER_STATE_SLICE=1 FAST_TRAIN_STEP=0 NO_HOST_SYNC_FWD=0" "${OUT}/train.out" || fails+=(train_step_defaults)
+grep -q "CHANNEL_SUBSET_GATE_OK" "${OUT}/train.out" || fails+=(channel_subset_gate)
+grep -q "FABRIC_CXI_CONFIRMED" "${OUT}/train.out" || fails+=(fabric)
+grep -q "EMA_ASSERT_OK" "${OUT}/train.out" || fails+=(ema)
+grep -q "MAKANI_MN_SCALING_OK" "${OUT}/train.out" || fails+=(launcher_ok)
+grep -q "ENSEMBLE mode: ensemble_size=${ENSEMBLE_SIZE}" "${TLOG}" 2>/dev/null || fails+=(ensemble_mode)
+if [ "${RESUMING}" = 0 ]; then
+    grep -q "WARM_START_ENSEMBLE_OK" "${TLOG}" 2>/dev/null || fails+=(warm_start)
+fi
+n_nan=$(grep -ciE "loss.*\b(nan|inf)\b" "${TLOG}" 2>/dev/null || true)
+[ "${n_nan:-0}" = "0" ] || fails+=("nan_lines=${n_nan}")
+grep -E "ENSEMBLE_EPOCH" "${TLOG}" 2>/dev/null | tail -2
+if [ "${#fails[@]}" -eq 0 ]; then
+    echo "CRPS_FINETUNE_OK run=${RUN_DIR} epochs=${EPOCHS} members=${ENSEMBLE_SIZE}"
+    echo "  next: bash thirty_year_test/submit_thirty_year_test.sh --run ${RUN_NUM} --epoch ${EPOCHS} <test name>  (plan §5)"
+    exit 0
+fi
+echo "ERROR CRPS_FINETUNE_FAILED rc=${rc} missing=${fails[*]} (see ${OUT}/train.out, ${TLOG})"
+exit 5

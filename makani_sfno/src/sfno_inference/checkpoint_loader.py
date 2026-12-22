@@ -78,7 +78,14 @@ def load_eval_params(run_dir, *, K: int):
     _n_state = int(eval_params.n_state_channels)
     _n_diag = int(eval_params.n_diagnostic_channels)
     _n_forcing = int(eval_params.n_forcing_channels)
-    if _n_state + _n_forcing != int(eval_params.N_in_channels):
+    # An ensemble run's model also reads its concatenated noise channels; 0 for every other run.
+    _n_noise = concat_noise_channels(eval_params)
+    if _n_state + _n_forcing + _n_noise != int(eval_params.N_in_channels):
+        if _n_noise:
+            raise ValueError(
+                "CHANNEL_CONTRACT_INCONSISTENT: inputs are state + forcing + noise, but "
+                f"{_n_state} + {_n_forcing} + {_n_noise} != N_in_channels={eval_params.N_in_channels}"
+            )
         raise ValueError(
             "CHANNEL_CONTRACT_INCONSISTENT: inputs are state + forcing, but "
             f"{_n_state} + {_n_forcing} != N_in_channels={eval_params.N_in_channels}"
@@ -138,6 +145,23 @@ def load_eval_params(run_dir, *, K: int):
         raise ValueError(f"unknown amp_mode: {amp_mode!r}")
 
     return eval_params
+
+
+def concat_noise_channels(params) -> int:
+    """Noise channels makani's preprocessor appends to the model input; 0 without ``input_noise``.
+
+    ``input_noise`` in ``concatenate`` mode adds ``n_channels`` (default 1) input channels, the
+    count makani's ``Driver._set_data_shapes`` adds to ``N_in_channels``; ``perturb`` mode adds
+    noise to existing channels and none. The mode defaults to ``concatenate`` as in
+    ``Preprocessor2D.__init__``, the code that actually builds the input.
+    """
+    get = getattr(params, "get", None)
+    spec = get("input_noise", None) if callable(get) else getattr(params, "input_noise", None)
+    if not spec:
+        return 0
+    if spec.get("mode", "concatenate") != "concatenate":
+        return 0
+    return int(spec.get("n_channels", 1))
 
 
 def _warn_if_stats_diverge(run_path: Path, dataset_path: Path) -> None:

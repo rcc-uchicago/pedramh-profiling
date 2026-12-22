@@ -16,6 +16,7 @@ emulator rollout"):
 from __future__ import annotations
 
 import numpy as np
+import torch
 from makani.models.preprocessor import Preprocessor2D
 
 
@@ -113,6 +114,15 @@ class PlasimPreprocessor(Preprocessor2D):
     (``input_mask_channels``) runs in :meth:`append_unpredicted_features`, after the fixes have
     cached the input, so the network never reads those channels. All other behavior
     (forcing caching, history_normalize, ...) is inherited unchanged.
+
+    Ensemble members. makani's input noise (``params.input_noise``, off unless set) is what makes
+    members differ; it is built and appended by the inherited ``Preprocessor2D`` code. Every fix
+    here works per batch row (the dry-air global mean is one number per row, the Z3 replacement
+    and the input mask are pointwise), so members never mix whether a trainer runs them one call
+    each (makani ``EnsembleTrainer._ensemble_step``) or folds them into the batch dimension. The
+    noise hooks below (:meth:`seed_noise`, the batch-size match in
+    :meth:`append_unpredicted_features`, :meth:`set_internal_state`) do nothing without
+    ``input_noise``.
     """
 
     def __init__(self, params):
@@ -158,7 +168,64 @@ class PlasimPreprocessor(Preprocessor2D):
         input_mask = getattr(self, "input_mask", None)
         if not target and input_mask is not None:
             inp = input_mask(inp)
+        # Ensemble noise only. makani sizes the noise state by params.batch_size and concatenates
+        # it to the input as is, so a batch of another size (members folded into the batch, a short
+        # last batch) fails in torch.cat.
+        noise = getattr(self, "input_noise", None)
+        if noise is not None and noise.state.shape[0] != inp.shape[0]:
+            self._resize_noise(inp.shape[0])
         return super().append_unpredicted_features(inp, target=target)
+
+    # --- ensemble-noise hooks (inert without params.input_noise) -------------------------------
+    def _resize_noise(self, batch_size):
+        """Redraw the noise at ``batch_size`` rows: a stationary draw, as at the start of a rollout.
+
+        A batch-size change only happens between rollouts, so restarting the noise process there
+        is the same as makani's ``update_internal_state(replace_state=True)`` at a rollout start.
+        ``inference_mode(False)``: the new buffer must stay a normal tensor, because makani updates
+        it in place in training, which refuses an inference tensor.
+        """
+        with torch.inference_mode(False):
+            self.input_noise.update(replace_state=True, batch_size=int(batch_size))
+
+    def set_internal_state(self, state):
+        """makani's ``set_internal_state``, also for a tensor state of another batch size.
+
+        Stock ``copy_`` into the current buffer fails when the saved state has a different batch
+        size (ensemble validation saves one state per member, see :meth:`_resize_noise`); replace
+        the buffer instead. Same-shape states take the stock path unchanged.
+        """
+        noise = getattr(self, "input_noise", None)
+        if noise is not None and torch.is_tensor(state) and state.shape != noise.state.shape:
+            with torch.inference_mode(False), torch.no_grad():
+                noise.state = state.detach().clone()
+            return
+        return super().set_internal_state(state)
+
+    def seed_noise(self, seed, batch_size=None):
+        """Re-seed the input-noise generators with ``seed`` and zero the noise state, at ``batch_size`` rows.
+
+        Pass the batch size the rollout will use. Without it the state keeps its current size, and a
+        rollout of another size resizes it at the first forward (:meth:`_resize_noise`), which takes an
+        extra draw from the generator only on the first seeded run: two runs with the same seed then
+        differ (12-20 review; tests/sfno_training/test_ensemble_noise_hooks.py).
+
+        One ensemble member per process (``scripts/climate_rollout.py --member-seed``): makani seeds
+        every process with ``333 + rank`` terms (``Preprocessor2D.__init__``), which is the same
+        for every single-rank rollout, so the members would be identical. makani's ``set_rng``
+        puts the GPU generator on ``cuda:<local rank>``; it is rebuilt here on the noise buffer's
+        own device, which ``torch.Generator`` sampling requires. Raises without ``input_noise``.
+        """
+        noise = getattr(self, "input_noise", None)
+        if noise is None:
+            raise RuntimeError("MEMBER_SEED: the model has no input_noise, so it has no members to seed")
+        seed = int(seed)
+        noise.set_rng(seed=seed)
+        device = noise.state.device
+        if device.type == "cuda":
+            noise.rng_gpu = torch.Generator(device=device)
+            noise.rng_gpu.manual_seed(seed)
+        noise.reset(batch_size=batch_size)
 
     def history_denormalize(self, xn, target=False):
         x = super().history_denormalize(xn, target=target)
