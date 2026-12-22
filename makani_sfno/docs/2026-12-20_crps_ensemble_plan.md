@@ -84,16 +84,21 @@ read as if they were:
 
 ## 4. How to run and score
 
-    qsub polaris/polaris_crps_scratch.pbs        # done: job 8081428, RUN_NUM crps-scratch-ens2-noise8-e40-seed1
+    qsub -q preemptable -r y -l walltime=64:00:00 polaris/polaris_crps_scratch.pbs    # job 8081428, as submitted 12-21
 
-The PASS token is `CRPS_SCRATCH_OK` in `makani_crps_scratch.o8081428`. The run lands in
+On 12-21 it was moved with `qmove` to `capacity`, where it waits. (The script's own header
+says 96 h on capacity. 64 h was chosen for preemptable, whose maximum is 72 h.) A resume uses
+the same line with the same `RUN_NUM`. The PASS token is `CRPS_SCRATCH_OK` in
+`makani_crps_scratch.o8081428`. The run lands in
 `$MEMBER_ROOT/runs/makani_mn_scaling/e3sm_mn_scaling/crps-scratch-ens2-noise8-e40-seed1/`.
 
 Scoring uses the existing 30-year test. The run config has `input_noise`, so the test passes
-seed 1000 + i to simulation i, and 1008 to the smoke:
+seed 1000 + i to simulation i, and 1008 to the smoke. `--extremes-compare-to` points at the
+December model's scorecard. Without it, T4b is computed but T4a is not.
 
-    bash thirty_year_test/submit_thirty_year_test.sh --run crps-scratch-ens2-noise8-e40-seed1 --epoch 40 \
-        --extremes crps_scratch_e40
+    bash thirty_year_test/submit_thirty_year_test.sh --run crps-scratch-ens2-noise8-e40-seed1 --epoch 40 --extremes \
+        --extremes-compare-to $MEMBER_ROOT/runs/makani_eval/thirty_year_tests/E-eq-hooktrain-e40-extremes-1222/extremes \
+        crps_scratch_e40
 
 Each start date then carries one noise member, so the 8 simulations are 8 ensemble members on
 8 dates. **Not built yet:** several noise members per start date (needed by T2). Until it
@@ -204,3 +209,6 @@ run.
     only.
   - The outcome matrix gains T4a and refers to epoch 40.
   - The noise length is recorded as the user's choice (100 km).
+- **2026-12-22**, after a 2-agent review, still before 8081428 started. §4 now:
+  - shows the actual submission line (preemptable, 64 h) and the move to capacity;
+  - adds `--extremes-compare-to` to the scoring command, without which T4a is not computed.
