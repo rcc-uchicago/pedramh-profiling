@@ -431,7 +431,8 @@ def score_arrays(model, ref_all, ref_odd, ref_even, lat, lsm, n_model_years):
             d, noise = mm[name] - em[name], am[name] - bm[name]
             floor = wrms(noise, w) * scale
             r = wrms(d, w) / floor if floor > 0 else math.inf
-            metrics[name] = {"field": field, "units": FIELDS[field][3], "R": r, "class": r_class(r),
+            units = "days" if name.endswith("_longest") else FIELDS[field][3]     # spells are counted in days
+            metrics[name] = {"field": field, "units": units, "R": r, "class": r_class(r),
                              "rms_error": wrms(d, w), "floor": floor, "mean_bias": wmean(d, w),
                              "model_mean": wmean(mm[name], w), "e3sm_mean": wmean(em[name], w)}
             maps[name] = (mm[name].astype(np.float32), em[name].astype(np.float32))
@@ -673,6 +674,7 @@ def selftest():
     assert all(0.3 < r < 3.0 for r in rs), {k: m["R"] for k, m in same["metrics"].items()}
     assert all(abs(t["TI"] - 1) < 0.1 for t in same["tail_index"].values()), same["tail_index"]
     assert len(same["metrics"]) == 22 and len(same["regions"]) >= 6
+    assert same["metrics"]["HW_longest"]["units"] == "days" == same["metrics"]["CDD_longest"]["units"]
     damped, _ = score_arrays(draw(4 * ny, damp=0.6), ref, odd, even, lat, lsm, 4 * ny)
     assert all(t["class"] == "DAMPED" for t in damped["tail_index"].values()), damped["tail_index"]
     assert damped["metrics"]["TX_q99.9"]["R"] > 3 * same["metrics"]["TX_q99.9"]["R"]

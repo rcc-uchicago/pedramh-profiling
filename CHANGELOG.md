@@ -204,6 +204,20 @@ Status"). Record each new measurement in the log below.
       - `--extremes` for 30-year tests only.
     - Record: `makani_sfno/docs/2026-12-22_extremes_scorecard_review.md`.
     - Fixes landed before 8083535 started, so it runs the fixed commit.
+  - **The December model's first extremes scorecard (8083535 + 8083586):**
+    `makani_sfno/docs/2026-12-22_december_extremes/README.md`.
+    - Mechanics: M1-M4 all passed. M2, the hook unchanged: 99 fields, median +0.00 %, 0 better, 0 worse. The E3SM
+      reference took 241 s.
+    - Verdict: NOT extremes-ready (2 CONSISTENT, 13 BIASED, 7 POOR of 22).
+    - **The tail widths are right** (TI 0.91-1.02 in all five fields). The errors are shifts and persistence:
+      - wettest day -11 %, its 20-yr level -13 % (tropical West Pacific);
+      - dry spells 49 vs 41 days;
+      - hot extremes 2-4 K too cool over the northern continents;
+      - Siberian cold extremes up to 4 K too mild;
+      - tropical hot spells too long (R 10-15).
+    - Predictions: only "not ready" right. P1 half; P2-P5 wrong. The damped-tails premise behind the CRPS run does
+      not hold for this model.
+    - The spell metrics' units printed as K/mm/day in the job's files are days; fixed in the code.
 
 - **2026-12-20/21 (CRPS ensemble training, from scratch)** —
   - The user chose item 3 of the improvement review, probabilistic training, and asked for it to be trained from
