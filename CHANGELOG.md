@@ -202,6 +202,15 @@ Status"). Record each new measurement in the log below.
     - Our run uses 100 km on all 8 channels, which copies none of these.
     - **Decision (user, 12-22): keep 100 km.** 8081428 runs unchanged. The finetune/smoke yaml comments that called
       500 km makani's default are corrected (comments only).
+  - **Plan rewritten for the from-scratch run (12-22, before 8081428 started).**
+    `docs/2026-12-20_crps_ensemble_plan.md` still described the 8-epoch fine-tune. Its amendment log lists every
+    change:
+    - T0 drops "spread 0 at step 0", which applied only to the warm start.
+    - T2, T3 and T5 are marked as needing tools that do not exist yet.
+    - **T4 is now defined through the extremes scorecard, with an absolute bar:**
+      - T4a: R of TX q99.9, TN q0.1 and PR q99.9 each <= the December model's;
+      - T4b: all three CONSISTENT (R <= 1.5) and tail index of TX, TN and PR in [0.9, 1.1].
+    - The outcome matrix uses T4a and epoch 40.
 
 - **2026-12-16 (long-horizon stability of the 100-year runs: study 11)** —
   - The user asked for statistics beyond "stable": confidence intervals, standard errors, when stability stops, and
