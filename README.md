@@ -16,7 +16,8 @@ Read in this order:
    production moved from 128 nodes to few, how we put makani on Slingshot, and the current 4-node configuration.
 4. **[`polaris_pbs_notes.md`](polaris_pbs_notes.md)**: the durable Polaris reference (cluster facts, queues,
    environment). If another document disagrees with it on a cluster fact, the notes win.
-5. **[`CLAUDE.md`](CLAUDE.md)** and **[`DESIGN.md`](DESIGN.md)**: how we work here, and what and why.
+5. **[`AGENTS.md`](AGENTS.md)** (which [`CLAUDE.md`](CLAUDE.md) imports) and **[`DESIGN.md`](DESIGN.md)**: how we
+   work here, including the data-split rules and the agent skills in `.claude/skills/`, and what and why.
 
 ## 2. Where the Current Work Is
 

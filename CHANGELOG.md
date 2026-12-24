@@ -5,7 +5,7 @@ what's done, what's in progress, what's blocked, measured results, and — most
 importantly — **failed approaches so they aren't re-attempted**. Update it before
 you stop working. Newest entries at the top of each section.
 
-See **CLAUDE.md** for how to work here and **DESIGN.md** for what/why.
+See **AGENTS.md** (imported by CLAUDE.md) for how to work here and **DESIGN.md** for what/why.
 
 Format for entries: `YYYY-MM-DD — <what happened> — <result/measurement> — <what it means / next>`.
 
@@ -153,6 +153,28 @@ Status"). Record each new measurement in the log below.
   val err 0.541) — so all four runnable models are green on 4 GPUs.
 
 ## Decisions / changes log
+
+- **2026-12-24 (agent guidance restructured: AGENTS.md + skills)** — following ACE2 and NVIDIA Earth2Studio, all
+  agent guidance is now in `AGENTS.md`; `CLAUDE.md` is `@AGENTS.md` plus the model policy and the Polaris shell
+  rules. `AGENTS.md` is the user's draft, corrected against the repo (routes, PASS tokens, December e40). Four skills
+  are in `.claude/skills/`: `prereg-experiment`, `makani-smoke-eval`, `rare-event-audit`, `hpc-submit`. The archived
+  models' traps moved to `s2s/`, `s2s-lightning/` and `PanguWeather/` `CLAUDE.md`.
+  - **Split contract (user decisions, 12-24):**
+    - The 2048–2049 row states the rule the Study 11 PREREGs followed: a held-out score under a committed PREREG is
+      allowed; selection or tuning on those years is not.
+    - The "frozen-2049" and "historical-forcing" rows are merged into one "long free rollouts" row.
+    - Its forbidden cell is reworded. The 30-yr score measures how closely the model's climate holds to E3SM's under
+      the same forcing; it is never future-climate or forced-response skill.
+  - **Verified fact:** the 7 forcing inputs are bit-identical in every year
+    (`runs/makani_eval/longroll_2026-11-11/forcing_check.json`, O0). So "historical-forcing" and "frozen-2049"
+    rollouts differ only in their initial state.
+  - **Read-only review of three proposed rare-event steps** (Fable, no compute):
+    1. The forced-response audit is already answered by O4 (PINNED) and `2026-12-14_ez_mask_readout/gmbias`
+       (global offsets ≤ 1.3% of the error).
+    2. 2015–2044 historical-forcing rollouts would duplicate existing runs, because the forcing is identical. The
+       real gaps are day-30+ memorization and a spatial-spectra tool.
+    3. Event-initialised 2045–2047 hindcasts are useful after a PREREG. They are a diagnostic for the CRPS outcome
+       matrix, not its decider.
 
 - **2026-12-16 (long-horizon stability of the 100-year runs: study 11)** —
   - The user asked for statistics beyond "stable": confidence intervals, standard errors, when stability stops, and
