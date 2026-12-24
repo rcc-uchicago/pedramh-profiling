@@ -45,8 +45,10 @@ Invoke the matching skill (or read its `SKILL.md`) instead of improvising:
 ## Data & evaluation split contract (single 2015–2049 AMIP run)
 
 The pack is `$MEMBER_ROOT/data/e3sm_makani_alldata_production`: train 2015–2044, validation 2045–2047, test
-2048–2049. After 2049 the 2049 forcing repeats every year. Until a second E3SMv3 AMIP member or 2049 time-slice
-exists, enforce strict split roles:
+2048–2049. After 2049 the 2049 forcing repeats every year. The 7 forcing inputs are bit-identical in every year (one
+repeated SST year; greenhouse gases and aerosols are not inputs: `$MEMBER_ROOT/runs/makani_eval/longroll_2026-11-11/forcing_check.json`),
+so rollouts started in different years differ only in their initial state. Until a second E3SMv3 AMIP member or
+2049 time-slice exists, enforce strict split roles:
 
 | Split / forcing mode | Allowed uses | Forbidden uses |
 |---|---|---|
