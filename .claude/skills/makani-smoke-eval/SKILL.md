@@ -27,7 +27,7 @@ job is queued: it imports `$PBS_O_WORKDIR/src` at start.
 - **New runs:** `makani_sfno/polaris/submit_december_model.sh -n <run>` (prints the summary and the `qsub` line,
   submits nothing), then without `-n`. It prints `DECEMBER_MODEL_QUEUED`.
 - **Chaining:** submit the training with `qsub -W depend=afterok:<smoke_jobid>`, as `submit_ez.sh` does.
-- `runs/makani_eval/retrain_e_z3diag_2026-11-30/submit_ez.sh` is pinned to the `retrain-e-z3diag` worktree at SHA
+- `$MEMBER_ROOT/runs/makani_eval/retrain_e_z3diag_2026-11-30/submit_ez.sh` is pinned to the `retrain-e-z3diag` worktree at SHA
   `a8f2c0f8` and refuses with `ERROR RUN_DIR_EXISTS`. Use it as a template for a provenance block and dependency
   chain; never re-run it.
 - Ask the user before `capacity` / `preemptable` (skill `hpc-submit`).
