@@ -159,8 +159,12 @@ Status"). Record each new measurement in the log below.
   rules. `AGENTS.md` is the user's draft, corrected against the repo (routes, PASS tokens, December e40). Four skills
   are in `.claude/skills/`: `prereg-experiment`, `makani-smoke-eval`, `rare-event-audit`, `hpc-submit`. The archived
   models' traps moved to `s2s/`, `s2s-lightning/` and `PanguWeather/` `CLAUDE.md`.
-  - **Split contract:** the 2048–2049 row now states the rule the Study 11 PREREGs followed. A held-out score under
-    a committed PREREG is allowed; selection or tuning on those years is not.
+  - **Split contract (user decisions, 12-24):**
+    - The 2048–2049 row states the rule the Study 11 PREREGs followed: a held-out score under a committed PREREG is
+      allowed; selection or tuning on those years is not.
+    - The "frozen-2049" and "historical-forcing" rows are merged into one "long free rollouts" row.
+    - Its forbidden cell is reworded. The 30-yr score measures how closely the model's climate holds to E3SM's under
+      the same forcing; it is never future-climate or forced-response skill.
   - **Verified fact:** the 7 forcing inputs are bit-identical in every year
     (`runs/makani_eval/longroll_2026-11-11/forcing_check.json`, O0). So "historical-forcing" and "frozen-2049"
     rollouts differ only in their initial state.

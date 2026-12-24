@@ -38,7 +38,7 @@ Paths are under `$MEMBER_ROOT/runs/makani_eval/` unless they start with `makani_
 ## 2. Real gaps (each needs a PREREG first)
 
 - **Memorization beyond day 10.** The `AGENTS.md` split contract requires day-30+ synoptic decorrelation from
-  training dates before claiming 2015–2044 free-rollout skill. Not built. Cheapest route: extend the forecast-skill
+  training dates before claiming tail or coupling skill from long rollouts. Not built. Cheapest route: extend the forecast-skill
   scoring to 15–60 day leads from its existing training-year and held-out start frames (one debug job).
 - **Spatial power spectra.** No tool yet. Feed it `simulate/submit_simulation.sh --save-every N` snapshots of 2045-start
   runs, compared with E3SM 2015–2044 snapshots.

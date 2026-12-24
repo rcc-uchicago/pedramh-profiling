@@ -52,8 +52,7 @@ so rollouts started in different years differ only in their initial state. Until
 
 | Split / forcing mode | Allowed uses | Forbidden uses |
 |---|---|---|
-| **Frozen-2049 rollouts** (30-yr / 100-yr) | Stability, drift (`RS`), dry-air/energy conservation | Scoring 2065–74 vs 2015–2044 mean as climate or tail accuracy |
-| **2015–2044 free rollouts** (historical forcing) | Climate, QBO spectrum, spatial spectra, 10–30 yr tails & multivariate coupling *(requires memorization check)* | Claiming skill without verifying day-30+ synoptic decorrelation from training dates |
+| **Long free rollouts** (30-yr / 100-yr, any start date) | Stability, drift (`RS`), dry-air/energy conservation; the model's climate, QBO, spatial spectra, 10–30 yr tails and multivariate coupling, compared with E3SM's 2015–2044 climate (the 30-yr test's score) | Calling that score future-climate or forced-response skill: it measures how closely the model's climate holds to E3SM's under the same forcing, and the years after 2049 are not a projection. Claiming tail or coupling skill before a memorization check shows day-30+ synoptic decorrelation from the training dates |
 | **2045–2047 validation** | Forced-response shift (vs 2015–2044) & 1–10 day extreme hindcasts | Hill-climbing on raw 3-yr 99.99th-percentile counts |
 | **2048–2049 test** | A held-out score under a committed `PREREG.md` (as in the overfitting and forecast-skill tests); its prescribed forcing may drive rollouts | Training, tuning, checkpoint or epoch selection, hill-climbing, or any agent loop that reads its scores |
 
