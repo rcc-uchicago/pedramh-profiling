@@ -3,7 +3,8 @@
 **Written** 2026-12-20 for a fine-tune. **Rewritten 2026-12-22** for the run that was actually
 submitted: a from-scratch training run, job 8081428. The user chose it on 12-20 ("fine-tuning
 is not worth it, just submit to capacity"). The rewrite was made before 8081428 started, so no
-result of this run exists. Every bar marked *(prereg)* is fixed here and is not to be moved
+result of this run exists. **Amended 2026-12-25**, still before it started (§8): T1's source label,
+T4a's thresholds and the adoption rule. Every bar marked *(prereg)* is fixed here and is not to be moved
 afterwards (CLAUDE.md #1, #11). A run that misses a bar is reported as missing it. The
 amendment log (§8) lists what changed from the 12-20 version.
 
@@ -94,7 +95,9 @@ the same line with the same `RUN_NUM`. The PASS token is `CRPS_SCRATCH_OK` in
 
 Scoring uses the existing 30-year test. The run config has `input_noise`, so the test passes
 seed 1000 + i to simulation i, and 1008 to the smoke. `--extremes-compare-to` points at the
-December model's scorecard. Without it, T4b is computed but T4a is not.
+December model's scorecard (seed 1) and adds the change of every metric against it. The `T4a=` it
+prints is the rule from before the 2026-12-25 amendment, not the test: read T4a from the three R
+values against the table in §5. T4b is computed with or without the option.
 
     bash thirty_year_test/submit_thirty_year_test.sh --run crps-scratch-ens2-noise8-e40-seed1 --epoch 40 --extremes \
         --extremes-compare-to $MEMBER_ROOT/runs/makani_eval/thirty_year_tests/E-eq-hooktrain-e40-extremes-1222/extremes \
@@ -121,9 +124,13 @@ from random weights the members differ from the first step.)
 
 **T1 — 30-year climate not worse than seed noise.** The 30-year test's headline: the median,
 over fields, of the change in the final-decade error against the December model.
-- **Pass: median change <= +2.65 %** *(prereg)*. 2.65 % is the seed-to-seed spread of the
-  December recipe, the bar the user set for this kind of comparison.
+- **Pass: median change <= +2.65 %** *(prereg)*. This is the bar the user set for this kind of
+  comparison. 2.65 % is one seed pair of the **hidden-surface-inputs** recipe at epoch 40 (seed 2
+  against seed 1; job 8062174), not of the December recipe.
 - **Also: no channel class worse by more than 5.3 %** (surface, T, U, V, Z3, RELHUM, PRECT).
+- **Reported beside it:** the December recipe's own seed pair differs by +1.43 % (seed 2 against
+  seed 1, epoch 40: 0 fields better, 20 worse; job 8089894). A median change between +1.43 % and
+  +2.65 % meets the bar, but is larger than the one seed difference measured for this recipe.
 - **Predicted:** PRECT and near-surface classes improve; upper-level U and Z3 unchanged within
   noise.
 
@@ -156,8 +163,27 @@ from the 8 simulations' daily fields against E3SM 2015-2044:
   2-m temperature) and PR q99.9 (daily precipitation).
 
 T4 has two parts:
-- **T4a (relative, used in the outcome matrix): each of the three R values <= the December
-  model's** *(prereg)*.
+- **T4a (relative, used in the outcome matrix): each of the three R values below its threshold**
+  *(prereg)*. The threshold is 2 noise units below the mean ln R of the December recipe's two
+  seeds. The noise unit is the RMS, over the 22 metrics, of ln R(seed 2) - ln R(seed 1) =
+  0.045. It comes from one pair of seeds and pools metrics that move together, so it is rough. The
+  hidden-surface-inputs recipe's seed pair gives 0.067 by the same formula, and its TN q0.1
+  differs by 0.154 in ln R, more than the 0.090 margin used here: a new seed alone can cross the
+  TN threshold.
+
+  | metric | December, seed 1 | December, seed 2 | R must be below | worse if above |
+  |---|---|---|---|---|
+  | TX q99.9 | 3.13 | 3.10 | **2.84** | 3.40 |
+  | TN q0.1 | 2.26 | 2.45 | **2.15** | 2.57 |
+  | PR q99.9 | 1.80 | 1.87 | **1.68** | 2.01 |
+
+  - The printed values are the bars. Compare the unrounded R from `extremes/extremes.json` with them,
+    not the two-decimal log line.
+  - If T4a fails, class each metric: below the threshold is better; above the last column (2 noise
+    units above the two-seed mean) is worse; anything between is no clear change. A failed T4a means
+    that no gain beyond seed noise was shown on all three metrics, not that the tails are unchanged.
+  - `extremes.py --compare` still prints the old T4a (R <= the reference's, no margin) and stores it in
+    `extremes_comparison.json`. Its FAIL is also a fail here; its PASS decides nothing.
 - **T4b (absolute, "extremes-ready"): all three CONSISTENT (R <= 1.5) and TI of TX, TN and PR
   in [0.9, 1.1]** *(prereg)*.
   - Reported as a verdict of its own. It does not block adoption, because the December model is
@@ -171,15 +197,17 @@ RMSE at 24 h and 120 h, channel median.
 - **Status:** needs the same multi-member tool as T2.
 
 **Outcome matrix.**
-- **T0 + T1 + T4a pass:** adopt as the new default and plan the 4-member run. T4b says whether
-  extremes are ready for the SRM extremes test.
+- **T0 + T1 + T4a pass:** a candidate, not yet the default; plan the 4-member run. **Adopt it as the new
+  default only when T2, T3 and T5 have also been run and pass.** T4b says whether extremes are
+  ready for the SRM extremes test.
+- **T0 + T1 + T4a pass but T2, T3 or T5 fails:** do not adopt; report each one that failed.
 - **T1 passes but T4a fails:** the objective did not buy tails at this noise. The next arm is
   the noise (FCN3's multi-scale kT list, or a larger sigma), not the loss.
 - **T1 fails:** do not adopt. Report which classes regress, and whether the loss at epoch 40 was
   still falling.
 
-T2, T3 and T5 join the matrix when their tools exist. Until then the verdict says they were not
-run.
+The tools for T2, T3 and T5 do not exist yet. Until they do, the verdict says these tests were not
+run, and the December model stays the default.
 
 ## 6. Cost
 
@@ -212,3 +240,17 @@ run.
 - **2026-12-22**, after a 2-agent review, still before 8081428 started. §4 now:
   - shows the actual submission line (preemptable, 64 h) and the move to capacity;
   - adds `--extremes-compare-to` to the scoring command, without which T4a is not computed.
+- **2026-12-25**, approved by the user, before 8081428 started (still queued, 0 time used), and checked
+  by three reviewers. Reasons: near-ties on T1 and T4a could not be interpreted, and the 30-year tests
+  alone do not show ensemble spread, spectra or weather skill.
+  - **T1:** superseded: "2.65 % is the seed-to-seed spread of the December recipe". It is the
+    hidden-surface-inputs recipe's. The December recipe's own seed difference (+1.43 %) is added. The
+    bar itself is unchanged.
+  - **T4a:** superseded: "each of the three R values <= the December model's". Replaced by stricter
+    thresholds with a seed-noise margin, from the December recipe's seed-1 and seed-2 scorecards
+    (`E-eq-hooktrain-e40-extremes-1222`, jobs 8083535 and 8083586;
+    `E-eq-hooktrain-s2-e40-extremes-1224`, jobs 8089894 and 8090098).
+  - **Outcome matrix:** superseded: "T0 + T1 + T4a pass: adopt as the new default" and "T2, T3 and T5
+    join the matrix when their tools exist". Adoption now also needs T2, T3 and T5 run and passed.
+  - **§4:** the note on `--extremes-compare-to` no longer says that the tool computes T4a.
+  - The training config, the queued job and its frozen code tree are unchanged.
