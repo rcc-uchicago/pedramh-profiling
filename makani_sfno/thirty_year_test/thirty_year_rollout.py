@@ -118,7 +118,55 @@ def install_daily_writer(argv):
     climate_driver.stream_rollout = stream_rollout_with_daily
 
 
+def install_spectra_writer(argv):
+    """With --spectra-out PATH, also measures the simulation's spatial power spectra while it runs (spectra.py).
+
+    Works like install_daily_writer: the option is removed from argv, and stream_rollout is wrapped so that the writer
+    reads the driver's own copy of each kept prediction. Without the option nothing is replaced.
+
+    Args:
+        argv: The command line; --spectra-out and its value are removed in place.
+    """
+    if "--spectra-out" not in argv:
+        return
+    i = argv.index("--spectra-out")
+    path = argv[i + 1]
+    del argv[i:i + 2]
+    s = argv.index("--start")
+    start = (int(argv[s + 1]), int(argv[s + 2]))
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from spectra import SpectraWriter
+
+    original = climate_driver.stream_rollout
+
+    def stream_rollout_with_spectra(**kw):
+        names, scale = list(kw["eval_params"].channel_names), kw["out_scale"]
+        if scale is None or len(names) != scale.shape[1]:
+            raise RuntimeError("SPECTRA_SETUP: need out_scale and %d channel names" % len(names))
+        on_step = kw["on_step"]
+        state = {"writer": None}
+
+        def on_step_with_spectra(k, pred):
+            keep = on_step(k, pred)
+            if state["writer"] is None:
+                state["writer"] = SpectraWriter(path, channel_names=names, start=start, H=pred.shape[-2],
+                                                W=pred.shape[-1], device=pred.device)
+            if keep:
+                state["writer"].update(k, pred, scale)
+            return keep
+
+        kw["on_step"] = on_step_with_spectra
+        info = original(**kw)
+        if state["writer"] is not None:
+            done = not info.stopped_early and info.n_steps_run >= kw["n_steps"]
+            state["writer"].finish("complete" if done else "truncated")
+        return info
+
+    climate_driver.stream_rollout = stream_rollout_with_spectra
+
+
 install_daily_writer(sys.argv)
+install_spectra_writer(sys.argv)
 
 if __name__ == "__main__":
     try:
