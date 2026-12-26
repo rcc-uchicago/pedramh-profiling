@@ -391,18 +391,21 @@ def selftest():
     sht = SHT(180, 360, dev)
     th = torch.from_numpy(nodes_and_weights(180)[0]).to(dev)[:, None]
     ph = (torch.arange(360, dtype=torch.float64, device=dev) + 0.5) * math.pi / 180.0
-    # 1. Single harmonics: cos(colatitude) has power 4 pi / 3, all in degree 1; sin^50 cos(50 lon) is all degree 50.
+    # 1. Single harmonics: cos(colatitude) has power 4 pi / 3, all in degree 1; sin^50 cos(50 lon) is all degree 50. The
+    #    integral is exact while the two degrees add up to at most 179, so no power may appear up to degree 179 - l.
     p = power(sht(torch.cos(th).expand(180, 360)))
-    if abs(p[1].item() - 4 * math.pi / 3) > 1e-10 or (p.sum() - p[1]).item() > 1e-10:
-        return _err("SPECTRA_SELFTEST degree 1: %r of %r" % (p[1].item(), p.sum().item()))
+    stray = torch.cat([p[:1], p[2:179]]).sum().item()
+    if abs(p[1].item() - 4 * math.pi / 3) > 1e-10 or stray > 1e-20:
+        return _err("SPECTRA_SELFTEST degree 1: %r, stray power %.1e" % (p[1].item(), stray))
     x = torch.sin(th) ** 50 * torch.cos(50 * ph)
     p = power(sht(x))
-    if (p.sum() - p[50]).item() > 1e-10 * p[50].item():
-        return _err("SPECTRA_SELFTEST degree 50 leaks")
+    stray = torch.cat([p[:50], p[51:130]]).sum().item()
+    if stray > 1e-20 * p[50].item():
+        return _err("SPECTRA_SELFTEST degree 50, stray power %.1e of %.1e" % (stray, p[50].item()))
     # 2. Parseval, against a plain area integral of x^2 with weights sin(colatitude), not the transform's own.
     area = (torch.sin(th) * x ** 2).sum().item() * (math.pi / 180) * (2 * math.pi / 360)
-    if abs(p.sum().item() / area - 1) > 1e-6:
-        return _err("SPECTRA_SELFTEST Parseval %r vs %r" % (p.sum().item(), area))
+    if abs(p[:130].sum().item() / area - 1) > 1e-6:
+        return _err("SPECTRA_SELFTEST Parseval %r vs %r" % (p[:130].sum().item(), area))
     # 3. Random coefficients up to degree 89 come back.
     g = torch.Generator(device=dev).manual_seed(0)
     deg = torch.arange(180, dtype=torch.float64, device=dev)
