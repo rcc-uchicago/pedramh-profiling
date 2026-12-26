@@ -98,3 +98,49 @@ any spectrum exists; job results only fill in the numbers:
 
 - Any cause (above), or anything about forced response.
 - Whether a finer grid would fix rain: that needs a training run with its own pre-registration.
+
+---
+
+# Readout (2026-12-26, added after the run; everything above is unchanged)
+
+Jobs 8093686 (preparation) and 8093714 (run), `SPECTRA_TEST_OK`, 8 of 8 simulations. Results:
+`runs/makani_eval/spectra_2026-12-26/score/` (`spectra.json`, `summary.md`, `spectra_curves.npz`).
+A first preparation job (8093664) stopped in the self-test before any spectrum was computed: the test asked
+for zero stray power at degrees where the integral is not exact. Only the test was changed (`d2d2009e`).
+
+**Rain is `BROAD` in both seeds: the resolution limit alone does not explain it.** Transient power,
+model / E3SM, seed 1 / seed 2:
+
+| 10-39 | 40-59 | 60-88 | step at 60 |
+|---|---|---|---|
+| 0.883 / 0.870 | 0.697 / 0.688 | 0.490 / 0.484 | 0.899 / 0.900 |
+
+- The ratio falls below 0.9 at degree 22 / 20 and keeps falling smoothly. E3SM's own 5-year blocks differ
+  by at most 1.0 % in these bands.
+- The model lacks 26.5 % / 27.4 % of E3SM's transient rain power (degrees 1-179). Of E3SM's total, about 11
+  points are missing below degree 60 and 16 above; the 9 points above 88 are approximate.
+
+**Over the 99 fields:** 36 `BROAD`, 46 `FROM_40`, 16 `EXCESS`, 1 `SEEDS_DISAGREE`; none `NO_DEFICIT` or
+`FROM_60`.
+
+**The cut-off does mark other fields.** Not a pre-registered test, read from the curves:
+- Winds drop at degree 60: the ratio at 60 over that at 59 is below 0.9 in 24 of 36 U and V fields
+  (median 0.76 / 0.79).
+- PS, PSL and most Z3 levels have too much power from 60 up (PSL 3.3x / 2.8x, PS 7.5x / 3.5x, Z3_l12
+  3.9x / 5.2x in 60-88). The amplitude is small: for PSL 40 / 37 Pa RMS against E3SM's 22, where the whole
+  transient field has 838.
+
+**Predictions:**
+- **P1 held:** `BROAD`, 60-88 ratio 0.49 / 0.48.
+- **P2 failed:** the upper-air fields are not closer to 1 than rain in all bands. In 40-59 the T, U, V medians
+  are 0.55, 0.51, 0.47 (seed 1) against rain's 0.70.
+- **P3 not met:** 0.8988 / 0.9005 straddle the bar. The same ratio at degrees 45-55 is already
+  0.95-0.96, so rain has a kink at 60, not a clear step.
+
+**T3 of the CRPS plan:** m = 0.404 / 0.400, D_dec = 0.911, u = 0.0886. December fails T3 (a) and passes
+T3 (b) (0.003 / 0.003, bar 0.095). D < D_dec - 2u means m > 0.480, so the plan's own floor of 0.7 is what
+binds. The median over fields can hide the Z3 excess, so the per-field table must be read with it.
+
+**What it supports:** first a change to how the model is trained (the CRPS run tests one), since much of the
+loss is at scales the network does resolve. A finer internal grid stays a separate candidate, mainly for upper-air
+winds and the pressure/height noise. Neither cause is proven here.
