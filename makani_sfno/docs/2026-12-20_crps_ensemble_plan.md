@@ -147,9 +147,13 @@ over fields, of the change in the final-decade error against the December model.
 - **(a)** power at degree l > 60 divided by truth's;
 - **(b)** (a) over years 1-5, divided by (a) over years 26-30.
 
-**Pass:** channel-median (a) in [0.7, 1.3] and closer to 1 than the December model's, and
-channel-median |log (b)| <= log 1.1 *(prereg)*. **Status:** no spectra tool yet; not run until
-it exists.
+**Pass:** channel-median |log (b)| <= log 1.1, and channel-median (a) in [0.7, 1.3] and closer to 1 than
+the December model's by more than seed noise *(prereg)*. The margin, fixed 2026-12-26 before any
+spectrum existed: with m the channel-median (a), D = |ln m|, D_dec the mean D of the December recipe's two
+seeds, and u the RMS over the 99 channels of ln (a)(seed 2) - ln (a)(seed 1), T3 (a) passes if D < D_dec - 2u,
+or if m is in [0.9, 1.1] and D <= D_dec + 2u. "Degree l > 60" means 61-88: above 89 the transform is
+only approximate on this grid. **Status:** the tool is `thirty_year_test/spectra.py` (branch
+`feat/spectra-tool`, rules in `docs/2026-12-26_spectra_prereg.md`); its first run fills in D_dec and u.
 
 **T4 — tails, now defined through the extremes scorecard.** The scorecard
 (`thirty_year_test/extremes.py`, its own pre-registration) computes three things per metric
@@ -206,8 +210,8 @@ RMSE at 24 h and 120 h, channel median.
 - **T1 fails:** do not adopt. Report which classes regress, and whether the loss at epoch 40 was
   still falling.
 
-The tools for T2, T3 and T5 do not exist yet. Until they do, the verdict says these tests were not
-run, and the December model stays the default.
+The tools for T2 and T5 do not exist yet, and T3's has not been run. Until all three have been run, the
+verdict says so, and the December model stays the default.
 
 ## 6. Cost
 
@@ -254,3 +258,8 @@ run, and the December model stays the default.
     join the matrix when their tools exist". Adoption now also needs T2, T3 and T5 run and passed.
   - **§4:** the note on `--extremes-compare-to` no longer says that the tool computes T4a.
   - The training config, the queued job and its frozen code tree are unchanged.
+- **2026-12-26**, approved by the user, before 8081428 started and before any spectrum existed:
+  - **T3 (a):** superseded: "closer to 1 than the December model's", which had no noise margin. The margin
+    rule is in §5. It is stricter, except that a model within 10 % of E3SM no longer has to beat a December
+    model that is also near 1.
+  - The degrees are capped at 88, and the tool's status is updated.
