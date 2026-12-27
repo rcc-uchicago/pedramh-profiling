@@ -1,0 +1,103 @@
+#!/bin/bash -l
+#PBS -N extremes_score
+#PBS -A lighthouse-uchicago
+#PBS -q debug
+#PBS -l select=1:system=polaris
+#PBS -l place=scatter
+#PBS -l filesystems=home:eagle
+#PBS -l walltime=01:00:00
+#PBS -r y
+#PBS -j oe
+# ============================================================================
+# The extremes scorecard of one 30-year test (thirty_year_test/extremes.py), after the test ran with EXTREMES=1.
+# Pre-registration: makani_sfno/docs/2026-12-22_extremes_scorecard_prereg.md. CPU only; it needs a compute node for
+# the memory (about 50 GB per field) and the Python environment. submit_thirty_year_test.sh --extremes queues it to
+# start after the 30-year test.
+#
+# Settings (qsub -v):
+#   DAILY_DIR    the test's rollout/daily directory (<NAME>NN_daily.nc)
+#   NAME         the test's name
+#   OUT_DIR      where extremes.json, summary.md, extremes_maps.npz and the figure go
+#   REF_DIR      the E3SM 2015-2044 daily fields; built from PACK first if it has no ref.json
+#   PACK         the training data
+#   COMPARE_TO   another test's extremes directory (with extremes.json), or "none"
+#   KEEP_DAILY   1 = keep the daily files; 0 = delete them once scored (default)
+#
+# Steps and their success lines:
+#   self-test                                   EXTREMES_SELFTEST_OK
+#   E3SM reference, when missing                EXTREMES_REF_OK
+#   scorecard                                   EXTREMES_OK
+#   comparison, when COMPARE_TO is given        EXTREMES_COMPARE_OK
+# The job ends with EXTREMES_TEST_OK, or with a line starting with ERROR.
+# ============================================================================
+
+cd "${PBS_O_WORKDIR}" || exit 2
+MAKANI_ROOT="$(cd "${PBS_O_WORKDIR}" && pwd)"
+if [ ! -d "${MAKANI_ROOT}/src/sfno_inference" ]; then
+    MAKANI_ROOT="$(cd "${PBS_O_WORKDIR}/.." && pwd)"
+fi
+REPO="$(cd "${MAKANI_ROOT}/.." && pwd)"
+
+# Env bootstrap copied verbatim from thirty_year_test/polaris_thirty_year_test.pbs (itself verbatim from
+# polaris/polaris_climate_run.pbs) -- module ordering differs per model on purpose (CLAUDE.md, "Writing a new
+# submission script").
+# shellcheck disable=SC1091
+source "${REPO}/polaris_env.sh" || exit 2
+# shellcheck disable=SC1091
+source "${MAKANI_ROOT}/polaris/polaris_makani_env.sh" || exit 2
+
+if [ ! -x "${SFNO_VENV}/bin/python" ]; then
+    echo "ERROR SFNO_VENV_MISSING: ${SFNO_VENV}"
+    exit 3
+fi
+# shellcheck disable=SC1091
+source "${SFNO_VENV}/bin/activate"
+export PYTHONNOUSERSITE=1
+export PYTHONPATH="${MAKANI_ROOT}/src:${PYTHONPATH:-}"
+export HDF5_USE_FILE_LOCKING=FALSE
+PY="${SFNO_VENV}/bin/python"
+# --- end of the verbatim block ---
+
+TT="${MAKANI_ROOT}/thirty_year_test"
+: "${DAILY_DIR:?ERROR EXTREMES_NO_DAILY_DIR}" "${NAME:?ERROR EXTREMES_NO_NAME}" "${OUT_DIR:?ERROR EXTREMES_NO_OUT_DIR}"
+: "${REF_DIR:?ERROR EXTREMES_NO_REF_DIR}"
+PACK="${PACK:-/eagle/projects/lighthouse-uchicago/members/mehta5/data/e3sm_makani_alldata_production}"
+COMPARE_TO="${COMPARE_TO:-none}"
+KEEP_DAILY="${KEEP_DAILY:-0}"
+CPU=(env CUDA_VISIBLE_DEVICES="" OMP_NUM_THREADS=8 OPENBLAS_NUM_THREADS=8 MKL_NUM_THREADS=8)
+LOGS="${OUT_DIR}/logs"
+mkdir -p "${LOGS}"
+T0=$(date +%s)
+el() { echo "t+$(( ($(date +%s) - T0) / 60 ))m"; }
+step() {  # log token-regex error-name -- runs the rest, then requires the token in the log
+    local log="$1" tok="$2" name="$3"
+    shift 3
+    "$@" > "${log}" 2>&1
+    local line
+    line=$(grep -E "^(${tok}|ERROR)" "${log}" | tail -1)
+    echo "${line:-no token} ($(el))"
+    [[ "${line}" =~ ^(${tok}) ]] || { echo "ERROR ${name} (see ${log})"; tail -8 "${log}"; exit 1; }
+}
+
+echo "=== extremes ${NAME}: $(date -Iseconds) host=$(hostname) PBS_JOBID=${PBS_JOBID} ==="
+echo "daily=${DAILY_DIR}  ref=${REF_DIR}  out=${OUT_DIR}  compare_to=${COMPARE_TO}  keep_daily=${KEEP_DAILY}"
+
+step "${LOGS}/selftest.log" EXTREMES_SELFTEST_OK EXTREMES_SELFTEST "${CPU[@]}" "${PY}" "${TT}/extremes.py" --selftest
+if [ ! -f "${REF_DIR}/ref.json" ]; then
+    step "${LOGS}/build_ref.log" EXTREMES_REF_OK EXTREMES_REF \
+        env CUDA_VISIBLE_DEVICES="" "${PY}" "${TT}/extremes.py" --build-ref --pack "${PACK}" --ref-dir "${REF_DIR}" \
+        --workers 10
+    grep -E '^pack layout' "${LOGS}/build_ref.log"
+else
+    echo "E3SM reference: ${REF_DIR} (built earlier)"
+fi
+DEL=(--delete-daily)
+[ "${KEEP_DAILY}" = 1 ] && DEL=()
+step "${LOGS}/score.log" EXTREMES_OK EXTREMES_SCORE "${CPU[@]}" "${PY}" "${TT}/extremes.py" --score \
+    --daily-dir "${DAILY_DIR}" --name "${NAME}" --ref-dir "${REF_DIR}" --out-dir "${OUT_DIR}" "${DEL[@]}"
+grep -E '^(runs:|metric |tail )' "${LOGS}/score.log"
+if [ "${COMPARE_TO}" != none ]; then
+    step "${LOGS}/compare.log" EXTREMES_COMPARE_OK EXTREMES_COMPARE "${CPU[@]}" "${PY}" "${TT}/extremes.py" \
+        --compare --test-dir "${OUT_DIR}" --reference-dir "${COMPARE_TO}" --out-dir "${OUT_DIR}/comparison"
+fi
+echo "EXTREMES_TEST_OK name=${NAME} out=${OUT_DIR} ($(el))"

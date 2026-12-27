@@ -58,6 +58,68 @@ def locate_year_files_perpetual(pack, years, splits=climate_driver.PACK_SPLITS):
 # climate_rollout.main() looks the function up on the module each time it is called, so replacing it here is enough.
 climate_driver.locate_year_files = locate_year_files_perpetual
 
+
+def install_daily_writer(argv):
+    """With --daily-out PATH, also writes the simulation's daily fields for the extremes scorecard (extremes.py).
+
+    The option is taken out of argv before climate_rollout reads it. run_member calls the driver's stream_rollout
+    by name, so wrapping it here lets the daily writer see every lead the driver keeps (after the driver's own
+    checks), without changing what the driver computes or writes. Without the option nothing is replaced.
+
+    Args:
+        argv: The command line; --daily-out and its value are removed in place.
+    """
+    if "--daily-out" not in argv:
+        return
+    i = argv.index("--daily-out")
+    path = argv[i + 1]
+    del argv[i:i + 2]
+    s = argv.index("--start")
+    start = (int(argv[s + 1]), int(argv[s + 2]))
+    if "--score-start" in argv:                   # climate_rollout's default: 1 January of the year after the start
+        c = argv.index("--score-start")
+        score_start = (int(argv[c + 1]), int(argv[c + 2]))
+    else:
+        score_start = (start[0] + 1, 0)
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from extremes import DailyWriter
+
+    original = climate_driver.stream_rollout
+
+    def stream_rollout_with_daily(**kw):
+        names = list(kw["eval_params"].channel_names)
+        bias, scale = kw["out_bias"], kw["out_scale"]
+        if bias is None or scale is None or len(names) != bias.shape[1]:
+            raise RuntimeError("DAILY_SETUP: need out_bias/out_scale and %d channel names" % len(names))
+        on_step = kw["on_step"]
+        state = {"writer": None}
+
+        def on_step_with_daily(k, pred):
+            keep = on_step(k, pred)
+            if state["writer"] is None:
+                state["writer"] = DailyWriter(path, channel_names=names, start=start, score_start=score_start,
+                                              H=pred.shape[-2], W=pred.shape[-1])
+            if keep:
+                state["writer"].update(k, pred, bias, scale)
+            return keep
+
+        kw["on_step"] = on_step_with_daily
+        try:
+            info = original(**kw)
+        except BaseException:
+            if state["writer"] is not None:
+                state["writer"].abort()
+            raise
+        if state["writer"] is not None:
+            done = not info.stopped_early and info.n_steps_run >= kw["n_steps"]
+            state["writer"].finish("complete" if done else "truncated", attrs={"cmdline": " ".join(argv[1:])})
+        return info
+
+    climate_driver.stream_rollout = stream_rollout_with_daily
+
+
+install_daily_writer(sys.argv)
+
 if __name__ == "__main__":
     try:
         sys.exit(climate_rollout.main())
