@@ -144,3 +144,9 @@ binds. The median over fields can hide the Z3 excess, so the per-field table mus
 **What it supports:** first a change to how the model is trained (the CRPS run tests one), since much of the
 loss is at scales the network does resolve. A finer internal grid stays a separate candidate, mainly for upper-air
 winds and the pressure/height noise. Neither cause is proven here.
+
+**Correction 2026-12-27 to "The question" (the text above the line is left as written).** Its first sentence gives
+one range for both training runs. Heavy rain is 7-13 % too weak in the first December training run and 8-14 % in the
+second (the four rain metrics of each run's `extremes/extremes.json`, bias divided by E3SM's mean), and the rain tail
+is 9 % and 10 % too narrow (tail-width index 0.907 and 0.897). All five extremes scorecards are in
+[the extremes page](2026-12-22_december_extremes/README.md#five-scorecards-added-2026-12-27).

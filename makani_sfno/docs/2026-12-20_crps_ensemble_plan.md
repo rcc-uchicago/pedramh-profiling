@@ -22,6 +22,22 @@ Squared error rewards the conditional mean, which is smooth. Such a model under-
 variability, damps small scales, and cannot be expected to produce the tails a climate emulator
 of rare events needs.
 
+*Status note, 2026-12-27 (changes no bar; logged in §8).* The paragraph above is the expectation
+of 12-20. Measurements since then support it in part:
+- **Small scales are damped.** In both training runs of the December recipe, rain variability is
+  0.88 / 0.87 of E3SM's in spherical-harmonic degrees 10-39, 0.70 / 0.69 in degrees 40-59 and
+  0.49 / 0.48 in degrees 60-88 ([spectra readout](2026-12-26_spectra_prereg.md)). This is
+  consistent with smoothing by the squared-error loss; a spectrum does not prove the cause.
+- **The rain tail is too narrow; the other tails are not.** In five extremes scorecards (two
+  training runs of the December recipe, one of them also at epoch 60, and two with four surface
+  variables hidden), the rain tail is about 10 % too narrow in all five (tail-width index
+  0.88-0.91; DAMPED in four, OK in one because the bar is 0.90). The temperature, wind and
+  pressure tails have about the right width in all five (0.96-1.02)
+  ([extremes page](2026-12-22_december_extremes/README.md#five-scorecards-added-2026-12-27)).
+
+So the premise holds for small scales and for the rain tail, and not for the temperature, wind
+and pressure tails.
+
 The run here trains the **same recipe and schedule from random weights as a 2-member
 ensemble**:
 - each member gets the same input plus its own **diffusion noise** (8 extra input channels);
@@ -155,6 +171,15 @@ or if m is in [0.9, 1.1] and D <= D_dec + 2u. "Degree l > 60" means 61-88: above
 only approximate on this grid. **Status:** the tool is `thirty_year_test/spectra.py` (branch
 `feat/spectra-tool`, rules in `docs/2026-12-26_spectra_prereg.md`); its first run fills in D_dec and u.
 
+**T3 values, filled in 2026-12-27 from the first run (2026-12-26, jobs 8093686 and 8093714; no rule changed):**
+D_dec = 0.911 and u = 0.0886 (`t3_margin` in `runs/makani_eval/spectra_2026-12-26/score/spectra.json`).
+- The December recipe's two training runs have m = 0.404 and 0.400, so both fail (a). For (b) they
+  have 0.003 and 0.003 against the bar of ln 1.1 = 0.095, so both pass (b).
+- With these values, D < D_dec - 2u means m between 0.480 and 2.08. Every m in [0.7, 1.3] meets
+  that, so the range [0.7, 1.3] is the part of T3 (a) that binds: the CRPS model passes (a) if its
+  m is at least 0.7 and at most 1.3.
+- T3 has not been run on the CRPS model.
+
 **T4 — tails, now defined through the extremes scorecard.** The scorecard
 (`thirty_year_test/extremes.py`, its own pre-registration) computes three things per metric
 from the 8 simulations' daily fields against E3SM 2015-2044:
@@ -173,7 +198,8 @@ T4 has two parts:
   0.045. It comes from one pair of seeds and pools metrics that move together, so it is rough. The
   hidden-surface-inputs recipe's seed pair gives 0.067 by the same formula, and its TN q0.1
   differs by 0.154 in ln R, more than the 0.090 margin used here: a new seed alone can cross the
-  TN threshold.
+  TN threshold. (That pair is `E-eq-hooktrain-sfcdiag-s1-e40-extremes-1224`, scoring job 8090704, and
+  `E-eq-hooktrain-sfcdiag-s2-e40-extremes-1224`, scoring job 8090864; source added 2026-12-27.)
 
   | metric | December, seed 1 | December, seed 2 | R must be below | worse if above |
   |---|---|---|---|---|
@@ -192,6 +218,7 @@ T4 has two parts:
   in [0.9, 1.1]** *(prereg)*.
   - Reported as a verdict of its own. It does not block adoption, because the December model is
     expected to fail it too (scorecard predictions).
+    Update 2026-12-27: it did fail (`extremes_ready=NO` in both training runs of the December recipe).
 - **Reported, not gated:** the other 19 scorecard metrics, the 12-region table, and the change
   of each against the December model.
 
@@ -210,7 +237,8 @@ RMSE at 24 h and 120 h, channel median.
 - **T1 fails:** do not adopt. Report which classes regress, and whether the loss at epoch 40 was
   still falling.
 
-The tools for T2 and T5 do not exist yet, and T3's has not been run. Until all three have been run, the
+The tools for T2 and T5 do not exist yet. T3's tool exists and has been run on the December recipe only
+(2026-12-26; values under T3 above), not on the CRPS model. Until all three have been run on it, the
 verdict says so, and the December model stays the default.
 
 ## 6. Cost
@@ -263,3 +291,11 @@ verdict says so, and the December model stays the default.
     rule is in §5. It is stricter, except that a model within 10 % of E3SM no longer has to beat a December
     model that is also near 1.
   - The degrees are capped at 88, and the tool's status is updated.
+- **2026-12-27**, before 8081428 started (still queued on `capacity` when last checked, 2026-12-27 06:02 UTC). No
+  rule, bar or threshold changed:
+  - **§0:** a status note under the opening paragraph says what has been measured of its premise: small scales
+    damped, the rain tail about 10 % too narrow, the temperature, wind and pressure tails about the right width.
+  - **T3:** the values from the first spectra run are filled in (D_dec = 0.911, u = 0.0886; December m = 0.404 and
+    0.400), with the consequence that the range [0.7, 1.3] is what binds. The sentence after the outcome matrix
+    now says that T3's tool has been run on the December recipe.
+  - **T4:** the two scorecards behind the 0.067 are named, and T4b notes that the December model did fail it.

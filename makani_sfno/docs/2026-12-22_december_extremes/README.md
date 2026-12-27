@@ -15,17 +15,25 @@ commit 0ceea1e0. Jobs: 8083535 (simulations), 8083586 (scoring). Full numbers:
   this squared-error model does not have tails that are too narrow, the failure the CRPS run was
   meant to fix. Its extremes errors are in **where and how strong**:
   - **Heavy rain is too weak:** the wettest day of the year is 11 % below E3SM, and its 20-year
-    return level 13 % below. Most of the deficit is over the tropical West Pacific and the
-    Maritime Continent, up to 20 mm/day.
+    return level 13 % below. About two thirds of the deficit is in the tropics (30S-30N). It is
+    largest over the tropical West Pacific and the Maritime Continent (30S-30N, 90-180E: a quarter
+    of the deficit on an eighth of the globe), where the wettest 0.1 % of days are 8 mm/day too
+    weak on average and up to 45 mm/day in single cells. (Corrected 2026-12-27; the first version
+    said "most of the deficit" and "up to 20 mm/day".)
   - **Dry spells are too long:** 49 days against 41.
   - **Hot extremes are too cool over the northern continents** (Eurasia, North America,
-    Sahara), by 2-4 K.
+    Sahara): by 0.8 K on average over land at 30N-60N, and by 2-4 K in the worst areas.
+    (Corrected 2026-12-27; the first version gave 2-4 K without saying it was the worst areas.)
   - **Cold extremes are too mild over Siberia and Central Asia**, by up to 4 K.
   - **Hot spells are too long in the tropics.**
-  - **Wind extremes are 3-4 % weak.**
+  - **Wind extremes are 3-5 % weak.**
   - **Pressure minima** (storms) are the best: 2 of 4 metrics CONSISTENT.
 - **The global means hide this.** The average bias of the hottest 0.1 % of days is -0.02 K, but
   the RMS error across the map is 0.84 K: errors of both signs cancel.
+
+Update 2026-12-27: four more scorecards now exist, and they change two of these conclusions (the
+width of the rain tail, and hot spells over the tropical ocean); see
+[Five scorecards](#five-scorecards-added-2026-12-27) at the end of this page.
 
 **Read R as detectability, not size.** R divides the error by E3SM's own sampling noise. Over the
 ocean, prescribed SST that repeats every year makes that noise very small. Errors there of a few
@@ -102,9 +110,11 @@ R of the three gated metrics and the spells, in the 12 pre-registered regions:
 | 60N-90N land | 2.2 | 3.4 | 1.9 | 2.7 | 2.3 |
 | 60N-90N ocean | 5.5 | 3.1 | 2.0 | 8.6 | 2.1 |
 
-**The tropics stand out for spells:** hot-spell R of 10-15 on tropical land and ocean, and
-dry-spell R of 9.7 over the southern tropical ocean. The model holds tropical weather states too
-long.
+**The tropics stand out for spells:** hot-spell R of 10-15 on tropical land and the northern
+tropical ocean (6.6 on the southern tropical ocean), and dry-spell R of 9.7 over the southern
+tropical ocean. The model holds tropical weather states too long.
+Update 2026-12-27: for hot spells over the tropical ocean this holds in this training run only;
+see [Five scorecards](#five-scorecards-added-2026-12-27).
 
 ![E3SM and model-minus-E3SM maps of TX q99.9, TN q0.1 and PR q99.9](extremes_gated.png)
 
@@ -125,6 +135,9 @@ spectra test (T3) would measure them.
 
 The main prediction behind the CRPS run, that a squared-error model has damped tails, is not what
 this model shows. Its tails have the right width; its extremes are shifted and too persistent.
+Update 2026-12-27: for rain this rests on one training run sitting 0.007 above the bar; the rain
+tail is `DAMPED` in the four later scorecards. See
+[Five scorecards](#five-scorecards-added-2026-12-27).
 
 ## What this means for the next steps
 
@@ -132,6 +145,8 @@ this model shows. Its tails have the right width; its extremes are shifted and t
   CONSISTENT and the tail widths OK. The widths already pass, so T4b will be decided by the
   shifts: continental temperature extremes and tropical heavy rain. A CRPS objective may help
   rain intensity; nothing here says it will fix continental temperature biases.
+  Update 2026-12-27: the rain width passes in this scorecard only (0.907); it fails T4b's band
+  in the four later ones (0.883-0.897). See [Five scorecards](#five-scorecards-added-2026-12-27).
 - **For the SRM test.** The SRM test asks how extremes **change** between scenarios. A model can
   get the change right while its absolute extremes are biased, and pattern scaling assumes just
   that. Still, the biases above are where an SRM response would be least trustworthy: tropical
@@ -140,3 +155,84 @@ this model shows. Its tails have the right width; its extremes are shifted and t
   measured relative to E3SM's own thresholds, so they compound frequency and duration. The
   thresholds may deserve a second definition: a calendar-day percentile in place of one
   all-year threshold. That would be a new pre-registered metric, not a change to this one.
+
+## Five scorecards (added 2026-12-27)
+
+Everything above describes one training run, the December model. A single run cannot show which
+of its errors belong to the recipe and which to the random seed. Between 12-24 and 12-27 the same
+scorecard, with the same rules, was computed for four more models: the second training run of the
+December recipe at epochs 40 and 60, and both training runs of the December recipe with four
+surface variables hidden from the inputs (2-m temperature, 2-m humidity, sea-level pressure and
+column water vapour; study 10 of the
+[experiments overview](../2026-12-14_experiments_overview/studies/10_hidden_inputs.md)). Each is
+8 simulations of 2045-2074 against E3SM 2015-2044 (Table 1).
+
+| model | test folder (scoring job) | CONSISTENT / BIASED / POOR | hot days q99.9, R | cold nights q0.1, R | rain q99.9, R | longest hot spell, R | hot-spell bias (days) | rain q99.9 bias (mm/day) | rain tail-width index (class) |
+|---|---|---|---|---|---|---|---|---|---|
+| December model (this page) | `E-eq-hooktrain-e40-extremes-1222` (8083586) | 2 / 13 / 7 | 3.13 | 2.26 | 1.80 | 7.62 | +0.83 | -3.85 | 0.907 (OK) |
+| second December training run, epoch 40 | `E-eq-hooktrain-s2-e40-extremes-1224` (8090098) | 2 / 11 / 9 | 3.10 | 2.45 | 1.87 | 7.47 | -0.23 | -4.19 | 0.897 (DAMPED) |
+| second December training run, epoch 60 | `E-eq-hooktrain-s2-e60-extremes-1227` (8096443) | 2 / 14 / 6 | 2.97 | 2.32 | 1.89 | 7.07 | -0.06 | -4.27 | 0.896 (DAMPED) |
+| four surface variables hidden, first training run | `E-eq-hooktrain-sfcdiag-s1-e40-extremes-1224` (8090704) | 2 / 13 / 7 | 2.97 | 2.13 | 2.02 | 5.79 | -0.57 | -4.86 | 0.883 (DAMPED) |
+| four surface variables hidden, second training run | `E-eq-hooktrain-sfcdiag-s2-e40-extremes-1224` (8090864) | 2 / 12 / 8 | 2.93 | 2.48 | 1.98 | 5.80 | -0.71 | -4.59 | 0.891 (DAMPED) |
+
+**Table 1.** The five scorecards. R is the RMS error divided by E3SM's own sampling noise; 1.5
+or less is CONSISTENT, the target. The bias is the area-weighted mean of model minus E3SM. The
+tail-width index is the model's tail width divided by E3SM's; below 0.9 is DAMPED. All models
+are at epoch 40 unless stated. Every number is from `extremes/extremes.json` in the test folder
+under `runs/makani_eval/thirty_year_tests/`; the class counts are also in each
+`extremes_job.log`.
+
+No model is ready for extremes. In all five scorecards the three gated ratios are above the
+target of 1.5, and the verdict printed by the job is `extremes_ready=NO`. This conclusion of
+12-22 stands for every model we have.
+
+The rain tail is too narrow in all five, and the earlier conclusion about tail widths holds only
+for the other four fields. The tail-width index of rain is 0.88-0.91: about 10 % too narrow in
+every model. It is classed OK in the December model and DAMPED in the other four only because
+the bar is 0.90 and the December model sits 0.007 above it. The temperature, wind and pressure
+tails have about the right width in all five (index 0.96-1.02). So the statement above that
+"this squared-error model does not have tails that are too narrow" is right for temperature,
+wind and pressure and wrong for rain. Prediction P1 keeps its recorded score for this scorecard
+(half right); in each of the four later scorecards both of its halves hold. The heaviest rain
+itself (q99.9) is 3.9-4.9 mm/day too weak in all five, which is 9-11 % of E3SM's value.
+
+Hot spells are too long over tropical land in all five, but not over the tropical ocean. The
+global bias of the longest hot spell is +0.8 days in the December model and negative in the
+other four (-0.1 to -0.7 days), so its sign depends on the training run. Over tropical land
+(30S-EQ and EQ-30N) the spells are 0.9 to 2.3 days too long in every scorecard. Over the
+tropical ocean they are 0.4 and 0.5 days too long in the December model and 0.7 to 2.0 days too
+short in the other four. So "the model holds tropical weather states too long" is supported for
+hot spells over tropical land only. Prediction P4 (shorter hot spells) keeps its recorded score,
+wrong, for this scorecard; its direction matches the global bias of the other four. The spell
+error remains the largest of any metric (R 5.8-7.6).
+
+Hiding the four surface variables changed two things in both of its training runs. The hot-spell
+ratio fell from 7.6 and 7.5 to 5.8 in both runs, which is closer to E3SM. The rain ratio rose,
+from 1.80 and 1.87 to 2.02 and 1.98, and heavy rain was 4.6-4.9 mm/day too weak where the
+December recipe's runs at epoch 40 were 3.9-4.2 mm/day too weak. The difference in rain is
+small: in ln R it is 0.11 between the two first runs and 0.05 between the two second runs,
+against a seed-noise unit of 0.045 ([CRPS plan](../2026-12-20_crps_ensemble_plan.md), T4a). For hot days and cold nights
+the two recipes cannot be told apart: cold nights differ more between two runs of one recipe
+(2.26 and 2.45; 2.13 and 2.48) than between the recipes.
+
+Training the second December run on to epoch 60 changed no gated ratio by more than seed noise.
+In ln R the changes are -0.042 for hot days, -0.056 for cold nights and +0.009 for rain, against
+a margin of 0.09 (two noise units). The readout in
+[`PREREG_epoch60.md`](../2026-12-17-long-stability/PREREG_epoch60.md) first called the two
+temperature changes "better" and now carries a correction.
+
+For the CRPS run (job 8081428, not started when last checked on 2026-12-27), two statements
+above change. Its T4b test needs the tail-width index of hot days, cold nights and rain inside
+0.9-1.1. The two temperature widths pass in all five scorecards; the rain width passes only in
+the December model's. So T4b needs a wider rain tail as well as smaller errors. And the premise
+that a squared-error model has damped tails, which this page called not shown, is shown for rain
+and not for the other fields. The spectra of 12-26 agree for rain: the model has less rain
+variability than E3SM at all scales from about degree 20 up
+([readout](../2026-12-26_spectra_prereg.md)).
+
+The map-based statements in "In short" (where rain is too weak, where hot extremes are too cool)
+were checked for the December model only; the two that were corrected on 2026-12-27 are marked
+there. The rain shares and the largest cell values are our own calculation from
+`E-eq-hooktrain-e40-extremes-1222/extremes/extremes_maps.npz` with cosine-of-latitude weights;
+the box 30S-30N, 90-180E is our choice and is not one of the pre-registered regions. The 0.8 K
+is the pre-registered region "30N..60N land" in `extremes.json`.

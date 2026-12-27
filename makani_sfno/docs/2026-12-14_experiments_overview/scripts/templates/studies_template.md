@@ -87,9 +87,10 @@ could try it on any model we already had.
 
 The height fix was the largest single improvement in this document, and it held in every pair. As Table 1 shows, it
 cut the surface-pressure error by about 90%, from 14.4 to 1.2 hPa at epoch 40, and it cut the error of the height of
-level 12 by a similar amount. The error of 2-m temperature fell by 47–59%. Between 73 and 84 of the 99 fields got
-clearly better, and at most 2 got worse. Therefore most of what was wrong with the first models came from the three
-lowest heights.
+level 12 by a similar amount. The error of 2-m temperature fell by 47–59%. Between 53 and 84 of the 99 fields got
+clearly better, and at most 9 got worse. For the November model (the first four rows), at most 2 got worse; the
+9 are in the epoch-15 pair with the dry-air correction in simulation only. Therefore most of what was wrong with the
+first models came from the three lowest heights.
 
 Figure 1 shows that the gain appeared in the first year and lasted for all 30. Without the height fix the error of
 surface pressure climbed to about 14 hPa within five years. With it, the error stayed near 1.2 hPa throughout.
@@ -263,9 +264,17 @@ With the height fix, the models became far more reproducible. The second run at 
 with a median change of +0.6%, and the repeated training changed a single field. The exception was the stratospheric
 wind, which still differed by about 29% between runs. Therefore the height fix also made our results repeatable.
 
+Two later pairs of training runs, both with the height fix built into training, show that this noise is not always
+so small (added 2026-12-27; study 10, Table 6). The second training run of the December recipe differed from the
+first on 20 fields, with a median change of +1.4%. The second run with the four surface variables hidden differed
+from its first on 42 fields, with a median change of +2.6%. Therefore a difference of 1–3% at the median between two
+single training runs is within what a new seed alone produces. The 95% intervals on these pages cover the 8 start
+dates, not the training seed, so they do not include this noise.
+
 ## What We Kept
 
-This set the noise margin we used in every later decision.
+This set the noise margin we used in the decisions of studies 7 to 10. It came from one pair of training runs of
+the November recipe at epoch 36; the two later pairs above are the measure to use for the December recipes.
 
 ## Study 7 — Should the Dry-Air Constraint Be Used During Training, or Only During Simulation?
 
@@ -359,8 +368,9 @@ dry-air correction in simulation only, which had helped the stratosphere in stud
 
 At epoch 40 the December model was the first to beat the previous best model with no field getting clearly worse. As
 Table 1 shows, 16 fields were better, none were worse, and the median change was −2.0%. It also passed every test
-we had set in advance, including stability and the stratospheric oscillation. Therefore the December model replaced
-the previous best.
+we had set in advance, including stability and the stratospheric oscillation (gates `R0`–`R4` and `RS` in
+[`readout.txt`](../../2026-12-14_ez_mask_readout/readout/readout.txt)). Therefore the December model replaced the
+previous best.
 
 At epoch 15 it was worse than the previous best model (+6.3%), as early checkpoints always were (study 4).
 
@@ -370,4 +380,8 @@ helped beyond adding it afterwards.
 
 ## What We Kept
 
-The December model is the current best model. Study 10 and the queued second training runs build on it.
+The December model is the current best model, and study 10 builds on it. A second training run of the same recipe
+with a new random seed has since been tested (added 2026-12-27; study 10, Table 6). At epoch 40 it was 1.43% further
+from the climate than the December model, with no field better and 20 worse, and training it on to epoch 60 did not
+clearly change its 30-year climate (+0.40%; 3 fields better, none worse). Therefore the December model stays the
+first training run at epoch 40.

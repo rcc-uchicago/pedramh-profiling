@@ -76,12 +76,32 @@ checkpoints) and 8096443 (`EXTREMES_TEST_OK`). The December model's stored day-3
 |---|---|---|---|
 | hot days q99.9 | 3.10 | 2.97 | better |
 | cold nights q0.1 | 2.45 | 2.32 | better |
-| rain q99.9 | 1.88 | 1.89 | no change |
+| rain q99.9 | 1.87 | 1.89 | no change |
 
-All three stay above the 1.5 target. Heavy rain is still 4.3 mm/day too weak, with a narrow tail (index 0.90).
+All three stay above the 1.5 target. Heavy rain is still 4.3 mm/day too weak, and its tail is still too narrow: the
+tail-width index is 0.896 at epoch 60 and 0.897 at epoch 40, both in the class `DAMPED` (below 0.9).
+
+**Correction 2026-12-27 (the scale of the noise unit).** The rule above is kept as written, and the last column
+records what it gives when 0.09 is applied to R itself, as the readout did. That use of the noise unit was wrong.
+The unit of 0.045 is defined on the logarithm of R: it is the RMS, over the 22 scorecard metrics, of ln R of the
+second December training run minus ln R of the first ([CRPS plan](../2026-12-20_crps_ensemble_plan.md), T4a). On
+that scale the changes from epoch 40 to 60 are -0.042 for hot days and -0.056 for cold nights, both smaller than
+the margin of 0.09 (two noise units), and +0.009 for rain. In R itself the same two training runs differ by 0.125
+(RMS over the 22 metrics; our calculation from the two `extremes/extremes.json` files), which is as large as the
+changes of -0.13 that the table calls "better". Therefore neither temperature change can be distinguished from a
+change of seed, and we do not count them as improvements. An earlier version of this table also gave the epoch-40
+rain value as 1.88; it is 1.87 (1.8749 in `E-eq-hooktrain-s2-e40-extremes-1224/extremes/extremes.json`).
+
+**Which fields changed in Test A.** The one field that got worse on the unseen years at day 3 is precipitation, in
+error only: its anomaly correlation did not get worse, and at day 5 no field is worse. The 26 fields that improved
+at day 3 are temperatures, winds and heights at levels 0-7, plus the temperature and humidity at level 14
+(`pair.held` in `forecast_skill_e60_2026-12-27/skill.json`).
 
 **Predictions:** P1 held in direction (the gap is 1.415, not 1.45). P2 held. P3 failed: the 30-year climate did not get
 worse, unlike the hidden-inputs run, whose error against a common reference rose from +2.65 % to +4.23 %.
 
-**Reading:** training from epoch 40 to 60 widened the generalization gap without harming unseen years. It bought
-slightly better forecasts and temperature extremes, nothing for heavy rain and no clear change in climate. One seed.
+**Reading (corrected 2026-12-27):** training from epoch 40 to 60 widened the generalization gap without harming the
+typical field on unseen years; precipitation was slightly worse at day 3. It bought slightly better forecasts,
+mostly at upper levels. It bought no change in extremes that can be told from a change of seed, and no clear change
+in climate. This is one training run. The first version of this reading said "slightly better forecasts and
+temperature extremes"; the correction above explains why the temperature extremes are withdrawn.

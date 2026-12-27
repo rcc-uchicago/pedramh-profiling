@@ -21,9 +21,10 @@ to the user.
 
 | Task | Read first |
 |---|---|
-| Channels, hook formula, gates `RS` / `R1–R4` | `$MEMBER_ROOT/runs/makani_eval/CHANNELS.md` (dated copy: `makani_sfno/docs/2026-12-03_channels/`) |
+| Channels, hook formula, gates `RS` / `R1–R4` | `$MEMBER_ROOT/runs/makani_eval/CHANNELS.md` (dated copy: `makani_sfno/docs/2026-12-03_channels/`). It is dated 12-03: its "current best model" is the one before the December model, its "next" run is the December model, and its `R3` is measured against that earlier model |
 | Studies 1–10, Table 6 (demoted ideas), Open Questions | `makani_sfno/docs/2026-12-14_experiments_overview/README.md` and its `studies/` |
 | Study 11: 100-yr stability, overfitting, forecast skill | `makani_sfno/docs/2026-12-17-long-stability/` |
+| Weather extremes, spatial spectra, the SRM interpolation test, the CRPS run | `makani_sfno/docs/2026-12-22_december_extremes/`, `makani_sfno/docs/2026-12-26_spectra_prereg.md`, `makani_sfno/docs/2026-12-22_srm_interpolation_test_prereg.md`, `makani_sfno/docs/2026-12-20_crps_ensemble_plan.md` |
 | Experiment specs and amendments | `$MEMBER_ROOT/runs/makani_eval/<experiment>/PREREG.md` (skill `prereg-experiment`) |
 | Simulate, train, or 30-yr test a model | `README.md` §6 |
 | Current state, failed approaches, run history | `CHANGELOG.md` "Current Status"; next actions are the overview's Open Questions (`TODO.md` is empty) |
@@ -45,9 +46,11 @@ Invoke the matching skill (or read its `SKILL.md`) instead of improvising:
 ## Data & evaluation split contract (single 2015–2049 AMIP run)
 
 The pack is `$MEMBER_ROOT/data/e3sm_makani_alldata_production`: train 2015–2044, validation 2045–2047, test
-2048–2049. After 2049 the 2049 forcing repeats every year. The 7 forcing inputs are bit-identical in every year (one
-repeated SST year; greenhouse gases and aerosols are not inputs: `$MEMBER_ROOT/runs/makani_eval/longroll_2026-11-11/forcing_check.json`),
-so rollouts started in different years differ only in their initial state. Until a second E3SMv3 AMIP member or
+2048–2049. After 2049 the 2049 forcing repeats every year. The 7 forcing inputs are bit-identical in the years that
+were compared (2015, 2048 and 2049 at all 1,460 frames:
+`$MEMBER_ROOT/runs/makani_eval/longroll_2026-11-11/forcing_check.json`; 2045–2049 in the overfitting test). The run
+repeats one SST year, so the other years are expected to match, and greenhouse gases and aerosols are not inputs.
+Rollouts started in different years therefore differ only in their initial state. Until a second E3SMv3 AMIP member or
 2049 time-slice exists, enforce strict split roles:
 
 | Split / forcing mode | Allowed uses | Forbidden uses |

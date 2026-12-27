@@ -1,5 +1,10 @@
 # pedramh-profiling: Design Specification
 
+> **Historical (note added 2026-12-27).** This specification covers the bring-up and profiling of the models that
+> are now archived (S2S, PanguWeather, SI, PhysicsNeMo). The current goal and rules are in `AGENTS.md`, the current
+> work is makani-SFNO (`README.md`), and `polaris_pbs_notes.md` wins on any cluster fact. `AGENTS.md` still refers
+> to §2 of this file for the archived models.
+
 Bring-up, training, and GPU-performance workbench for the Pedram Hassanzadeh
 group's S2S weather models. Two phases, **per model, per cluster** (they overlap):
 
@@ -33,6 +38,9 @@ CHANGELOG.md + the per-cluster notes.
   jesswan's** — variable sets, fill values, channel roles, loss definitions,
   physics. Changing what a model computes needs her sign-off; an "optimization"
   that moves outputs beyond tolerance is a **bug** (§4).
+  *(Update 2026-12-27: the ownership stated here is superseded. Science and recipe
+  changes are now the user's decision, under a `PREREG.md` amendment: `AGENTS.md`,
+  "Goal & ownership" and hard invariant 3; `CHANGELOG.md`, 2026-12-16 entry.)*
 - **No forecast-repro chasing** — matching published skill scores is not the
   deliverable.
 - **No cross-hardware parity chasing** — a slower A100 step is expected, not a

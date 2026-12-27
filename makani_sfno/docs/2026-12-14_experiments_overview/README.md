@@ -216,27 +216,30 @@ grey numbers mark no clear change.*
 
 **Table 4.** The best checkpoint of each experiment and the checkpoints it was chosen from.
 
-Only the three December models beat the previous best. With all inputs the December model was 2.0% better at the
-median, with 16 fields better and none worse. With the four surface variables hidden it was 4.0% better, with 42
-fields better and 1 worse. Therefore the December recipe is the first to improve on the previous best.
+Only two models beat the previous best, both from the December recipe. With all inputs the December model was 2.0%
+better at the median, with 16 fields better and none worse. With the four surface variables hidden it was 4.0%
+better, with 42 fields better and 1 worse. The third December model, with the two solar-flux variables hidden, only
+matched the previous best (−0.1%; 10 fields better, 11 worse). Therefore the December recipe is the first to improve
+on the previous best. Every row of Table 4 is one training run; what second training runs of the two better models
+showed is in [study 10](studies/10_hidden_inputs.md).
 
 ## The Studies
 
 | study | question | outcome |
 |---|---|---|
 | [1](studies/01_first_models.md) | How good were our first 30-year simulations, and which checkpoint was best? | They settled rather than drifted, but with a large surface-pressure error (12–16 hPa) |
-| [2](studies/02_height_fix.md) | Does the height fix help? | **Kept.** The surface-pressure error fell by about 90%, and 73–84 fields got better |
+| [2](studies/02_height_fix.md) | Does the height fix help? | **Kept.** The surface-pressure error fell by about 90%, and 53–84 fields got better |
 | [3](studies/03_height_fix_formula.md) | Does a more detailed formula for the height fix help more? | Stopped: no gain |
 | [4](studies/04_which_epoch.md) | With the height fix on, which checkpoint gives the best climate? | **Kept epoch 40** |
 | [5](studies/05_learning_rate.md) | Does a different learning-rate schedule after epoch 36 help? | Stopped: nothing beat epoch 40 |
-| [6](studies/06_noise.md) | How much do results change if we simply train again? | Little once the height fix is on: 23 of 99 fields differed, against 82–90 without it |
+| [6](studies/06_noise.md) | How much do results change if we simply train again? | Much less once the height fix is on: two training runs of the November recipe differed on 23 of 99 fields, against 82–90 without it. Two later pairs of runs of the December recipes differed on 20 and 42 fields, by 1.4% and 2.6% at the median |
 | [7](studies/07_dry_air.md) | Should the dry-air constraint be used during training, or only during simulation? | A trade: better stratospheric wind, worse 2-m temperature. Led to study 9 |
 | [8](studies/08_loss_weighting.md) | Should some fields count more in the training loss? | Stopped: unstable training, or trades between fields, never a clean gain |
 | [9](studies/09_height_fix_in_training.md) | Does building the height fix into training, in a new model trained from scratch, beat adding it afterwards? | **Kept** (the December model). The first model to beat the previous best with no field worse |
-| [10](studies/10_hidden_inputs.md) | Can the model do without some surface or radiation inputs? | Hiding four surface variables gave the best model so far, formally "not better" by a 0.09-point weather margin. Second runs are queued |
-| [11](../2026-12-17-long-stability/README.md) | How long do the simulations stay stable? | Both December models hold their climate for 100 years: no field drifts (climate stable in 99 and 97 of 99 fields); the lower-stratosphere north-south wind wanders most. Overfitting tests: a benign gap between training and unseen years (3-day forecast errors 38% larger from unseen years, as for the earlier models), still skilful on unseen years (500 hPa height ACC 0.90 at day 5); the air follows a changed ocean only about a third as much as it should |
+| [10](studies/10_hidden_inputs.md) | Can the model do without some surface or radiation inputs? | In the first training run, hiding four surface variables gave the widest margin over the previous best; its recorded verdict is `WORSE`, because one weather condition was missed by 0.09 percentage points. In the second training runs the gain in 2-m temperature and 2-m humidity repeated; a gain in the climate as a whole larger than a change of seed is not established |
+| [11](../2026-12-17-long-stability/README.md) | How long do the simulations stay stable? | Both December models hold their climate for 100 years: no field drifts (climate stable in 99 and 97 of 99 fields); the lower-stratosphere north-south wind wanders most. Tests on unseen years: a generalization gap (3-day forecast errors 38% larger on unseen years than on training years, as for the earlier models), with forecasts of unseen years still skilful (500 hPa height ACC 0.90 at day 5); the air follows a changed ocean only about a third as much as it should, so the model cannot yet be used for a changed climate |
 
-**Table 5.** The ten studies and their outcomes.
+**Table 5.** The eleven studies and their outcomes. The rows for studies 2, 6, 10 and 11 were revised on 2026-12-27.
 
 ## Current Status
 
@@ -244,11 +247,15 @@ fields better and 1 worse. Therefore the December recipe is the first to improve
 
 The current best model is **the December model at epoch 40**: dry-air correction in simulation only, height fix built
 into training, trained from scratch for 40 epochs with equal loss weights and all 105 inputs. It brings together the
-three results that held up.
+three results that held up. It is the first training run of this recipe (run directory
+`ez_z3diag_4n_b32_e40_scratch_fp32_nf4_seed1`). One further training run of this recipe, and one of the recipe with
+the four surface variables hidden, have since been trained to epoch 60 and tested; neither replaces it
+([study 10](studies/10_hidden_inputs.md), Table 6).
 
 **The height fix** ([study 2](studies/02_height_fix.md)). The heights of the three lowest levels are calculated from
 temperature instead of predicted. Added to the November model, it cut the surface-pressure error by about 90%, from
-14.4 to 1.2 hPa at epoch 40. It made 73–84 of the 99 fields better and at most 2 worse, and left 6- and 24-hour weather
+14.4 to 1.2 hPa at epoch 40. It made 53–84 of the 99 fields better and at most 9 worse
+(at most 2 for the November model), and left 6- and 24-hour weather
 unchanged. In the December model it is built into training, so the network never spends effort on those three
 heights.
 
@@ -259,7 +266,70 @@ checkpoint: every other epoch was worse on 12–73 fields, except epoch 43, whic
 **The December model itself** ([study 9](studies/09_height_fix_in_training.md)). On the alternative start dates it
 beat the previous best model with 16 fields better, none worse, and a median change of −2.0%. It is the first model to
 improve on the previous best without any field getting clearly worse, and it passed every test we had set in advance,
-including stability and the stratospheric oscillation.
+including stability and the stratospheric oscillation (gates `R0`–`R4` and `RS` in
+[`readout.txt`](../2026-12-14_ez_mask_readout/readout/readout.txt)). A second training run of the same recipe with a
+new random seed was 1.43% further from the climate at epoch 40, with no field better and 20 worse, and training that
+run on to epoch 60 did not clearly change its 30-year climate (+0.40%; 3 fields better, none worse). The December
+model therefore stays at epoch 40 of its first training run.
+
+### What the Later Tests Found (added 2026-12-27)
+
+The studies above judge a model by how close its 30-year climate stays to E3SM's. Between 12-16 and 12-27 we tested
+the December model, and three further training runs, in other ways. Each paragraph below gives one result and
+where its numbers are.
+
+The simulations hold for 100 years, but the model does not respond to a changed ocean as it should
+([Study 11](../2026-12-17-long-stability/README.md)). No field of the December model drifted in 100 years. With the
+sea surface 2 K warmer, however, its 2-m air warmed by 0.38 K, where 1.5 to 3.0 K is expected, and over
+the open ocean the air followed a changed sea surface with a slope of 0.32–0.34, where about 1 is expected.
+Therefore the model cannot be used for a changed climate as it stands. The training ocean repeats one year, which
+is the likely reason, but we have not trained on a varying ocean to test that.
+
+The model forecasts the years it was trained on better than years it has not seen. At 72 hours the December model's
+error was 38% larger on 2048–2049 than on training years. In the second training run this ratio was 1.375 at epoch
+40 and 1.415 at epoch 60, while the error on the unseen years at day 3 still fell (26 fields better, 1 worse, median
+−0.8%; [`PREREG_epoch60.md`](../2026-12-17-long-stability/PREREG_epoch60.md)). This is a generalization gap: it
+widens with training, but errors on unseen years do not rise with training.
+
+No model is ready for weather extremes
+([the extremes page](../2026-12-22_december_extremes/README.md#five-scorecards-added-2026-12-27)). We scored daily
+extremes for five models: the December model, the second December training run at epochs 40 and 60, and both
+training runs with the four surface variables hidden. The score R is the error divided by E3SM's own sampling noise,
+and the target is 1.5 or less. For the hottest 0.1% of days R was 2.9–3.1, for the coldest 0.1% of nights 2.1–2.5
+and for the wettest 0.1% of days 1.8–2.0. The wettest 0.1% of days were 3.9–4.9 mm/day too weak, and the rain tail
+was about 10% too narrow in all five (tail-width index 0.88–0.91), while the temperature, wind and pressure tails
+had about the right width (0.96–1.02).
+
+The rain the model lacks is not only at the scales its layers cannot resolve
+([spectra readout](../2026-12-26_spectra_prereg.md)). We compared the spatial power spectrum of rain variability
+with E3SM's, by spherical-harmonic degree (a higher degree is a smaller scale; the network's spectral layers stop at
+degree 60). In the first and second December training runs the model had 0.88 and 0.87 of E3SM's power in degrees
+10–39, 0.70 and 0.69 in degrees 40–59, and 0.49 and 0.48 in degrees 60–88. The loss starts near degree 20, so the
+cut-off at degree 60 is not the only cause. This is consistent with smoothing by the squared-error loss; a spectrum
+shows where power is missing, not why.
+
+A training run with a different loss is waiting to start ([CRPS plan](../2026-12-20_crps_ensemble_plan.md)). It
+trains the December recipe as a 2-member ensemble with a loss that rewards the right spread (CRPS, the continuous
+ranked probability score). Job 8081428 was still queued on the `capacity` queue when last checked (2026-12-27 06:02
+UTC). It addresses extremes and small scales, not the response to forcing.
+
+### Where the Work Stands Against the Project Goal (added 2026-12-27)
+
+The project's goal is an emulator for solar radiation modification (SRM): a model trained on E3SM output under
+different idealized SRM perturbations, and tested on how well it interpolates between SRM scenarios and represents
+changes in regional weather extremes. What we have is the base of such an emulator: a model that reproduces E3SM's
+climate under the one forcing it was trained on and holds it for 100 years. Four things the goal needs are still
+missing. First, there are no E3SM runs under SRM perturbations; all training data come from one control run whose
+ocean and sunlight repeat every year. Second, the model has no input that carries the intervention, and it has
+never seen a forcing change: its 7 prescribed inputs are identical in the years that were compared (2015, 2048 and
+2049 in `runs/makani_eval/longroll_2026-11-11/forcing_check.json`; 2045–2049 in the overfitting analysis log of
+Study 11). Third, the
+model does not yet respond physically to a change in forcing, as the ocean test above shows. Fourth, the
+interpolation test is written down
+([`2026-12-22_srm_interpolation_test_prereg.md`](../2026-12-22_srm_interpolation_test_prereg.md)) but cannot run
+until scenario data exist. On the second half of the goal, the extremes scorecard exists and no model passes it;
+the CRPS run addresses that half only. Therefore the CRPS run, whatever its outcome, can advance only the extremes
+half of the goal; the interpolation half waits on SRM scenario data and an input that carries the intervention.
 
 ### Experiments Demoted
 
@@ -270,18 +340,23 @@ including stability and the stratospheric oscillation.
 | Other checkpoints of the November model (epochs 15–37 and 56) | [4](studies/04_which_epoch.md) | Worse than epoch 40 on 12–73 fields |
 | Constant high or low learning rate after epoch 36 | [5](studies/05_learning_rate.md) | No model better than epoch 40 |
 | Dry-air constraint in training | [7](studies/07_dry_air.md) | A trade rather than a loss: better 2-m temperature, but much worse stratospheric winds. The December model uses the simulation-only correction instead |
-| All five loss-weighting schemes | [8](studies/08_loss_weighting.md) | Unstable training from scratch, or a gain in one field paid for in another, never beyond run-to-run noise |
+| All five loss-weighting schemes | [8](studies/08_loss_weighting.md) | Unstable training from scratch, or a gain in one field paid for in another. The one scheme that beat equal weights by more than run-to-run noise (slow-field weights with the height fix: 49 fields better, 3 worse) made the net solar flux 56% worse |
 | Two solar-flux variables hidden | [10](studies/10_hidden_inputs.md) | 36 fields worse at epoch 40, nothing gained |
 
 **Table 6.** The experiments we demoted, and why.
 
 ### Open Questions
 
-1. **Is hiding the four surface variables a real improvement?** ([study 10](studies/10_hidden_inputs.md)) It is the
-   best model so far, with 42 fields better and 1 worse against the previous best. Formally it is "not better",
-   because its 6-hour weather error for the mass fields was 3.09% above the December model's, against a 3% limit.
-   Second, 60-epoch training runs with a new seed are queued to tell whether the gain and the small weather gap are
-   real: the December model (job 8059774) and the model with the four surface variables hidden (job 8059773).
+1. **Is hiding the four surface variables a real improvement?** ([study 10](studies/10_hidden_inputs.md)) Partly
+   answered on 2026-12-27. In the first training run it had the widest margin over the previous best, with 42 fields
+   better and 1 worse, and its recorded verdict is `WORSE`, because its 6-hour weather error for the mass fields was
+   3.09% above the December model's, against a 3% limit. Second training runs of both recipes with a new seed (jobs
+   8059774 and 8059773, 60 epochs) have finished and been tested. The gain in 2-m temperature and 2-m humidity
+   repeated (10.8% and 12.6% better at epoch 40). The gain in the climate as a whole did not exceed a change of seed:
+   −0.79% at the median between the two second runs (13 fields better, 2 worse), where a new seed alone moved the
+   December recipe by +1.43%. So a general gain is not established, and not ruled out. Still open: the 6-hour and
+   24-hour weather check has not been repeated for the second runs, and two runs of each recipe are too few to
+   settle a difference of about 1%.
 2. **Was the dry-air choice itself responsible for any of the December model's gain?** The December model changed two
    things at once: the dry-air correction moved to simulation only, and the height fix moved into training. We have
    never trained a December model with the dry-air constraint, so the dry-air effect has not been isolated.
@@ -291,6 +366,16 @@ including stability and the stratospheric oscillation.
    because it penalises a realistic oscillation. We hypothesize that the differences reflect the oscillation rather
    than real errors. Checking them with the oscillation statistics would settle it.
 
+These four questions date from 12-14 and concern the 30-year climate score. The questions that bear on the project
+goal (SRM training data, an input for the intervention, the weak response to the ocean, and extremes) are set out
+under "Where the Work Stands Against the Project Goal" above; they have not yet been ranked against these four.
+
 The code names used in run directories and older notes are listed in [studies/code_names.md](studies/code_names.md).
-The numbers come from `scripts/all_experiments.py` (pages assembled by `scripts/build_docs.py` from `scripts/templates/`), a CPU-only debug job of about 6 minutes. Nothing was re-run, and
-every experiment reproduces its original result files exactly.
+The numbers of the 45 registered experiments come from `scripts/all_experiments.py`, a CPU-only debug job of about 6
+minutes. Nothing was re-run, and every experiment reproduces its original result files: 42 of 45 exactly and the
+other three to within 2e-7, against a tolerance of 1e-3 (`repro` in `tables/all_experiments.json`). The pages were
+assembled by `scripts/build_docs.py` in the job directory `runs/makani_eval/experiments_overview_2026-12-14/`, where
+the templates and tables sit beside the script, and copied here; as committed, with the templates in
+`scripts/templates/`, the script does not find them. The pages and the templates have since been edited by hand,
+together (the Study 11 row, and the 2026-12-27 revisions, whose numbers come from later tests and carry their own
+sources), so a rebuild from the job directory's older templates would undo those edits.

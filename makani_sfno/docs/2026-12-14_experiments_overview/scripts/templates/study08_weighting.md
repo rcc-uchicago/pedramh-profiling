@@ -98,4 +98,6 @@ We stopped for three reasons:
 1. Training from scratch with strong slow-field weights is unstable.
 2. Every scheme that helped surface pressure hurt another field, usually radiation or 2-m temperature. Our goal is
    better statistics for every field, with no trades.
-3. No scheme beat equal weights by more than the run-to-run noise (study 6).
+3. No scheme gave a gain beyond the run-to-run noise (study 6) without a loss elsewhere. The one scheme that beat
+   equal weights by more than that noise, slow-field weights with the height fix (4.5% better at the median, 49
+   fields better and 3 worse; Table 3), made the net solar flux 56% worse, and its training blew up at epoch 24.

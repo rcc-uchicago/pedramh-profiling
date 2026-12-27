@@ -22,7 +22,7 @@ Read in this order:
 ## 2. Where the Current Work Is
 
 Our current best model is **the December model at epoch 40**. It was trained from scratch for 40 epochs on 4 Polaris
-nodes, with a global batch of 32 (16 GPUs × 2), in about 7.7 hours. Two physical constraints are built in. The heights
+nodes, with a global batch of 32 (16 GPUs × 2), in about 7.6 hours of training. Two physical constraints are built in. The heights
 of the three lowest model levels are computed from temperature instead of predicted (*the height fix*). The global
 dry-air mass is held fixed during simulations (*the dry-air correction*). Over 30-year simulations it beat our previous
 best model on 16 of the 99 output fields, with none worse. The overview explains both constraints and every
@@ -32,8 +32,14 @@ One result is worth knowing before planning any training. At a fixed batch size,
 so production moved from 128 nodes to one node and later to four. One node gave 16× the optimizer updates at about
 20% of the node-hours of the 128-node run; [`makani_bench_report.md`](makani_bench_report.md) has the measurements.
 
-Two second training runs with a new random seed (jobs 8059774 and 8059773) are in progress. They test whether a variant
-that hides four surface variables from the network's inputs is a real improvement.
+Two second training runs with a new random seed (jobs 8059774 and 8059773) finished in mid-December. They tested
+whether a variant that hides four surface variables from the network's inputs (2-m temperature, 2-m humidity,
+sea-level pressure and column water vapour) is a real improvement. The gain near the surface repeated: in the second
+runs, the 30-year error of 2-m temperature was 10.8% lower and that of 2-m humidity 12.6% lower than with the
+December recipe. A gain in the climate as a whole is not established: the variant was 1.8% better than the December
+model in its first run and 0.8% better than the December recipe in the second runs, while a change of seed alone
+moved the December recipe by 1.4%. The December model at epoch 40 therefore stays the current best model; the
+numbers and their sources are in [`CHANGELOG.md`](CHANGELOG.md), "Current Status".
 
 ## 3. Data
 
@@ -229,10 +235,10 @@ The options change one thing at a time and leave the rest of the recipe alone:
 
 | option | default | what it changes |
 |---|---|---|
-| `--epochs N` | 40 | passes over the training years (two learning-rate cycles of 20) |
+| `--epochs N` | 40 | passes over the training years (3 warm-up epochs, one full learning-rate cycle of 20 and 17 epochs of the second) |
 | `--seed N` | 1 | the starting weights and the order of the training samples |
 | `--queue NAME` | `capacity` | the Polaris queue |
-| `--walltime HH:MM:SS` | `14:00:00` | the time limit; 40 epochs took 7.7 hours and 60 epochs 12.4 hours, so allow about 0.21 hours per epoch plus an hour |
+| `--walltime HH:MM:SS` | `14:00:00` | the time limit; 40 epochs took 7.6 hours of training and 60 epochs 12.1 to 12.4 hours, so allow about 0.21 hours per epoch plus an hour |
 | `--channels SET` | `nosoil` | `full` adds the two soil fields; or the path to your own config file, kept anywhere (section 6.4) |
 | `--hide-inputs A:B` | none | fields hidden from the inputs but still predicted (section 6.4) |
 | `--member NAME` | your user name | your folder under `members/` |
@@ -246,7 +252,7 @@ worth changing with `--extra` are below; each setting in the script has a commen
 | setting | December value | what it controls |
 |---|---|---|
 | `LR` | `2.0E-3` | the peak learning rate |
-| `SCHED_T0` | `20` | epochs per learning-rate cycle; choose `--epochs` as a multiple of it, so training ends at the bottom of a cycle |
+| `SCHED_T0` | `20` | epochs per learning-rate cycle. After the 3 warm-up epochs the cycles end at epochs 23, 43 and 63, and the rate restarts at epochs 24 and 44; the December model's 40 epochs stop 3 epochs before the end of its second cycle |
 | `WARMUP_EPOCHS` | `3` | epochs over which the learning rate first ramps up |
 | `MULTISTEP` | `5` | model steps per training example, each fed its own prediction (5 steps = 30 hours) |
 | `LOCAL_BATCH` | `2` | samples per GPU; the global batch is 16 times this. More samples per GPU may not fit in memory |
@@ -310,7 +316,7 @@ bash thirty_year_test/submit_thirty_year_test.sh --run <your_run_name> <test_nam
 bash thirty_year_test/submit_thirty_year_test.sh <test_name>                           # the December model itself
 ```
 
-The test runs as one job on one node, in the debug queue, and takes about 50 minutes. It:
+The test runs as one job on one node, in the debug queue, and takes about 35 minutes. It:
 1. takes the averaged (EMA) weights of the checkpoint written after epoch 40 (`--epoch N` for another epoch);
 2. runs 8 simulations of 30 years, 2045–2074, from 8 start dates, with the height fix and the dry-air correction.
    The data end in 2049, so from 2050 on the 2049 forcing repeats every year;
@@ -336,7 +342,10 @@ How to read it:
   the climate, the summary says so, and the rest matters less.
 - **The median change is the summary number.** Negative means your model's climate is closer to E3SM's than the
   December model's. For scale: the December model beat the previous best model by −2.0%, better on 16 fields and
-  worse on none.
+  worse on none. A second training run of the December recipe itself, with only the random seed changed, scored
+  +1.4% against the December model, with no field better and 20 worse (test `E-eq-hooktrain-s2-e40-extremes-1224`,
+  job 8089894). The confidence intervals cover start dates, not training seeds, so a difference of this size
+  between two training runs is not by itself evidence that a change helped or hurt.
 - **Look at what got worse.** A model that improves the median but makes a few fields clearly worse is a trade, not
   an improvement.
 - **Do not decide on the stratospheric east-west wind** (`U` at levels 0–4). The real atmosphere has a two-year
@@ -344,7 +353,11 @@ How to read it:
 
 Useful options: `--compare-to previous-best` compares with the model before the December one, `--compare-to none`
 skips the comparison, and `--compare-to <results directory>` compares two of your own tests. `--height-fix off` is
-for models trained without it. The 8 simulation files (about 9.4 GB each) are deleted once scored, unless you pass
+for models trained without it. `--extremes` also scores daily weather extremes (hot days, cold nights, heavy rain,
+hot and dry spells) in a second job of about 20 minutes; its results go to `<test_name>/extremes/summary.md`. The
+spatial power spectra, which show at which scales the model's weather is too smooth, have their own tool,
+`makani_sfno/thirty_year_test/spectra.py`, described in
+[`makani_sfno/docs/2026-12-26_spectra_prereg.md`](makani_sfno/docs/2026-12-26_spectra_prereg.md). The 8 simulation files (about 9.4 GB each) are deleted once scored, unless you pass
 `--keep-simulations`. The scoring uses the same arithmetic as the overview: compared with the previous best, the
 December model's stored result gives exactly the overview's numbers.
 

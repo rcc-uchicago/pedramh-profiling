@@ -44,8 +44,9 @@ dry-air correction in simulation only, which had helped the stratosphere in stud
 
 At epoch 40 the December model was the first to beat the previous best model with no field getting clearly worse. As
 Table 1 shows, 16 fields were better, none were worse, and the median change was −2.0%. It also passed every test
-we had set in advance, including stability and the stratospheric oscillation. Therefore the December model replaced
-the previous best.
+we had set in advance, including stability and the stratospheric oscillation (gates `R0`–`R4` and `RS` in
+[`readout.txt`](../../2026-12-14_ez_mask_readout/readout/readout.txt)). Therefore the December model replaced the
+previous best.
 
 At epoch 15 it was worse than the previous best model (+6.3%), as early checkpoints always were (study 4).
 
@@ -55,4 +56,8 @@ helped beyond adding it afterwards.
 
 ## What We Kept
 
-The December model is the current best model. Study 10 and the queued second training runs build on it.
+The December model is the current best model, and study 10 builds on it. A second training run of the same recipe
+with a new random seed has since been tested (added 2026-12-27; study 10, Table 6). At epoch 40 it was 1.43% further
+from the climate than the December model, with no field better and 20 worse, and training it on to epoch 60 did not
+clearly change its 30-year climate (+0.40%; 3 fields better, none worse). Therefore the December model stays the
+first training run at epoch 40.

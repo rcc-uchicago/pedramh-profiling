@@ -94,14 +94,19 @@ range.*
 
 *Figure 2. The median change across all 99 fields for each comparison in Table 3.*
 
-### Hiding the Four Surface Variables Gave a Better 30-Year Climate at Both Epochs
+### In the First Training Run, Hiding the Four Surface Variables Gave a Better 30-Year Climate at Both Epochs
 
-As Table 3 shows, the median field improved by 1.8% at epoch 40 and by 3.2% at epoch 15. The largest improvements
-were in the hidden variables themselves: 2-m temperature and 2-m humidity were 12–16% better, and Figure 1 shows the
-gap opening in the first year. Against the previous best model it is the best model we have, with 42 fields better
-and 1 worse. What got worse was mostly wind and temperature high in the atmosphere, which our 30-year score cannot
-judge (see the caution on the overview page). Therefore, without these variables as inputs, the model forecast them,
-and the climate as a whole, better than when it was given them.
+Table 3 compares one training run of each model. As it shows, the median field improved by 1.8% at epoch 40 and by
+3.2% at epoch 15. The largest improvements were in the hidden variables themselves: 2-m temperature and 2-m humidity
+were 12–16% better, and Figure 1 shows the gap opening in the first year. Against the previous best model, this
+training run had 42 fields better and 1 worse, the widest margin in Table 4 of the overview. It did fail one of the
+tests we had set in advance against the previous best: its stratosphere was not judged "no worse" (gate `R2` in
+[`readout.txt`](../../2026-12-14_ez_mask_readout/readout/readout.txt)), a test the December model passed. What got
+worse was mostly wind and temperature high in the atmosphere, and for the east-west wind there our 30-year score is
+not a fair judge (see the caution on the overview page). Therefore, in this training run, the model without these
+variables as inputs forecast them, and the climate as a whole, better than the model that was given them. One
+training run of each recipe cannot show whether that holds in general; the second training runs, in the last section
+of this page, address this.
 
 ### Hiding the Two Solar-Flux Variables Gained Nothing
 
@@ -122,14 +127,17 @@ Before the runs, we wrote down when a model would count as better. Two things ha
 | stratospheric wind oscillation kept | yes | no |
 | surface pressure no more than 5% worse | yes | yes |
 | 6- and 24-hour forecasts within 3% for every group | **no: the mass group (surface pressure, sea-level pressure, column water vapour and related fields) is 3.09% worse at 6 hours** | yes |
-| **verdict** | **not better** (missed by 0.09 percentage points) | **worse** |
+| **verdict** | **`WORSE`**, as recorded: it met every condition but one, which it missed by 0.09 percentage points | **`WORSE`** |
 
-**Table 4.** The rule we wrote before the runs, applied to each model.
+**Table 4.** The rule we wrote before the runs, applied to the first training run of each model. The rule's labels
+are `BETTER`, `NO_WORSE`, `WORSE`, `COLLAPSE` and `VOID`; the verdicts are those printed by the readout job
+([`readout.txt`](../../2026-12-14_ez_mask_readout/readout/readout.txt): `FLUXDIAG=WORSE`, `SFCDIAG=WORSE`).
 
 As Table 4 shows, the model with the four surface variables hidden met every condition but one, and missed that one
-by 0.09 percentage points. We keep the rule as written. Second training runs of the December model and of this model
-are queued, each 60 epochs with a new random seed. They will show whether the 30-year improvement and the small
-6-hour loss are real.
+by 0.09 percentage points: its 6-hour error for the mass group was 3.09% above the December model's, against a limit
+of 3%. Under the rule, a model that misses any of the "nothing else gets worse" conditions is `WORSE`, so both models carry the same recorded verdict,
+although they missed it by very different margins. We keep the rule and the verdict as written. Both recipes have
+since been trained a second time with a new random seed; the last section of this page reports those runs.
 
 ### What the Test Predicted, and What Happened
 
@@ -140,13 +148,86 @@ are queued, each 60 epochs with a new random seed. They will show whether the 30
 | the hidden variables themselves | not tested | forecast better over 30 years: 2-m temperature and 2-m humidity 12–16% better, sea-level pressure and water vapour 9–13% better at epoch 15 |
 
 **Table 5.** What the test on the existing model suggested, set against what happened after training without the
-four surface variables.
+four surface variables. The right-hand column is the first training run.
 
 The test overstated the short-range cost. It removed inputs from a model that had been trained to depend on them,
-whereas the retrained model learned to get the same information from the other fields. The test was right that these
-variables' mistakes were spreading: without them as inputs, the 30-year climate improved. Therefore removing a
-variable as an input can help even when a test on an existing model says it is costly.
+whereas the retrained model learned to get the same information from the other fields. The test also suggested that
+these variables' mistakes were spreading, and what followed is consistent with that: without them as inputs, the
+30-year climate improved in the first training run, and 2-m temperature and 2-m humidity improved in both training
+runs (Table 6). Therefore removing a variable as an input need not cost what a test on an existing model suggests.
 
 The four surface variables were hidden together, so this does not tell us which of them produced the gain. More
 detail on this study is in
 [`../../2026-12-14_ez_mask_readout/`](../../2026-12-14_ez_mask_readout/2026-12-14_ez_mask_readout.md).
+
+## The Second Training Runs (added 2026-12-27)
+
+Everything above compares one training run of each recipe. Two runs of one recipe that differ only in their random
+seed do not give the same climate (study 6), so a difference between two single runs may be luck. To find out how
+much of the result is the recipe, we trained both recipes a second time from scratch with a new random seed, this
+time for 60 epochs (the run directories `ez_z3diag_4n_b32_e60_scratch_fp32_nf4_seed2` and
+`ezsd_z3diag_sfcmask_4n_b32_e60_scratch_fp32_nf4_seed2`). We then ran the same 30-year test on each at epochs 40 and
+60: 8 simulations from the alternative start dates, paired with the reference start date by start date over the
+final decade, 2065–74 (Table 6).
+
+| what is compared | epoch | median change | fields better / worse / no clear change | 2-m temperature | 2-m humidity | column water vapour | sea-level pressure | result folder under `runs/makani_eval/thirty_year_tests/` |
+|---|---|---|---|---|---|---|---|---|
+| **A new seed alone** | | | | | | | | |
+| December recipe: second training run against the first (the December model) | 40 | +1.43% | 0 / 20 / 79 | +3% ~ | +1% ~ | +3% | +1% ~ | `E-eq-hooktrain-s2-e40-extremes-1224` (job 8089894) |
+| Four surface variables hidden: second training run against the first | 40 | +2.65% | 6 / 36 / 57 | +5% | +0% ~ | -0% ~ | +6% | `sd_seed2_e40` (job 8062174) |
+| **Four surface variables hidden, against the December recipe** | | | | | | | | |
+| First training run of each | 40 | -1.81% | 22 / 6 / 71 | -12% | -12% | -0% ~ | -4% ~ | `E-eq-hooktrain-sfcdiag-s1-e40-extremes-1224` (job 8090158) |
+| Second training run of each | 40 | -0.79% | 13 / 2 / 84 | -11% | -13% | -3% | +1% ~ | `seed2_pairs_2026-12-27/hidden_vs_december_s2_e40` |
+| Second training run of each | 60 | -0.03% | 7 / 5 / 87 | -8% | -13% | -5% | -1% ~ | `seed2_pairs_2026-12-27/hidden_vs_december_s2_e60` |
+| Second run with the variables hidden against the first December run | 40 | -0.04% | 6 / 6 / 87 | -8% | -12% | -0% ~ | +1% ~ | `E-eq-hooktrain-sfcdiag-s2-e40-extremes-1224` (job 8090363) |
+| **Epoch 60 against epoch 40, same training run** | | | | | | | | |
+| December recipe, second training run | 60 against 40 | +0.40% | 3 / 0 / 96 | -3% ~ | -1% ~ | -0% ~ | +2% ~ | `E-eq-hooktrain-s2-e60-extremes-1227` (job 8096300) |
+| Four surface variables hidden, second training run | 60 against 40 | +1.17% | 0 / 4 / 95 | -0% ~ | -1% ~ | -2% ~ | +1% ~ | `seed2_pairs_2026-12-27/hidden_s2_e60_vs_e40` |
+
+**Table 6.** The 30-year tests of the second training runs. Each row compares the first-named model with the second
+over the final decade, 2065–74, and is read as Table 3: the median change is taken over all 99 fields, the counts
+give the fields whose 95% confidence interval excludes zero, `~` marks no clear change, and negative is better. The intervals cover the 8 start dates, not the training seed. This table
+is written by hand from each test's `comparison/summary.md` and, for the three `seed2_pairs_2026-12-27` rows, from
+`seed2_pairs_2026-12-27.job.log`; it is not one of the 45 registered experiments that `scripts/all_experiments.py`
+reproduces. The third row repeats the first row of Table 3, with the simulations of the model with the four surface variables
+hidden run again for the extremes scorecard, and gives the same result.
+
+A new seed alone moved the 30-year climate by 1.4–2.6% at the median. The second training run of the December recipe was 1.43%
+further from E3SM's climate than the first, with no field better and 20 worse. The second run with the four surface
+variables hidden was 2.65% further than its first, with 6 fields better and 36 worse. Therefore a difference of 1–3%
+at the median between two single training runs is within what a change of seed alone produces, and the 1.8% gain in
+Table 3 is of that size.
+
+The two second runs, set against each other, repeat the first row of Table 3 with independent training runs. We
+first ran this comparison on 2026-12-27. At epoch 40, the second run of the model with the four surface variables hidden was 0.79% closer to the climate than the December recipe's second run, with 13 fields
+better and 2 worse (the temperature at level 2 and the east-west wind at level 4, both in the stratosphere). In the
+first runs the same comparison gave 1.81%, with 22 better and 6 worse. What repeated was the gain near the surface:
+2-m temperature was 10.8% better and 2-m humidity 12.6% better, against 12.1% and 12.0% in the first runs. Column
+water vapour was 3.2% better in the second runs and showed no clear change in the first; sea-level pressure showed
+no clear change in either. The median gain over all 99 fields, however, was smaller in the second runs than the
+1.43% by which a new seed alone moved the December recipe, and the second run with the variables hidden was level
+with the December model itself (-0.04%; 6 fields better, 6 worse). Therefore hiding the four variables improves the
+2-m fields it hides, in both training runs, but we have not shown that it improves the climate as a whole by more
+than a change of seed does. Two training runs of each recipe can neither establish such a gain nor rule it out.
+
+Training on to epoch 60 brought no clear gain in climate. Against its own epoch 40, the December recipe's second
+run changed by +0.40% at epoch 60, with 3 fields better and none worse, and the run with the four surface variables
+hidden by +1.17%, with none better and 4 worse. Between the two recipes at epoch 60 the median difference was -0.03%
+(7 fields better, 5 worse), while 2-m temperature and 2-m humidity were still 8.5% and 13.4% better with the
+variables hidden. Therefore the near-surface gain also held at epoch 60, and neither recipe's 30-year climate
+improved with 20 more epochs. Epoch 60's effect on forecasts of unseen years is in
+[Study 11](../../2026-12-17-long-stability/README.md).
+
+One check has not been repeated. The recorded verdict in Table 4 rests on one number from the first training run, the
+6-hour error of the mass group at 3.09% above the December model's. No 6-hour or 24-hour weather comparison of the
+second training runs exists, so we do not know whether that small loss is a property of the recipe or of the seed.
+
+A scorecard of daily weather extremes, computed for both training runs of both recipes, shows two
+differences that repeat: with the four surface variables hidden the longest hot spell of the year is closer to
+E3SM's, and the heaviest rain is further from it (Table 1 of
+[the extremes page](../../2026-12-22_december_extremes/README.md#five-scorecards-added-2026-12-27)). No model is
+ready for extremes by that scorecard's rule.
+
+The current best model is still the December model at epoch 40, the first training run. Neither
+second run replaces it: the December recipe's second run is not better than the first, and the gain from hiding the
+four surface variables is established only for the 2-m fields.

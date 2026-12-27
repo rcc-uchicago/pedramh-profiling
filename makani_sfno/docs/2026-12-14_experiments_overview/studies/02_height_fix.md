@@ -45,9 +45,10 @@ could try it on any model we already had.
 
 The height fix was the largest single improvement in this document, and it held in every pair. As Table 1 shows, it
 cut the surface-pressure error by about 90%, from 14.4 to 1.2 hPa at epoch 40, and it cut the error of the height of
-level 12 by a similar amount. The error of 2-m temperature fell by 47–59%. Between 73 and 84 of the 99 fields got
-clearly better, and at most 2 got worse. Therefore most of what was wrong with the first models came from the three
-lowest heights.
+level 12 by a similar amount. The error of 2-m temperature fell by 47–59%. Between 53 and 84 of the 99 fields got
+clearly better, and at most 9 got worse. For the November model (the first four rows), at most 2 got worse; the
+9 are in the epoch-15 pair with the dry-air correction in simulation only. Therefore most of what was wrong with the
+first models came from the three lowest heights.
 
 Figure 1 shows that the gain appeared in the first year and lasted for all 30. Without the height fix the error of
 surface pressure climbed to about 14 hPa within five years. With it, the error stayed near 1.2 hPa throughout.

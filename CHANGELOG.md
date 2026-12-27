@@ -11,24 +11,111 @@ Format for entries: `YYYY-MM-DD — <what happened> — <result/measurement> —
 
 ---
 
-## Current Status (2026-12-14)
+## Current Status (2026-12-27)
 
-The full, plain-language account of every 30-year makani experiment is
-[`makani_sfno/docs/2026-12-14_experiments_overview/`](makani_sfno/docs/2026-12-14_experiments_overview/README.md).
+The goal of the project, in the words of its abstract (2026-12-22), is to build, train and test the first AI climate
+emulator for solar radiation modification (SRM), with Argonne. The emulator is to be trained on E3SM output under
+different idealized SRM perturbations, and tested on how well it interpolates between SRM scenarios and how well it
+represents changes in regional weather extremes. What exists today is the base of such an emulator: makani-SFNO, a
+neural network that reproduces one E3SM control run by stepping 99 atmospheric fields 6 hours at a time. Every
+30-year experiment is described in plain language in the
+[experiments overview](makani_sfno/docs/2026-12-14_experiments_overview/README.md), and the tests of long simulations
+and of unseen years are in [Study 11](makani_sfno/docs/2026-12-17-long-stability/README.md).
 
-- **Current best model:** the December model at epoch 40. It is a makani-SFNO training run from scratch for 40 epochs
-  on 4 Polaris nodes, with the dry-air correction in simulation only, the height fix built into training (the three
-  lowest Z3 levels computed from temperature, with zero loss weight), equal loss weights and all 105 inputs. Its run
-  directory is `ez_z3diag_4n_b32_e40_scratch_fp32_nf4_seed1`, and the checkpoint is `ckpt_mp0_v39.tar` (EMA weights).
-  Over 30-year simulations it beat the previous best model (dry-air constraint in training, height fix in simulation,
-  epoch 40) on 16 fields with none worse.
-- **In main:** the December-model code (#27), the finished ACE2 work (#28), the bprime probes (#30), all read-outs
-  (#26) and the CPU-only PBS handoff (#31).
-- **Second training runs with a new seed, 60 epochs:** job 8059773, which hides the four surface inputs, finished
-  training on 2026-12-15; job 8059774, the December model, waits on `capacity`. They test whether hiding the four surface inputs (TREFHT, RHREFHT, PSL, TMQ) is a real
-  improvement. That model was the best over 30 years, but formally "not better" by a 0.09-point margin on 6-hour
-  weather.
-- **Open questions:** see the overview's "Current Status".
+The current best model is still the December model at epoch 40. It is a makani-SFNO training run from scratch for 40
+epochs on 4 Polaris nodes, with the dry-air correction in simulation only, the height fix built into training (the
+three lowest Z3 levels computed from temperature, with zero loss weight), equal loss weights and all 105 inputs. Its
+run directory is `ez_z3diag_4n_b32_e40_scratch_fp32_nf4_seed1`, and the checkpoint is `ckpt_mp0_v39.tar` (EMA
+weights). Over 30-year simulations it beat the previous best model (dry-air constraint in training, height fix in
+simulation, epoch 40) on 16 fields with none worse. It stays because nothing measured since then replaces it. We
+trained one further run of each of the two candidate recipes to epoch 60 and scored both, and neither is a
+replacement, for the reasons in the next paragraph.
+
+Those second training runs (the December recipe, job 8059774, and the recipe with four surface variables hidden from
+the inputs, job 8059773) asked whether hiding 2-m temperature, 2-m humidity, sea-level pressure and column water
+vapour is a real improvement. We score a model by its climate error: how far its 2065–2074 climate is from E3SM's
+2015–2044 climate, in 8 simulations paired by start date, summarised as the median change over the 99 fields and the
+numbers of fields better, worse and not clearly different. The second December run at epoch 40 was 1.43 % worse than
+the December model (0 better, 20 worse, 79 no clear change; job 8089894), and that is the size of a change of seed
+alone. With the four variables hidden, the first run was 1.81 % better than the December model (22 / 6 / 71; job
+8090158). The second hidden run against the second December run, the comparison this log had called deciding, was
+0.79 % better at epoch 40 (13 / 2 / 84) and level at epoch 60 (−0.03 %; 7 / 5 / 87); against the December model
+itself it was level (−0.04 %; 6 / 6 / 87; job 8090363). The gain near the surface repeated: in the second runs at
+epoch 40 the error of 2-m temperature was 10.8 % lower, of 2-m humidity 12.6 % lower and of column water vapour 3.2 %
+lower, while sea-level pressure showed no clear change. A gain in the climate as a whole that is larger than a change
+of seed is therefore not established. The recorded verdict of the pre-registered rule stays `WORSE`: in the first
+run the 6-hour weather error of the mass fields was 3.09 % above the December model's, against a limit of 3 %, and
+that check has not been repeated for the second runs. Training on from epoch 40 to epoch 60 brought no clear gain in
+climate in either second run (December recipe +0.40 %, 3 / 0 / 96, job 8096300; four variables hidden +1.17 %,
+0 / 4 / 95). The paired comparisons of the second runs are in
+`runs/makani_eval/thirty_year_tests/seed2_pairs_2026-12-27/` (log `seed2_pairs_2026-12-27.job.log`); see the
+2026-12-24 and 2026-12-27 entries below.
+
+Long simulations are stable. All 8 simulations of the December model ran 100 years, to 2144 (job 8063331; statistics
+jobs 8067916 and 8068008). The annual global means stayed stable in 99 of 99 fields, and the error stayed stable in
+74 fields with the other 25 inconclusive and none drifting. Two fields left E3SM's year-to-year range for three years
+in some simulations, sea-level pressure in 5 of 8 and the north–south wind at level 4 in 6 of 8, so they are the ones
+to watch. This is the stability of a model whose prescribed ocean and sunlight repeat every year; it says nothing
+about a changing climate ([Study 11](makani_sfno/docs/2026-12-17-long-stability/README.md)).
+
+On years the model was not trained on, there is a generalization gap. The December model's 72-hour forecast error is
+38 % larger on 2048–2049 than on training years (overfitting tests, jobs 8068196–8068198, 8068200 and 8069460;
+forecast skill, job 8078433). In the second December run the ratio was 1.375 at epoch 40 and 1.415 at epoch 60,
+while the error on the unseen years themselves still fell (at day 3, 26 fields better and 1 worse, median −0.8 %;
+job 8096360,
+[`PREREG_epoch60.md`](makani_sfno/docs/2026-12-17-long-stability/PREREG_epoch60.md)). So the gap widens with training,
+but errors on unseen years do not rise. A second result matters more for the project goal: the air follows an altered
+ocean only about a third as much as it should. The slope of air temperature against an imposed change of sea-surface
+temperature is 0.32 to 0.34 where about 1 is expected, and warming the ocean by 2 K warms the 2-m air by 0.38 K (job
+8078472 and the overfitting tests). The model is therefore not usable for a changed climate as it stands. The cause
+is not established beyond the fact that the training ocean repeats every year.
+
+No model is ready for weather extremes. The extremes scorecard compares daily extremes in the 30-year simulations
+with E3SM's 2015–2044, as R, the error divided by E3SM's own sampling noise; the target is 1.5 or below (Table 1).
+Temperature, wind and pressure tails have about the right width in all five scorecards (tail-width index 0.96 to
+1.02). The rain tail is about 10 % too narrow in all five; its class is `OK` in one and `DAMPED` in four only because
+the bar is 0.90. The heaviest rain (the 99.9th percentile of daily rain) is 3.9 to 4.9 mm/day too weak. Hiding the
+four surface variables shortened hot spells towards E3SM's and made heavy rain worse, in both of its runs. In the
+second December run the changes from epoch 40 to epoch 60 in hot days and cold nights (−0.042 and −0.056 in ln R)
+are below the 0.09 margin of two seed-noise units, so they are not distinguishable from a change of seed. The first
+scorecard is written up in [`2026-12-22_december_extremes/`](makani_sfno/docs/2026-12-22_december_extremes/README.md).
+
+*Table 1. Extremes scorecards: R for four metrics (target 1.5 or below) and the tail-width index of daily rain with
+its class (`DAMPED` below 0.90). Source: `extremes/extremes.json` in each test folder under
+`runs/makani_eval/thirty_year_tests/`; the two job ids are the 30-year test and its scoring job.*
+
+| model (test folder, jobs) | hot days, 99.9th percentile | cold nights, 0.1th percentile | rain, 99.9th percentile | longest hot spell | rain tail-width index |
+|---|---|---|---|---|---|
+| December model (`E-eq-hooktrain-e40-extremes-1222`; 8083535, 8083586) | 3.13 | 2.26 | 1.80 | 7.62 | 0.907 (`OK`) |
+| second December run, epoch 40 (`E-eq-hooktrain-s2-e40-extremes-1224`; 8089894, 8090098) | 3.10 | 2.45 | 1.87 | 7.47 | 0.897 (`DAMPED`) |
+| second December run, epoch 60 (`E-eq-hooktrain-s2-e60-extremes-1227`; 8096300, 8096443) | 2.97 | 2.32 | 1.89 | 7.07 | 0.896 (`DAMPED`) |
+| four surface variables hidden, first run (`E-eq-hooktrain-sfcdiag-s1-e40-extremes-1224`; 8090158, 8090704) | 2.97 | 2.13 | 2.02 | 5.79 | 0.883 (`DAMPED`) |
+| four surface variables hidden, second run (`E-eq-hooktrain-sfcdiag-s2-e40-extremes-1224`; 8090363, 8090864) | 2.93 | 2.48 | 1.98 | 5.80 | 0.891 (`DAMPED`) |
+
+The spatial power spectra show where variability is missing (2026-12-26; jobs 8093686 and 8093714;
+[`2026-12-26_spectra_prereg.md`](makani_sfno/docs/2026-12-26_spectra_prereg.md); results in
+`runs/makani_eval/spectra_2026-12-26/score/`). A spherical-harmonic degree is a spatial scale: the higher the degree,
+the smaller the feature. Relative to E3SM, the rain variability of the first and second December runs is 0.88 and
+0.87 at degrees 10–39, 0.70 and 0.69 at degrees 40–59, and 0.49 and 0.48 at degrees 60–88. The loss starts near
+degree 20, so the network's cut-off at degree 60 is not its only cause. This is consistent with smoothing by the
+squared-error loss, but a spectrum shows where power is missing, not why. Winds drop sharply at degree 60, while
+surface pressure, sea-level pressure and most heights have too much power above it.
+
+One training run is queued. Job 8081428 trains a 2-member ensemble with the CRPS loss, which rewards the right
+spread as well as the right mean; it was still waiting in the `capacity` queue when last checked (2026-12-27 06:02
+UTC) and had not started. Its tests and thresholds are in the
+[CRPS plan](makani_sfno/docs/2026-12-20_crps_ensemble_plan.md). It addresses extremes, not the response to forcing,
+and the tools for two of its tests (T2, the match of spread to error, and T5, weather skill) do not exist yet. Pull
+requests #41 (overfitting tests and epoch 60), #42 (CRPS) and #43 (extremes scorecard) are open, and the spectra tool
+has no pull request yet. Merged into main by 2026-12-14 were the December-model code (#27), the finished ACE2 work
+(#28), the bprime probes (#30), all read-outs (#26) and the CPU-only PBS handoff (#31).
+
+Four things are still missing for the project goal. There are no E3SM runs under SRM perturbations: the training
+data are one control run whose ocean and sunlight repeat every year. The model has no input that carries the
+intervention. It has no physical response to forcing, as the ocean test above shows. And the interpolation test
+between SRM scenarios is pre-registered
+([`2026-12-22_srm_interpolation_test_prereg.md`](makani_sfno/docs/2026-12-22_srm_interpolation_test_prereg.md)) but
+cannot run until those data exist.
 
 ## Status at a Glance (historical, up to 2026-10-14)
 
@@ -61,11 +148,25 @@ The full, plain-language account of every 30-year makani experiment is
 
 ## Next actions
 
+*As of 2026-12-27:* what is queued and what is still missing for the project goal are in the last two paragraphs of
+"Current Status" above. The paragraph below was written on 2026-12-14 and is kept as written; the Open Questions it
+points to were also written then.
+
 `TODO.md` was emptied on 2026-12-14: its items were done or superseded. Next actions now live in the **Open
 Questions** of the experiments overview (`makani_sfno/docs/2026-12-14_experiments_overview/README.md`, "Current
 Status"). Record each new measurement in the log below.
 
-## In progress
+## In progress (historical, July–August 2026)
+
+*Note 2026-12-27:* the items in this section are not current work. They are kept as they were written in July and
+August 2026, during the bring-up of the models that are now archived; current work is in "Current Status" above.
+What became of them:
+- The Polaris bring-up pull request was merged on 2026-07-14 (#9, commit `9ec6c382`).
+- Pull requests #10 (profiling) and #11 (data prep) were closed as superseded by #12; see the entry further down
+  that begins "PRs #10 and #11 were CLOSED as superseded".
+- The long ai-rossby PanguPlasim training run named below as "Next" is not a current next step: the work moved to
+  makani-SFNO, and `physicsnemo_ai_rossby/` and `PanguWeather/` are archived (AGENTS.md, "Out of scope"; 2026-12-24
+  entry).
 
 - **ai-rossby PanguPlasim bring-up — ✅ ALL THREE HANDOFF-v2 STEPS GREEN (2026-08-05).**
   Branch `fix/tsoi-fill-270`. The smoke-scale pipeline is end-to-end proven: corrected
@@ -160,8 +261,103 @@ Status"). Record each new measurement in the log below.
   - **December recipe, seed 2, epoch 60 vs 40** (`makani_sfno/docs/2026-12-17-long-stability/PREREG_epoch60.md`;
     debug 8096300, 8096360, 8096443): day-3 gap 1.415 vs 1.375 (`LARGER`); unseen-year RMSE `STILL_IMPROVING`
     (day 3: 26 better, 1 worse); 30-year climate `NO_CLEAR_CHANGE` (median +0.40%, 3 / 0 / 96).
-  - Extremes R: hot days 3.10 -> 2.97, cold nights 2.45 -> 2.32, heavy rain 1.88 -> 1.89. One seed; December stays at
-    epoch 40.
+  - Extremes R: hot days 3.10 -> 2.97, cold nights 2.45 -> 2.32, heavy rain 1.87 -> 1.89 (1.87 corrected from 1.88
+    on 12-27: `extremes.json` gives 1.8749). One seed; December stays at epoch 40.
+  - **Correction 2026-12-27 to the reading of those extremes.** The pre-registration says that a difference below
+    0.09, twice the scorecard's seed-noise unit of 0.045, is not called a change. That unit is defined on ln R
+    (CRPS plan, T4a). In ln R the epoch-60 changes are −0.042 for hot days and −0.056 for cold nights, both below
+    0.09. The first readout applied 0.09 to R itself and called both "better". The rule stays as written; by it,
+    neither change is distinguishable from a change of seed.
+  - **The two second training runs compared with each other.** The 12-15 and 12-16 entries named this as the
+    deciding comparison, and until today each second run had been compared only with the December model. A CPU-only
+    debug job paired the stored 30-year results with the standard scorer (`PAIRS_OK`;
+    `runs/makani_eval/thirty_year_tests/seed2_pairs_2026-12-27/`, log `seed2_pairs_2026-12-27.job.log`). Each
+    result is the median change of the 2065–2074 climate error over 99 fields, with the fields better / worse / not
+    clearly different, from 8 paired simulations:
+    - four surface variables hidden against the December recipe, second runs, epoch 40: −0.79 % (13 / 2 / 84);
+    - the same at epoch 60: −0.03 % (7 / 5 / 87);
+    - four surface variables hidden, second run, epoch 60 against its own epoch 40: +1.17 % (0 / 4 / 95);
+    - check: the December recipe's second run, epoch 60 against epoch 40, reproduced job 8096300 (+0.40 %,
+      3 / 0 / 96).
+
+    In the second runs at epoch 40 the near-surface gain repeated: the error of 2-m temperature was 10.8 % lower,
+    of 2-m humidity 12.6 % lower and of column water vapour 3.2 % lower; sea-level pressure showed no clear change
+    (`hidden_vs_december_s2_e40/comparison_by_field.csv`). For scale, a change of seed alone moved the December
+    recipe by +1.43 % (12-24 entry). So the near-surface gain repeated, and a general gain larger than a change of
+    seed is not established. The recorded verdict of the pre-registered rule stays `WORSE` (first run: 6-hour
+    error of the mass fields 3.09 % above the December model's, limit 3 %); no 6-hour comparison of the second runs
+    exists. Longer training brought no clear gain in climate in either second run. The December model at epoch 40
+    stays the current best model.
+  - **Consistency audit of the documents.** Read-only auditors checked the December documents (this log, the
+    README, the overview, Study 11, the extremes, spectra and CRPS documents and the skills) against the raw result
+    files, and a second pass checked each finding: 115 findings, 109 confirmed
+    (`$MEMBER_ROOT/bench/consistency_1227/`). From it come the rewritten "Current Status" above, the three entries
+    below that had never been written (12-26, 12-25/26 and 12-24), the notes that "Next actions" and "In progress"
+    are historical, and the sentences starting "Update 2026-12-27:" in older entries. No pre-registered rule,
+    threshold, prediction or recorded label was changed.
+- **2026-12-26 (spatial power spectra of the December recipe's two training runs)** —
+  - We asked at which spatial scales the model's weather is too smooth, because the extremes scorecard had shown
+    heavy rain to be too weak. The rules were written first
+    ([`2026-12-26_spectra_prereg.md`](makani_sfno/docs/2026-12-26_spectra_prereg.md)); the tool is
+    `makani_sfno/thirty_year_test/spectra.py`. Jobs 8093686 (preparation) and 8093714 (run) ended `SPECTRA_TEST_OK`
+    with 8 of 8 simulations. A first preparation job, 8093664, stopped in its self-test before
+    any spectrum was computed. Results: `runs/makani_eval/spectra_2026-12-26/score/summary.md`.
+  - The measure is the model's transient power (the variance of day-to-day weather) divided by E3SM's, in bands of
+    spherical-harmonic degree; a higher degree is a smaller spatial scale. For rain the ratio in the first / second
+    training run of the December recipe is 0.88 / 0.87 at degrees 10–39, 0.70 / 0.69 at 40–59 and 0.49 / 0.48 at 60–88, class `BROAD` in
+    both. The ratio falls below 0.9 near degree 20 (22 / 20), so the network's cut-off at degree 60 is not the only
+    cause. This is consistent with smoothing by the squared-error loss; it does not prove it.
+  - Over the 99 fields the classes are 36 `BROAD`, 46 `FROM_40`, 16 `EXCESS` and 1 `SEEDS_DISAGREE`. Winds drop
+    sharply at degree 60; surface pressure, sea-level pressure and most heights have too much power above it.
+  - For test T3 of the CRPS plan, filled in from this run: the December recipe's median ratio is 0.404 and 0.400
+    in its two runs, D_dec = 0.911 and the seed noise u = 0.0886. A median near 0.40 is far below the rule's floor
+    of 0.7, so the floor is what binds in T3 (a). The rule itself is unchanged.
+  - The spectra tool is on branch `feat/spectra-tool` and has no pull request yet.
+- **2026-12-25 and 2026-12-26 (CRPS plan amended before job 8081428 started)** —
+  - The user approved two amendments to the tests of the CRPS ensemble run while job 8081428 was still queued and
+    had used no time. Three reviewers checked the first. The reason was that near-ties on T1 and T4a could not have
+    been interpreted, and that the 30-year tests alone do not show ensemble spread, spectra or weather skill. The
+    full list is in section 8 of the [CRPS plan](makani_sfno/docs/2026-12-20_crps_ensemble_plan.md).
+  - 12-25, T1 (the 30-year climate): the 2.65 % bar is unchanged, but its label is corrected. It is the difference
+    between the two training runs of the recipe with four surface variables hidden; the December recipe's own is
+    +1.43 %.
+  - 12-25, T4a (the three gated extremes): "each R no larger than the December model's" is replaced by thresholds
+    two seed-noise units below the mean of the December recipe's two runs. The unit is 0.045 in ln R. R must be
+    below 2.84 for hot days (99.9th percentile), 2.15 for cold nights (0.1th percentile) and 1.68 for heavy rain
+    (99.9th percentile).
+  - 12-25, adoption: passing T0, T1 and T4a now makes a candidate only. Adoption also needs T2 (spread against
+    error), T3 (spectra) and T5 (weather skill) run and passed. The tools for T2 and T5 do not exist yet.
+  - 12-26, T3 (a): "closer to 1 than the December model's" gained a seed-noise margin, fixed before any spectrum
+    existed. The spectra entry above gives the numbers that fill it in.
+  - The training config, the queued job and its frozen code tree were not changed.
+- **2026-12-24 (recorded 12-27: 30-year tests and extremes scorecards of the second training runs)** —
+  - We ran the standard 30-year test with the extremes scorecard on three more models at epoch 40, each compared
+    with the December model (its stored first-run result). All logs end `THIRTY_YEAR_TEST_OK` and
+    `EXTREMES_TEST_OK`, and no simulation was unstable. Results are in
+    `runs/makani_eval/thirty_year_tests/<test folder>/`.
+
+    *Table: change of the 2065–2074 climate error against the December model (median over 99 fields; fields better
+    / worse / no clear change), the scorecard's 22 metrics by class, and the tail-width index of daily rain.*
+
+    | model (test folder; jobs) | climate error | consistent / biased / poor | rain tail-width index |
+    |---|---|---|---|
+    | second December run (`E-eq-hooktrain-s2-e40-extremes-1224`; 8089894, 8090098) | +1.43 % (0 / 20 / 79) | 2 / 11 / 9 | 0.897, `DAMPED` |
+    | four surface variables hidden, first run (`E-eq-hooktrain-sfcdiag-s1-e40-extremes-1224`; 8090158, 8090704) | −1.81 % (22 / 6 / 71) | 2 / 13 / 7 | 0.883, `DAMPED` |
+    | four surface variables hidden, second run (`E-eq-hooktrain-sfcdiag-s2-e40-extremes-1224`; 8090363, 8090864) | −0.04 % (6 / 6 / 87) | 2 / 12 / 8 | 0.891, `DAMPED` |
+
+  - The second December run differs from the December model only in its random seed, so +1.43 % with 20 fields
+    worse is the size of a change of seed alone. The confidence intervals of the 30-year test cover start dates,
+    not training seeds.
+  - None of the three is ready for extremes, like the December model (2 / 13 / 7; rain tail-width index 0.907,
+    `OK`). Two readings of the 12-22 scorecard hold for the December model's training run only. The rain tail is
+    about 10 % too narrow in all four models; the December model sits just above the 0.90 bar and the other three
+    just below it. The mean bias of the longest hot spell is +0.83 days in the December model and −0.23, −0.57 and
+    −0.71 days in the three models of this entry, so its sign depends on the training run.
+  - The R values of the gated extremes are in Table 1 of "Current Status". With the four surface variables hidden,
+    hot spells are closer to E3SM's (R 5.79 and 5.80 against 7.62 and 7.47) and heavy rain is further from it
+    (R 2.02 and 1.98 against 1.80 and 1.87), in both training runs.
+  - On this day each second run had been compared only with the December model. The two second runs were compared
+    with each other on 12-27 (entry above).
 - **2026-12-24 (agent guidance restructured: AGENTS.md + skills)** — following ACE2 and NVIDIA Earth2Studio, all
   agent guidance is now in `AGENTS.md`; `CLAUDE.md` is `@AGENTS.md` plus the model policy and the Polaris shell
   rules. `AGENTS.md` is the user's draft, corrected against the repo (routes, PASS tokens, December e40). Four skills
@@ -175,12 +371,18 @@ Status"). Record each new measurement in the log below.
       the same forcing; it is never future-climate or forced-response skill.
   - **Verified fact:** the 7 forcing inputs are bit-identical in every year
     (`runs/makani_eval/longroll_2026-11-11/forcing_check.json`, O0). So "historical-forcing" and "frozen-2049"
-    rollouts differ only in their initial state.
+    rollouts differ only in their initial state. Update 2026-12-27: the checks compared 2015, 2048 and 2049 at all
+    1,460 frames (`forcing_check.json`) and 2045–2049 (the overfitting test's first step, `OVERFITTING_TRUTH_OK`);
+    2016–2044 were not compared, and are expected to match only because the E3SM run repeats one SST year.
   - **Read-only review of three proposed rare-event steps** (Fable, no compute):
     1. The forced-response audit is already answered by O4 (PINNED) and `2026-12-14_ez_mask_readout/gmbias`
-       (global offsets ≤ 1.3% of the error).
+       (global offsets ≤ 6.3% of the squared error in the seven fields checked, and ≤ 4.0% for the December
+       model, both maxima in the height at level 12; corrected 12-27 from "≤ 1.3%", which is the maximum of the
+       other six fields).
     2. 2015–2044 historical-forcing rollouts would duplicate existing runs, because the forcing is identical. The
-       real gaps are day-30+ memorization and a spatial-spectra tool.
+       real gaps are day-30+ memorization and a spatial-spectra tool. Update 2026-12-27: the spectra tool was
+       built and run on 12-26 (entry above); the `rare-event-audit` skill still lists the memorization check as not
+       built.
     3. Event-initialised 2045–2047 hindcasts are useful after a PREREG. They are a diagnostic for the CRPS outcome
        matrix, not its decider.
 - **2026-12-22 (SRM fit, extremes scorecard, SRM interpolation pre-registration)** —
@@ -245,7 +447,10 @@ Status"). Record each new measurement in the log below.
       - Siberian cold extremes up to 4 K too mild;
       - tropical hot spells too long (R 10-15).
     - Predictions: only "not ready" right. P1 half; P2-P5 wrong. The damped-tails premise behind the CRPS run does
-      not hold for this model.
+      not hold for this model. Update 2026-12-27: the write-up scores P3 as wrong for hot days and right for cold
+      nights, so it is half right like P1. The readings "the tail widths are right" and "tropical hot spells too
+      long" hold for this training run only: the rain tail is `DAMPED` in the four later scorecards, and the
+      global hot-spell bias has the other sign in them (12-24 entry and Table 1 of "Current Status").
     - The spell metrics' units printed as K/mm/day in the job's files are days; fixed in the code.
 - **2026-12-20/21 (CRPS ensemble training, from scratch)** —
   - The user chose item 3 of the improvement review, probabilistic training, and asked for it to be trained from
@@ -304,10 +509,12 @@ Status"). Record each new measurement in the log below.
       - T4a: R of TX q99.9, TN q0.1 and PR q99.9 each <= the December model's;
       - T4b: all three CONSISTENT (R <= 1.5) and tail index of TX, TN and PR in [0.9, 1.1].
     - The outcome matrix uses T4a and epoch 40.
+    - Update 2026-12-27: T4a, T3 (a) and the adoption rule above were amended on 12-25 and 12-26, before the run
+      started (entry above), and the T3 tool now exists (12-26 spectra entry).
 - **2026-12-20 (forecast skill, ocean input test, reviews: study 11)** —
   - **Forecast skill (8078433; pre-registration forecast_skill_2026-12-19/PREREG.md, sha256 ccc32ef3):**
     - All 9 checkpoints (December/SD e8/e20/e40, previous best e40, October picks e16/e15) are USEFUL (500 hPa height
-      ACC at day 5 0.86-0.91) and BEAT_BASELINES on 2048-49.
+      ACC at day 5 0.86-0.91) and BEATS_BASELINES on 2048-49.
     - December e40 vs previous best: no field differs at days 3/5 (RMSE or ACC); their day-3 gap is the SAME
       (-0.002 [-0.022, +0.015]).
     - The gap grows with epochs and is the same across recipes.
@@ -365,7 +572,9 @@ Status"). Record each new measurement in the log below.
     97, error stable in 67, none drifting. No field shows rising variance or autocorrelation. Onsets (3 years beyond 3 σ
     of E3SM's year-to-year spread) only in trendless fields that vary 2-4x more than E3SM: the level-4 north-south wind
     (December 6/8 runs, hidden-inputs 8/8, much earlier) and sea-level pressure (December 5/8). Stability does not stop
-    within 100 years; the lower stratosphere and sea-level pressure are the watch list.
+    within 100 years; the lower stratosphere and sea-level pressure are the watch list. Update 2026-12-27: with
+    the four surface variables hidden, two more fields had onsets, the temperature at levels 0 and 3, in 2 of 8
+    runs each (`runs/makani_eval/thirty_year_tests/stability_100yr_2026-12-16/summary.md`; Study 11, Table 4).
   - Hidden-inputs vs December, run by run: error drift 2 better / 1 worse / 96 no clear difference; |climate drift| 10 /
     3 / 86. Neither decides between the models (the seed spread is larger).
 
@@ -399,7 +608,12 @@ Status"). Record each new measurement in the log below.
     change since the 30-year decade: December +1.1% (60 yr), +1.0% (75), +0.6% (100); SD +2.4%, +2.1%, +1.5%. Neither
     drifts. SD vs December (8066874): -1.8% at 30 yr (22 better / 6 worse, reproducing the separate 30-year
     comparison), -1.1% at 60, -0.6% at 75, -1.3% at 100 (24 / 10). The seed-2 replicate showed a seed spread (+2.65%)
-    larger than this gap, so SD's advantage is not established; EZ seed-2 vs SD seed-2 decides it.
+    larger than this gap, so SD's advantage is not established; EZ seed-2 vs SD seed-2 decides it. Update
+    2026-12-27: that comparison was run on 12-27 (−0.79 % at epoch 40, 13 better / 2 worse; see the 12-27 entry).
+  - **Added 2026-12-27 (two verification runs of 12-16 that had no entry):** both tools were run again on main
+    after #34 was merged (`4d88ba9f`). The 30-year test (8067534) reproduced the December model's stored result
+    exactly (+0.00 %, 0 better, 0 worse, 99 no clear change; `runs/makani_eval/thirty_year_tests/verify_30yr/job.log`),
+    and a short simulation (8067531, 8 steps) ended `SIMULATION_OK` (`runs/makani_eval/simulations/verify_sim/job.log`).
   - **Left stale on purpose:** `ACE2_retrain/polaris/ace2_polaris_results.md` is generated and still says the module
     is broken; regenerating it would also pull in new CSV rows (do it in its own commit). `makani_port/PROGRESS.md`
     lists h5py 3.16.0 "(overlay)" in its rebuild recipe and `PANGU_POLARIS_PROFILING_PLAN.md` says the base conda torch
@@ -433,7 +647,9 @@ Status"). Record each new measurement in the log below.
     states written (518 MB). Restart test 8063451 (same settings into the same directory): attempt 2 kept the
     finished simulation and printed `SIMULATION_OK` in under a minute.
   - **Averaged (EMA) weights, for any run trained with EMA** (`"ema": {"enabled": true}` in `config.json`: 36 of
-    our 304 runs, every December-recipe run; the other 268 are benchmarks and scaling tests without it). Every epoch's
+    our 304 runs, every December-recipe run; the other 268 are benchmarks and scaling tests without it; corrected
+    12-27: 36 is the number of runs that hold an EMA checkpoint file, every completed December-recipe run among
+    them. The config setting is on in 168 of the 304; 131 of the other 132 kept no checkpoint at all). Every epoch's
     checkpoint holds them, and `best_ckpt_ema_mp0.tar` holds those of the epoch with the lowest validation loss. For
     the December model that is epoch 40: bit-for-bit what `extract_ema_ckpt.py` makes from `ckpt_mp0_v39.tar` (job
     8063333, `EMA_EXTRACT_MATCH`, 87 tensors). `submit_simulation.sh --epoch best` uses that file and names the epoch
@@ -455,6 +671,8 @@ Status"). Record each new measurement in the log below.
     (heights, lower winds and temperatures, surface pressure). A new seed alone moves the result more than SD's
     earlier gain over the December model (−1.8%), so that gain is not established; the confidence intervals cover
     start dates, not training seeds. EZ seed-2 (8059774) was moved to capacity and is the deciding comparison.
+    Update 2026-12-27: both second runs are trained and scored, and were compared with each other on 12-27 (12-24
+    and 12-27 entries).
 
 - **2026-12-15 (30-year test tool validated; fresh-training section; seed-2 state)** —
   - **`makani_sfno/thirty_year_test/` is verified.** The scorer check 8061462 reproduces the overview's row: the
@@ -593,11 +811,14 @@ Status"). Record each new measurement in the log below.
     Accepting that trade is the user's call.
 - **2026-12-14 (seed-2 / 60-epoch replicates of EZ and SD SUBMITTED)** — the user asked for these after the verdict
   below. They test whether SD's long-roll gain and its 6-h mass loss are seed noise.
-  - Same recipe from scratch, with SEED=2 and EPOCHS=60 (3 full T0=20 cosine cycles) and WALL 14 h (EZ e40 took 7h40m).
+  - Same recipe from scratch, with SEED=2 and EPOCHS=60 (3 warm-up epochs, two full 20-epoch cosine cycles and 17
+    of the third's 20 epochs; corrected 12-27 from "3 full T0=20 cosine cycles": the learning rate restarts at
+    epochs 24 and 44) and WALL 14 h (EZ e40 took 7h40m).
   - **SD on capacity 8059773** (`ezsd_z3diag_sfcmask_4n_b32_e60_..._seed2`, tree 5eac09e5).
   - **EZ on preemptable 8059774** (`ez_z3diag_4n_b32_e60_..._seed2`, tree a8f2c0f8).
   - Scripts: `submit_ez_seed2_e60.sh`, `submit_ezsd_seed2_e60.sh` (the seed-1 scripts are unchanged).
-  - **Both worktrees are frozen while the jobs are queued.**
+  - **Both worktrees are frozen while the jobs are queued.** Update 2026-12-27: both runs trained 60 of 60
+    epochs (12-15 and 12-16 entries); their tests are in the 12-24 and 12-27 entries.
   - The post-train exit hang is still unfixed. Check the last ckpt and `Total training time`, then offer `qdel`.
 - **2026-12-14 (EZ-fluxdiag / EZ-sfcdiag VERDICT: `EZ_READOUT_OK FLUXDIAG=WORSE SFCDIAG=WORSE`)** —
   - The last of the 6 rolls, sfcdiag-e15 8056319 (debug, 35 min, Exit 0), reported `SCAN_ARM_OK` 8/8 and `MASK_GATE_OK`.

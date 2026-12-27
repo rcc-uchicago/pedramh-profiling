@@ -42,6 +42,14 @@ With the height fix, the models became far more reproducible. The second run at 
 with a median change of +0.6%, and the repeated training changed a single field. The exception was the stratospheric
 wind, which still differed by about 29% between runs. Therefore the height fix also made our results repeatable.
 
+Two later pairs of training runs, both with the height fix built into training, show that this noise is not always
+so small (added 2026-12-27; study 10, Table 6). The second training run of the December recipe differed from the
+first on 20 fields, with a median change of +1.4%. The second run with the four surface variables hidden differed
+from its first on 42 fields, with a median change of +2.6%. Therefore a difference of 1–3% at the median between two
+single training runs is within what a new seed alone produces. The 95% intervals on these pages cover the 8 start
+dates, not the training seed, so they do not include this noise.
+
 ## What We Kept
 
-This set the noise margin we used in every later decision.
+This set the noise margin we used in the decisions of studies 7 to 10. It came from one pair of training runs of
+the November recipe at epoch 36; the two later pairs above are the measure to use for the December recipes.

@@ -27,10 +27,11 @@ real gap, and pre-register it (skill `prereg-experiment`).
 | question | existing result | inputs kept for re-analysis |
 |---|---|---|
 | Forced response (does the climate move with the ocean?) | Study 11 O4, `thirty_year_tests/overfitting_2026-12-16/summary.md`: +2 K SST gives +0.38 K TREFHT and +1.8% TMQ (December), so the model is PINNED | `overfitting_2026-12-16/truth/truth_annual_2045_2049.npy` (E3SM yearly maps, includes test years) |
-| Is a gain a global-mean shift or a pattern change? | `makani_sfno/docs/2026-12-14_ez_mask_readout/gmbias/results.txt`: global offsets explain ≤ 1.3% of the error | `longroll_2026-11-11/<arm>/annual/annual_<arm>NN.npy`: yearly maps of 30 yr × 99 fields, per member (monthly NetCDFs deleted) |
-| 30-yr tails (TX/TN/PR/WX/PN) | Extremes scorecard: `thirty_year_tests/E-eq-hooktrain-e40-extremes-1222/extremes/summary.md`; code `thirty_year_test/extremes.py` on branch `feat/extremes-scorecard` (PR #43) | E3SM 2015–2044 daily reference: `$MEMBER_ROOT/runs/makani_eval/extremes_ref/e3sm_2015_2044` |
+| Is a gain a global-mean shift or a pattern change? | `makani_sfno/docs/2026-12-14_ez_mask_readout/gmbias/results.txt`: in the seven fields checked, global offsets explain at most 6.3% of the squared error in any run (4.0% for the December model; both in the height at level 12, and at most 1.3% in the other six fields) | `longroll_2026-11-11/<arm>/annual/annual_<arm>NN.npy`: yearly maps of 30 yr × 99 fields, per member (monthly NetCDFs deleted) |
+| 30-yr tails (TX/TN/PR/WX/PN) | Extremes scorecard: `thirty_year_tests/E-eq-hooktrain-e40-extremes-1222/extremes/summary.md` (the December model). Four later scorecards, same file in each folder: `E-eq-hooktrain-s2-e40-extremes-1224` and `E-eq-hooktrain-s2-e60-extremes-1227` (the December recipe's second training run, epochs 40 and 60), `E-eq-hooktrain-sfcdiag-s1-e40-extremes-1224` and `E-eq-hooktrain-sfcdiag-s2-e40-extremes-1224` (four surface variables hidden, first and second runs). None is extremes-ready; code `thirty_year_test/extremes.py` on branch `feat/extremes-scorecard` (PR #43) | E3SM 2015–2044 daily reference: `$MEMBER_ROOT/runs/makani_eval/extremes_ref/e3sm_2015_2044` |
 | 1–10 day skill, train vs held-out gap | `thirty_year_tests/forecast_skill_2026-12-19/summary.md`; O1 in `overfitting_2026-12-16`; code `forecast_skill.py`, `overfitting.py` on branch `feat/overfitting-tests` (PR #41) | none kept beyond the scores |
 | QBO | `$MEMBER_ROOT/runs/makani_eval/bp16_hooked_2026-12-01/qbo_one.py` on the kept `longroll_2026-11-11/<arm>/monthly/zonal_*.npz` | yes |
+| Spatial power spectra (at which scales is power missing?) | `spectra_2026-12-26/score/summary.md`, both training runs of the December recipe: rain is `BROAD` (power is missing from about degree 20 up, not only above the network's cut-off at degree 60). Rules and read-out: `makani_sfno/docs/2026-12-26_spectra_prereg.md`; code `thirty_year_test/spectra.py` on branch `feat/spectra-tool` (no PR yet) | `spectra_2026-12-26/score/spectra_curves.npz`, `spectra.json` |
 | Ocean use (SST input test) | `thirty_year_tests/sst_ablation_2026-12-19/summary.md`; `sst_perturbed_rollout.py` on `feat/overfitting-tests` | — |
 
 Paths are under `$MEMBER_ROOT/runs/makani_eval/` unless they start with `makani_sfno/`.
@@ -40,8 +41,6 @@ Paths are under `$MEMBER_ROOT/runs/makani_eval/` unless they start with `makani_
 - **Memorization beyond day 10.** The `AGENTS.md` split contract requires day-30+ synoptic decorrelation from
   training dates before claiming tail or coupling skill from long rollouts. Not built. Cheapest route: extend the forecast-skill
   scoring to 15–60 day leads from its existing training-year and held-out start frames (one debug job).
-- **Spatial power spectra.** No tool yet. Feed it `simulate/submit_simulation.sh --save-every N` snapshots of 2045-start
-  runs, compared with E3SM 2015–2044 snapshots.
 - **Event-initialised extreme hindcasts on 2045–2047.** Allowed by the split contract. Steps:
   1. Pick the events from E3SM truth only (no scan of 2045–2047 daily maxima exists yet).
   2. Use leads of 1–10 days, through `submit_simulation.sh --start <date> --steps N --save-every 1` or the
