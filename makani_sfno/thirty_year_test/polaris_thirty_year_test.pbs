@@ -34,6 +34,11 @@
 #   HORIZONS     (long tests) the horizons to report, in years, separated by colons (default 30:60:75:100)
 #   SST_OFFSET_K (optional) kelvin added to the sea-surface temperature over open ocean, a test of the response to
 #                the forcing (sst_perturbed_rollout.py); empty = the real forcing, as in every other test
+#   SEED_BASE    (models trained with input noise) simulation i draws its noise from seed SEED_BASE + i, the smoke from
+#                SEED_BASE + 8 (default 1000). Ignored for a deterministic model, which gets no seed.
+#   EXTREMES     1 = also write each simulation's daily fields to rollout/daily/<NAME>NN_daily.nc (about 14 GB each)
+#                for the extremes scorecard, which polaris_extremes_score.pbs runs afterwards (default 0). The other
+#                outputs do not change.
 #
 # Steps and their success lines:
 #   self-test of the scorer                                   THIRTY_YEAR_SELFTEST_OK
@@ -105,10 +110,23 @@ fi
 FLAGS=(--dry-air-fix "${DRY_AIR}")
 [ "${HEIGHT_FIX}" = off ] || FLAGS+=(--z3-hypso-levels "${HEIGHT_FIX//:/,}")
 
+# A model trained with input noise (config.json's input_noise) is an ensemble: every simulation needs its own noise seed,
+# or all 8 would draw the same noise. climate_rollout.py refuses such a model without --member-seed and a deterministic
+# model with one, so the seed is passed only when the config has input_noise. The seed depends only on the simulation's
+# index, so a restarted attempt draws the same noise.
+SEED_BASE="${SEED_BASE:-1000}"
+[[ "${SEED_BASE}" =~ ^[0-9]+$ ]] || { echo "ERROR THIRTY_YEAR_SEED_BASE: ${SEED_BASE} (a whole number)"; exit 2; }
+EXTREMES="${EXTREMES:-0}"
+[[ "${EXTREMES}" =~ ^[01]$ ]] || { echo "ERROR THIRTY_YEAR_EXTREMES: ${EXTREMES} (0 or 1)"; exit 2; }
+NOISE=$("${PY}" -c'import json, sys; print(1 if json.load(open(sys.argv[1])).get("input_noise") else 0)' \
+            "${RUN_DIR}/config.json") || { echo "ERROR THIRTY_YEAR_CONFIG: cannot read ${RUN_DIR}/config.json"; exit 2; }
+
 echo "=== thirty_year_test ${NAME}: $(date -Iseconds) host=$(hostname) PBS_JOBID=${PBS_JOBID} sha=${SHA} ==="
 echo "run=${RUN_DIR}  ckpt=${CKPT}  ema=${EXTRACT_EMA}  height_fix=${HEIGHT_FIX}  dry_air=${DRY_AIR}  dates=${DATES}"
 echo "out=${OUT}  compare_to=${COMPARE_TO}  python=${SFNO_VENV}  user=${USER}"
 echo "years=2045-${END_YEAR}  attempt=$(wc -l < "${OUT}/attempts.txt")$([ "${END_YEAR}" -gt 2074 ] && echo "  horizons=${HORIZONS}")$([ -n "${SST_OFFSET_K}" ] && echo "  sst_offset_k=${SST_OFFSET_K}")"
+[ "${NOISE}" = 1 ] && echo "input noise: member seeds ${SEED_BASE}-$((SEED_BASE + 7)), smoke $((SEED_BASE + 8))"
+[ "${EXTREMES}" = 1 ] && echo "extremes: daily fields to ${ROLL}/daily"
 lfs quota -p 11644 /lus/eagle 2>/dev/null | awk 'NR == 3 {printf "eagle project quota: %.2f of %.2f TB used\n", $2 / 1e9, $3 / 1e9}'
 
 # --- self-test of the scorer, before any GPU time is spent ---
@@ -143,10 +161,12 @@ for ((i = 0; i < 8; i++)); do
     if [ "${scored}" = 1 ]; then
         continue
     elif grep -qE '^CLIMATE_ROLLOUT_(OK|TRUNCATED)' "${ROLL}/member_${tag}.log" 2>/dev/null \
-            && [ -f "${ROLL}/member_${tag}.nc" ]; then
+            && [ -f "${ROLL}/member_${tag}.nc" ] \
+            && { [ "${EXTREMES}" = 0 ] || [ -f "${ROLL}/daily/${tag}_daily.nc" ]; }; then
         echo "kept ${tag} from an earlier attempt"
     else
-        rm -rf "${ROLL}/member_${tag}.nc" "${ROLL}/member_${tag}.log" "${ROLL}/years/${tag}"
+        rm -rf "${ROLL}/member_${tag}.nc" "${ROLL}/member_${tag}.log" "${ROLL}/years/${tag}" \
+               "${ROLL}/daily/${tag}_daily.nc" "${ROLL}/daily/${tag}_daily.nc.partial"
         TODO+=("${i}")
     fi
 done
@@ -162,11 +182,15 @@ if [ "${EXTRACT_EMA}" = 1 ] && [ "${#TODO[@]}" -gt 0 ]; then
     echo "averaged weights: $(grep -oE 'epoch=[0-9]+ iters=[0-9]+' "${LOGS}/ema_extract.log" | head -1) ($(el))"
 fi
 
-rollout() {  # name gpu start_year start_frame n_steps score_year out log
+rollout() {  # name gpu start_year start_frame n_steps score_year out log seed
+    local seed=() daily=()
+    [ "${NOISE}" = 1 ] && seed=(--member-seed "$9")
+    [ "${EXTREMES}" = 1 ] && daily=(--daily-out "$(dirname "$7")/daily/$1_daily.nc")
     CUDA_VISIBLE_DEVICES="$2" "${PY}" -m torch.distributed.run --standalone --nproc_per_node=1 \
         "${ROLLOUT_PY}" --run-dir "${RUN_DIR}" --ckpt "${WEIGHTS}" \
         --start "$3" "$4" --n-steps "$5" --score-start "$6" 0 --member-id "$1" --chunk-len "${CHUNK_LEN}" \
-        --snapshot-every 0 --years-dir "${ROLL}/years/$1" --out "$7" --git-sha "${SHA}" "${FLAGS[@]}" > "$8" 2>&1
+        --snapshot-every 0 --years-dir "${ROLL}/years/$1" --out "$7" --git-sha "${SHA}" "${FLAGS[@]}" "${seed[@]}" \
+        "${daily[@]}" > "$8" 2>&1
 }
 
 # --- a short simulation across the 2049 -> 2050 repeat, to fail in minutes rather than in an hour ---
@@ -174,12 +198,26 @@ rollout() {  # name gpu start_year start_frame n_steps score_year out log
 if [ "${#TODO[@]}" -gt 0 ]; then
     rm -rf "${ROLL}/smoke" "${ROLL}/years/SMOKE"
     mkdir -p "${ROLL}/smoke"
-    rollout SMOKE 0 2049 1400 200 2050 "${ROLL}/smoke/member_SMOKE.nc" "${LOGS}/smoke.log"
+    rollout SMOKE 0 2049 1400 200 2050 "${ROLL}/smoke/member_SMOKE.nc" "${LOGS}/smoke.log" $((SEED_BASE + 8))
     if grep -q '^CLIMATE_ROLLOUT_OK' "${LOGS}/smoke.log" && grep -q '^LONGROLL_PERPETUAL' "${LOGS}/smoke.log" \
             && { [ -z "${SST_OFFSET_K}" ] || grep -q '^SST_PERTURB ' "${LOGS}/smoke.log"; }; then
         [ -n "${SST_OFFSET_K}" ] && grep -E '^SST_PERTURB ' "${LOGS}/smoke.log" | head -1
         echo "smoke: $(grep -oE 'dry_air_fix=[01]' "${LOGS}/smoke.log" | head -1)" \
              "$(grep -E '^Z3_HYPSO' "${LOGS}/smoke.log" | sed -E 's/ lev_hpa=.*//' || true) ($(el))"
+        if [ "${EXTREMES}" = 1 ]; then
+            # 200 steps from 2049 frame 1400, scored from 2050: 140 scored frames = 35 whole days.
+            "${CPU[@]}" "${PY}" "${TT}/extremes.py" --check-daily "${ROLL}/smoke/daily/SMOKE_daily.nc" \
+                --expect-days 35 > "${LOGS}/smoke_daily.log" 2>&1
+            "${PY}" "${TT}/extremes.py" --selftest > "${LOGS}/extremes_selftest.log" 2>&1
+            ed=$(grep -E '^(EXTREMES_DAILY_OK|ERROR)' "${LOGS}/smoke_daily.log" | tail -1)
+            es=$(grep -E '^(EXTREMES_SELFTEST_OK|ERROR)' "${LOGS}/extremes_selftest.log" | tail -1)
+            echo "extremes smoke: ${ed:-no token}; self-test: ${es:-no token}"
+            if [[ "${ed}" != EXTREMES_DAILY_OK* || "${es}" != EXTREMES_SELFTEST_OK* ]]; then
+                echo "ERROR THIRTY_YEAR_EXTREMES_SMOKE (see ${LOGS}/smoke_daily.log, ${LOGS}/extremes_selftest.log)"
+                tail -5 "${LOGS}/smoke_daily.log" "${LOGS}/extremes_selftest.log"
+                exit 1
+            fi
+        fi
         rm -rf "${ROLL}/smoke" "${ROLL}/years/SMOKE"
     else
         echo "ERROR THIRTY_YEAR_SMOKE (see ${LOGS}/smoke.log)"
@@ -195,9 +233,10 @@ for i in "${TODO[@]}"; do
     f=${FRAMES[$i]}
     n=$(( (FPY - f) + FPY * (END_YEAR - y) - 1 ))
     tag="${NAME}$(printf '%02d' "${i}")"
-    rollout "${tag}" $((i % 4)) "${y}" "${f}" "${n}" 2045 "${ROLL}/member_${tag}.nc" "${ROLL}/member_${tag}.log" &
+    rollout "${tag}" $((i % 4)) "${y}" "${f}" "${n}" 2045 "${ROLL}/member_${tag}.nc" "${ROLL}/member_${tag}.log" \
+        $((SEED_BASE + i)) &
     PIDS[$tag]=$!
-    echo "started ${tag}: ${y} frame ${f}, ${n} steps, GPU $((i % 4))"
+    echo "started ${tag}: ${y} frame ${f}, ${n} steps, GPU $((i % 4))$([ "${NOISE}" = 1 ] && echo ", seed $((SEED_BASE + i))")"
 done
 ok=1
 for tag in $(printf '%s\n' "${!PIDS[@]}" | sort); do
@@ -212,6 +251,18 @@ done
 [ "${EXTRACT_EMA}" = 1 ] && [ "${#TODO[@]}" -gt 0 ] && rm -f "${WEIGHTS}"
 rm -rf "${ROLL}/years"
 [ "${ok}" -eq 1 ] || { echo "ERROR THIRTY_YEAR_RUNS"; exit 1; }
+if [ "${EXTREMES}" = 1 ] && [ "${scored}" = 0 ]; then
+    # Every simulation's daily file: complete, one value per day of 2045..END_YEAR, all finite. A truncated simulation
+    # is reported here; the scorer leaves it out.
+    nd=$((365 * (END_YEAR - 2044)))
+    for ((i = 0; i < 8; i++)); do
+        tag="${NAME}$(printf '%02d' "${i}")"
+        "${CPU[@]}" "${PY}" "${TT}/extremes.py" --check-daily "${ROLL}/daily/${tag}_daily.nc" --expect-days "${nd}" \
+            2>&1 | grep -E '^(EXTREMES_DAILY_OK|ERROR)' | tail -1 &
+    done
+    wait
+    echo "EXTREMES_DAILY_READY dir=${ROLL}/daily ($(el))"
+fi
 
 # --- yearly maps and results.json ---
 if [ "${scored}" = 0 ]; then

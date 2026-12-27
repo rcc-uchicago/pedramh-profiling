@@ -74,6 +74,10 @@ class DryAirFix:
     ``inp_z``  ``(B, C_in, H, W)``: the step's input state, z-space; channel order
                starts with the state channels.
     ``pred_z`` ``(B, C_out, H, W)``: the prediction, z-space, state channels first.
+
+    Each batch row is corrected by its own global mean (``_gm_dry`` returns ``(B,)``), so
+    ensemble members folded into the batch dimension never share a correction. Row ``b`` of
+    ``inp_z`` must be the input of row ``b`` of ``pred_z``.
     """
 
     def __init__(self, *, channel_names, global_means, global_stds, nlat: int,

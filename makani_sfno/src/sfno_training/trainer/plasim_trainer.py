@@ -33,6 +33,7 @@ See docs/sfno_training_implementation_plan.md §6 for the full spec.
 from __future__ import annotations
 
 import contextlib
+import functools
 import logging
 import inspect
 import os
@@ -125,6 +126,8 @@ def _apply_loss_zero_channels(loss_obj, params) -> Optional[list]:
         return None
     chn = list(params.channel_names)
     cw = loss_obj.channel_weights
+    if len(getattr(loss_obj, "loss_fn", ())) > 1:
+        return _apply_loss_zero_channels_per_term(loss_obj, names, chn)
     if cw.dim() != 2 or cw.shape[0] != 1 or cw.shape[1] != len(chn):
         raise ValueError(f"LOSS_ZERO_CHANNELS: channel_weights {tuple(cw.shape)} is not one loss term over "
                          f"{len(chn)} channels")
@@ -139,6 +142,181 @@ def _apply_loss_zero_channels(loss_obj, params) -> Optional[list]:
     logger.info("loss_zero_channels=%s: loss weight 0; the other %d channels keep %.8g", list(names),
                 len(chn) - len(idx), float(cw[0, [i for i in range(len(chn)) if i not in idx][0]]))
     return idx
+
+
+def _loss_term_widths(loss_obj) -> list:
+    """Width of each loss term's block in ``loss_obj.channel_weights`` (makani loss.py concatenates one block per
+    term, ``loss_fn.n_channels`` wide). Raises if the blocks do not add up to the buffer."""
+    widths = [int(lfn.n_channels) for lfn in loss_obj.loss_fn]
+    if sum(widths) != loss_obj.channel_weights.shape[-1]:
+        raise ValueError(f"LOSS_TERMS: term widths {widths} do not add up to channel_weights "
+                         f"{tuple(loss_obj.channel_weights.shape)}")
+    return widths
+
+
+def _apply_loss_zero_channels_per_term(loss_obj, names, chn) -> list:
+    """``loss_zero_channels`` for several loss terms (e.g. ensemble_crps + ensemble_spectral_crps): zero those channels
+    in EVERY term's block, each block keeping its own constant weight for the other channels. Same rules as the one-term
+    case: every term spans exactly ``channel_names`` and has constant weights, else refuse. Before this path existed a
+    multi-term loss here was refused, so nothing that ran before changes."""
+    _patch_spectral_loss_n_channels()   # the widths below read n_channels
+    cw = loss_obj.channel_weights
+    if cw.dim() != 2 or cw.shape[0] != 1:
+        raise ValueError(f"LOSS_ZERO_CHANNELS: channel_weights {tuple(cw.shape)} is not one row")
+    for k, lfn in enumerate(loss_obj.loss_fn):
+        if list(getattr(lfn, "channel_names", [])) != chn or int(lfn.n_channels) != len(chn):
+            raise ValueError(f"LOSS_ZERO_CHANNELS: loss term {k} ({type(lfn).__name__}) does not span channel_names "
+                             "one weight per channel")
+    missing = [n for n in names if n not in chn]
+    if missing:
+        raise ValueError(f"LOSS_ZERO_CHANNELS: {missing} not in channel_names")
+    idx = [chn.index(n) for n in names]
+    widths = _loss_term_widths(loss_obj)
+    with torch.no_grad():
+        offset = 0
+        for k, width in enumerate(widths):
+            block = cw[0, offset:offset + width]
+            if not torch.equal(block, torch.full_like(block, block[0].item())):
+                raise ValueError(f"LOSS_ZERO_CHANNELS: loss term {k} needs constant channel weights; refusing to zero "
+                                 "within another scheme")
+            block[idx] = 0.0
+            offset += width
+    logger.info("loss_zero_channels=%s: loss weight 0 in each of %d loss terms; the other %d channels keep their "
+                "term's weight", list(names), len(widths), len(chn) - len(idx))
+    return idx
+
+
+def _realign_multistep_loss_terms(loss_obj, losses_cfg) -> Optional[list]:
+    """Make a multi-term multistep loss weight each term's values by that term's own weights. Returns the per-term
+    scale factors it moved out of the weight buffer, or ``None`` when nothing needed changing.
+
+    makani ``LossHandler.forward`` (loss.py) concatenates the term outputs term-major,
+    ``[term0 step0..stepN | term1 step0..stepN]``, but tiles the channel weights step-major,
+    ``torch.tile(channel_weights, (1, n_future + 1))`` = ``[term0 term1 | term0 term1 | ...]``, and repeats the multistep
+    weight per ``sum(term widths)``. With ``n_future`` 4 and the recipe's ``relative_weight`` on the spectral term,
+    term 0's steps 1 and 3 would get the spectral weight and term 1's steps 0, 2 and 4 the grid weight.
+
+    The layouts agree when every term's block is the same, so: each block is divided by its term's ``relative_weight``
+    (loss.py multiplies it in last), the results must agree (to 1e-6; else refuse), every block is set to term 0's base
+    block, and a forward hook multiplies each term's output by its ``relative_weight``. The loss is then
+    ``sum_t r_t sum_s sum_c w[c] m[s] L_t[s, c]``, what the yaml says. Per-channel weights that differ between terms or a
+    non-uniform multistep weight cannot be fixed this way and are refused."""
+    lfns = list(getattr(loss_obj, "loss_fn", ()))
+    if len(lfns) < 2 or int(loss_obj.n_future) == 0:
+        return None
+    if len(losses_cfg) != len(lfns):
+        raise ValueError(f"LOSS_TERMS: {len(losses_cfg)} configured losses but {len(lfns)} loss terms")
+    msw = loss_obj.multistep_weight
+    if not torch.equal(msw, torch.full_like(msw, msw.flatten()[0].item())):
+        raise ValueError("LOSS_TERM_WEIGHTS_MISALIGNED: with several loss terms makani repeats the multistep weight per "
+                         "sum(term widths), not per term; use multistep weight_type constant")
+    widths = _loss_term_widths(loss_obj)
+    if len(set(widths)) != 1:
+        raise ValueError(f"LOSS_TERM_WEIGHTS_MISALIGNED: loss terms of different widths {widths}")
+    rel = [float(cfg.get("relative_weight", 1.0)) for cfg in losses_cfg]
+    if any(r <= 0.0 for r in rel):
+        raise ValueError(f"LOSS_TERM_WEIGHTS_MISALIGNED: relative_weight must be > 0, got {rel}")
+    cw = loss_obj.channel_weights
+    blocks = torch.split(cw[0], widths)
+    base = blocks[0] / rel[0]
+    for k, (block, r) in enumerate(zip(blocks, rel)):
+        if not torch.allclose(block / r, base, rtol=1e-6, atol=0.0):
+            raise ValueError(f"LOSS_TERM_WEIGHTS_MISALIGNED: loss term {k}'s channel weights are not term 0's times "
+                             "its relative_weight; makani's multistep tiling cannot weight them per term")
+    with torch.no_grad():
+        for k in range(len(widths)):
+            cw[0, k * widths[0]:(k + 1) * widths[0]] = base
+    for lfn, r in zip(lfns, rel):
+        if r != 1.0:
+            lfn.register_forward_hook(lambda _m, _a, out, _r=r: out * _r)
+    logger.info("LOSS_TERMS_REALIGNED terms=%d relative_weights=%s: one weight block per term, relative weight applied "
+                "to each term's output (makani tiles the weights step-major)", len(lfns), rel)
+    return rel
+
+
+def _patch_spectral_loss_n_channels() -> bool:
+    """makani c9704308 ``SpectralBaseLoss.n_channels`` returns ``len(self.n_channels)`` (base_loss.py), which recurses
+    forever. ``LossHandler.forward`` reads it on every call with ``n_future > 0``, so ``ensemble_spectral_crps`` dies with
+    a RecursionError on the first multistep step. Rebind it to one value per channel (what ``SpectralCRPSLoss`` returns,
+    ``(B, C)``), only if the installed source still has the bug. Returns whether it patched."""
+    from makani.utils.losses import base_loss
+
+    cls = base_loss.SpectralBaseLoss
+    prop = cls.__dict__.get("n_channels")
+    if not isinstance(prop, property):
+        return False
+    try:
+        src = inspect.getsource(prop.fget)
+    except (OSError, TypeError):
+        return False
+    if "len(self.n_channels)" not in src:
+        return False
+    cls.n_channels = property(lambda self: len(self.channel_names))
+    logger.info("SPECTRAL_LOSS_N_CHANNELS_PATCHED: makani SpectralBaseLoss.n_channels -> len(channel_names)")
+    return True
+
+
+def _unwrap_model(model):
+    """The module inside DDP / torch.compile wrappers."""
+    while hasattr(model, "module") or hasattr(model, "_orig_mod"):
+        model = getattr(model, "module", None) or getattr(model, "_orig_mod")
+    return model
+
+
+def _load_ensemble_warm_start(model, path: str, n_noise_chan: int, use_ema: bool = True) -> dict:
+    """``warm_start_ensemble_from``: load a deterministic checkpoint's weights into the (ensemble) model.
+
+    Reads ``model_state`` from the legacy checkpoint at ``path``; with ``use_ema`` and an ``ema_state`` in the file, the
+    EMA shadow replaces each trainable parameter it covers (``models.warmstart.ema_model_state``, the substitution
+    ``EMAModel.export_model_state`` makes). If the model has more input channels than the source (concatenated noise
+    channels, ``n_noise_chan``), the input layers are widened with zero weights (``models.warmstart``
+    ``expand_input_channels``, checked by its ``check_expansion``), so the model computes exactly the source model
+    whatever the noise. Every shape must then match and every key be present; the only
+    keys allowed to be missing are a learnable noise's own parameters (``preprocessor.input_noise.*``), which keep their
+    init. Weights only: the caller's optimizer and scheduler stay fresh. Model parallelism is not supported."""
+    if comm.get_size("model") > 1:
+        raise NotImplementedError("WARM_START_ENSEMBLE: model parallelism is not supported; load with model size 1")
+    fname = path.format(mp_rank=0) if "{mp_rank}" in path else path
+    ckpt = torch.load(fname, map_location="cpu", weights_only=False)
+    state = OrderedDict(ckpt["model_state"])
+    for prefix in ("module.", "_orig_mod."):
+        torch.nn.modules.utils.consume_prefix_in_state_dict_if_present(state, prefix)
+    from sfno_training.models.warmstart import check_expansion, ema_model_state, expand_input_channels
+
+    ema_state = ckpt.get("ema_state") if use_ema else None
+    if ema_state is not None:
+        state = ema_model_state(state, ema_state)
+    del ckpt
+
+    target_model = _unwrap_model(model)
+    target = target_model.state_dict()
+
+    def _mismatched(sd):
+        return [k for k in target if k in sd and tuple(sd[k].shape) != tuple(target[k].shape)]
+
+    expanded = 0
+    bad = _mismatched(state)
+    if bad:
+        if n_noise_chan <= 0:
+            raise RuntimeError(f"WARM_START_ENSEMBLE: shapes differ for {bad[:4]} and the config adds no noise channels")
+        source = state
+        state = expand_input_channels(source, n_noise_chan)
+        problems = check_expansion(source, state, n_noise_chan)
+        if problems:
+            raise RuntimeError(f"WARM_START_ENSEMBLE: expansion not exact: {problems[:4]}")
+        expanded = n_noise_chan
+        bad = _mismatched(state)
+        if bad:
+            raise RuntimeError(f"WARM_START_ENSEMBLE: after adding {n_noise_chan} input channels, shapes still differ "
+                               f"for {[(k, tuple(state[k].shape), tuple(target[k].shape)) for k in bad[:4]]}")
+    missing = [k for k in target if k not in state]
+    unexpected = [k for k in state if k not in target]
+    if unexpected or [k for k in missing if not k.startswith("preprocessor.input_noise.")]:
+        raise RuntimeError(f"WARM_START_ENSEMBLE: missing keys {missing[:6]}, unexpected keys {unexpected[:6]}")
+    with torch.no_grad():
+        target_model.load_state_dict(state, strict=False)
+    return {"path": fname, "ema": ema_state is not None, "expanded_input_channels": expanded,
+            "n_tensors": len(state), "kept_init": missing}
 
 
 # cuda_graphs: eager steps before the capture (cuFFT plans, cuBLAS handles and DDP's bucket rebuild happen on them).
@@ -664,6 +842,23 @@ class PlasimTrainer(Trainer):
                     pretrained_ckpt,
                 )
 
+        # Opt-in ``warm_start_ensemble_from`` (unset: nothing runs): a deterministic checkpoint's weights, its EMA shadow
+        # by default (``warm_start_ensemble_ema: false`` takes the raw weights), widened with zero-weight noise input
+        # channels when the config concatenates noise. Same slot and rules as the warm start above: after the model
+        # exists, before the EMA seeds from it, fresh optimizer and scheduler, skipped on resume.
+        warm_ens = self.params.get("warm_start_ensemble_from", None) if self.params is not None else None
+        if (not self.params.resuming) and warm_ens:
+            if pretrained_ckpt or self.params.get("pretrained", False):
+                raise ValueError("WARM_START_ENSEMBLE: set warm_start_ensemble_from OR pretrained_checkpoint_path, "
+                                 "not both")
+            info = _load_ensemble_warm_start(
+                self.model, str(warm_ens), int(self.params.get("n_noise_chan", 0) or 0),
+                use_ema=bool(self.params.get("warm_start_ensemble_ema", True)))
+            if getattr(self, "log_to_screen", False):
+                logger.info("WARM_START_ENSEMBLE_OK path=%s ema=%d expanded_input_channels=%d tensors=%d kept_init=%s; "
+                            "optimizer/scheduler/counters fresh", info["path"], int(info["ema"]),
+                            info["expanded_input_channels"], info["n_tensors"], info["kept_init"] or "none")
+
         # ---- EMA setup (plan §7.2(a)) ----
         ema_cfg = self.params.get("ema", {}) or {} if self.params is not None else {}
         self.ema_enabled = bool(ema_cfg.get("enabled", False))
@@ -1058,10 +1253,22 @@ class PlasimTrainer(Trainer):
             len(vals), sum(vals), min(vals), max(vals),
             names[top] if top < len(names) else top, sha,
         )
+        record = {"channel_names": names, "weights": vals, "sha256_f32": sha}
+        # Several loss terms (the ensemble recipe): "weights" is one block per term, in this order.
+        terms = list(getattr(loss_obj, "loss_fn", ()))
+        if len(terms) > 1:
+            record["loss_terms"] = [str(cfg.get("type")) for cfg in (self.params.get("losses", None) or [])]
+            record["loss_term_classes"] = [type(t).__name__ for t in terms]
+            logging.info("LOSS_CHANNEL_WEIGHTS terms=%d (%s): one block of weights per term, as makani built them",
+                         len(terms), ",".join(record["loss_terms"]))
         out_dir = self.params.get("experiment_dir", None)
         if out_dir:
             with open(os.path.join(out_dir, "loss_channel_weights.json"), "w") as f:
-                json.dump({"channel_names": names, "weights": vals, "sha256_f32": sha}, f, indent=1)
+                json.dump(record, f, indent=1)
+
+    def _probabilistic_metric_var_names(self, metric_var_names) -> list:
+        """Channels for the CRPS / spread / spread-skill-ratio handles: none without an ensemble dimension."""
+        return []
 
     def _rebuild_metrics_for_dataset_channels(self) -> None:
         """Replace stock's empty ``MetricsHandler`` with one on our channels."""
@@ -1092,10 +1299,11 @@ class PlasimTrainer(Trainer):
             rmse_var_names=metric_var_names,
             acc_var_names=metric_var_names,
             # Probabilistic metrics need an ensemble dimension the deterministic
-            # trainer does not have — left empty exactly as stock does.
-            crps_var_names=[],
-            spread_var_names=[],
-            ssr_var_names=[],
+            # trainer does not have — left empty exactly as stock does
+            # (PlasimEnsembleTrainer returns the channels here).
+            crps_var_names=self._probabilistic_metric_var_names(metric_var_names),
+            spread_var_names=self._probabilistic_metric_var_names(metric_var_names),
+            ssr_var_names=self._probabilistic_metric_var_names(metric_var_names),
         )
         self.metrics.initialize_buffers()
 
@@ -1171,18 +1379,20 @@ class PlasimTrainer(Trainer):
             "PlasimTrainer requires add_zenith=False — solar insolation is "
             "already in /forcing[rsdt]"
         )
-        # input_noise: only concatenate-mode breaks the 58-channel contract
-        # (driver.py:194-198 adds n_channels to N_dynamic_channels). perturb-
-        # mode adds noise in place via preprocessor._append_channels (line
-        # 255-258) and leaves n_noise_chan=0, so the channel-count math
-        # stays correct. Used by group-recipe clones that match upstream's
-        # epsilon_factor=0.05 input perturbation.
+        # input_noise: perturb-mode adds noise in place via
+        # preprocessor._append_channels (line 255-258) and leaves n_noise_chan=0;
+        # used by group-recipe clones that match upstream's epsilon_factor=0.05
+        # input perturbation. concatenate-mode (the ensemble/CRPS recipe)
+        # appends input_noise.n_channels noise fields AFTER the forcing
+        # channels (_append_channels cats them onto the unpredicted features),
+        # and Driver._set_data_shapes (driver.py:186-193) has already put that
+        # count in params.n_noise_chan; the override below adds it. The mode
+        # must be explicit: Driver reads input_noise["mode"] unguarded.
         _input_noise = params.get("input_noise")
         if _input_noise is not None:
-            assert _input_noise.get("mode") == "perturb", (
-                "PlasimTrainer requires input_noise.mode == 'perturb' when "
-                "set — concatenate-mode injects extra input channels and "
-                f"breaks the locked 58-channel contract; got mode="
+            assert _input_noise.get("mode") in ("perturb", "concatenate"), (
+                "PlasimTrainer requires input_noise.mode 'perturb' or "
+                "'concatenate' when set; got mode="
                 f"{_input_noise.get('mode')!r}"
             )
         assert not params.get("add_grid", False), (
@@ -1205,17 +1415,22 @@ class PlasimTrainer(Trainer):
         # so the model_registry partial sees the right inp_chans.
         n_state = params.get("n_state_channels", 52)
         n_forcing = params.get("n_forcing_channels", 6)
-        params.N_in_channels = n_state + n_forcing
+        # 0 unless input_noise.mode is concatenate (Driver sets it on every run).
+        n_noise = int(params.get("n_noise_chan", 0) or 0)
+        params.N_in_channels = n_state + n_forcing + n_noise
 
-        if params.N_in_channels != self.EXPECTED_N_IN_CHANNELS:
+        if n_state + n_forcing != self.EXPECTED_N_IN_CHANNELS:
             logger.warning(
                 "PlasimTrainer: N_in_channels=%d (n_state=%d + n_forcing=%d), "
                 "expected %d — verify this is intentional",
-                params.N_in_channels,
+                n_state + n_forcing,
                 n_state,
                 n_forcing,
                 self.EXPECTED_N_IN_CHANNELS,
             )
+        if n_noise:
+            logger.info("PlasimTrainer: N_in_channels=%d = %d state + %d forcing + %d concatenated noise channels",
+                        params.N_in_channels, n_state, n_forcing, n_noise)
 
     # ------------------------------------------------------------------
     # EMA — resume, save, validation, EMA-best emission (plan §7.2)
@@ -1666,36 +1881,207 @@ class PlasimTrainer(Trainer):
 class PlasimEnsembleTrainer(PlasimTrainer, EnsembleTrainer):
     """:class:`PlasimTrainer`'s overrides, on Makani's **ensemble** trainer.
 
-    The body is empty on purpose. This works — and is a two-line change rather
-    than the rewrite the handoff scoped — because of three facts, each verified:
+    Cooperative multiple inheritance does most of the work, because of three facts, each verified:
 
-    1. ``EnsembleTrainer`` **subclasses** ``Trainer``
-       (``ensemble_trainer.py:62``), the same base ``PlasimTrainer`` extends.
-    2. ``PlasimTrainer`` calls ``super()`` **exclusively** — never
-       ``Trainer.method(self, ...)``. So its ``super()`` calls follow the MRO of
-       whatever class it is mixed into.
-    3. Python's C3 linearisation gives
-       ``PlasimEnsembleTrainer -> PlasimTrainer -> EnsembleTrainer -> Trainer``.
+    1. ``EnsembleTrainer`` **subclasses** ``Trainer`` (``ensemble_trainer.py:60``), the same base ``PlasimTrainer``
+       extends.
+    2. ``PlasimTrainer`` calls ``super()`` **exclusively** — never ``Trainer.method(self, ...)``. So its ``super()``
+       calls follow the MRO of whatever class it is mixed into.
+    3. Python's C3 linearisation gives ``PlasimEnsembleTrainer -> PlasimTrainer -> EnsembleTrainer -> Trainer``.
 
-    ⇒ Every ``super()`` inside ``PlasimTrainer`` — ``__init__``,
-    ``_set_data_shapes``, ``validate_one_epoch``, ``log_epoch`` — resolves to
-    **EnsembleTrainer**, so the PlaSim/E3SM contract (107→101 channels, forcing
-    feedback, the rebuilt per-lead metrics, the EMA pass, the warm-start) is
-    layered on top of ensemble folding and CRPS instead of on the deterministic
-    path. Nothing is duplicated.
+    ⇒ Every ``super()`` inside ``PlasimTrainer`` — ``__init__``, ``_set_data_shapes``, ``train_one_epoch``,
+    ``validate_one_epoch``, ``log_epoch`` — resolves to **EnsembleTrainer**, so the PlaSim/E3SM contract (107→101
+    channels, forcing feedback, the rebuilt per-lead metrics, the EMA pass, the warm start) is layered on top of the
+    ensemble loop and CRPS instead of on the deterministic path.
 
-    ⚠ ``_install_plasim_patches`` MUST rebind ``ensemble_trainer``'s
-    module-scope ``get_dataloader``/``sync_params`` as well — it does. Without
-    that this class would silently train on stock Makani's dataloader, which
-    drops our 7 forcing channels.
+    What the MRO does not give, this class adds:
 
-    ⚠ ``local_ensemble_size`` is NOT set by makani's deterministic entrypoint;
-    ``train_stochastic.py:93`` sets it and ``train.py`` does not. Our
-    ``train_plasim.py`` therefore sets it explicitly. ``comm.init`` already
-    creates the ``ensemble`` data-parallel group at size 1 by default
-    (``comm.py:117-118``), so with no ensemble parallelism
+    - **Refuses ``fast_train_step`` and ``cuda_graphs``** (ValueError at init). Both run ``_fast_epoch_body``, one
+      forward per batch: with them on, ``PlasimTrainer.train_one_epoch`` never reaches
+      ``EnsembleTrainer.train_one_epoch`` and the ensemble is silently bypassed. Ensemble runs train in makani's own
+      ensemble loop instead. Making the fast body ensemble-aware would put a branch into the deterministic hot path
+      that its bitwise gate (tier-1, 11-30) never covered, and a CUDA graph cannot hold the members' noise draws; the
+      cost is the per-step ``loss.item()`` sync makani's loop keeps, small against E forward rollouts.
+    - **Refuses no noise** (``input_noise`` unset): the members would be identical, the spread 0 and the CRPS the
+      absolute error. ``type: dummy`` (zero noise) is allowed for equivalence tests, with a warning.
+    - **The forcing cache per member** (``_ensemble_step``): makani's ``_forward_train`` rollout rewrites the
+      preprocessor's ``unpredicted_inp_train`` in place (``append_history``, preprocessor.py:209-217), so in makani's
+      ``_ensemble_step`` member 2 onward would start from the forcing of lead ``n_future - 1``. Each member now starts
+      from the batch's forcing.
+    - **Loss terms**: ``_patch_spectral_loss_n_channels`` (makani's spectral term cannot report its width) and
+      ``_realign_multistep_loss_terms`` (makani's multistep tiling weights a second term with the first's weights).
+    - ``optimizer`` / ``scheduler`` alias makani's ``model_optimizer`` / ``model_scheduler``: ``EnsembleTrainer``
+      names them so, and the EMA hook, the step dumps and ``log_epoch`` use the deterministic names.
+    - CRPS, spread and spread-skill ratio in the per-lead validation metrics, on every channel.
+    - Per epoch: ``train ensemble spread`` (member std, correction 1, mean over batch, channels of all leads and grid;
+      normalized units; over this rank's members) and ``train loss <type>`` per loss term (the terms sum to the
+      training loss), in the train logs, wandb and one ``ENSEMBLE_EPOCH`` screen line.
+
+    ⚠ ``_install_plasim_patches`` MUST rebind ``ensemble_trainer``'s module-scope ``get_dataloader``/``sync_params``
+    as well — it does. Without that this class would silently train on stock Makani's dataloader, which drops our 7
+    forcing channels.
+
+    ⚠ ``local_ensemble_size`` is NOT set by makani's deterministic entrypoint; ``train_stochastic.py:89`` sets it and
+    ``train.py`` does not. Our ``train_plasim.py`` therefore sets it explicitly. ``comm.init`` already creates the
+    ``ensemble`` data-parallel group at size 1 by default (``comm.py:117-118``), so with no ensemble parallelism
     ``local_ensemble_size == ensemble_size``.
-
-    Requires ``ensemble_size > 1`` and an ``ensemble_*`` loss in the config;
-    a deterministic ``l2`` loss here would just average over identical members.
     """
+
+    def __init__(
+        self,
+        params=None,
+        world_rank: int = 0,
+        device: Optional[str] = None,
+    ):
+        self._check_ensemble_params(params)
+        _patch_spectral_loss_n_channels()
+        self._ens_acc: Optional[torch.Tensor] = None
+        self._loss_term_outs: list = []
+        super().__init__(params, world_rank, device)
+
+        losses_cfg = list(self.params.get("losses", None) or [])
+        self._loss_term_rel = _realign_multistep_loss_terms(self.loss_obj, losses_cfg)
+        n_terms = len(self.loss_obj.loss_fn)
+        names = [str(cfg.get("type")) for cfg in losses_cfg] if len(losses_cfg) == n_terms else []
+        names = names or [f"term{k}" for k in range(n_terms)]
+        self._loss_term_names = [n if names.count(n) == 1 else f"{n}_{k}" for k, n in enumerate(names)]
+        # After the realignment's relative-weight hooks, so the captured outputs carry them.
+        self._loss_term_outs = [None] * n_terms
+        for k, lfn in enumerate(self.loss_obj.loss_fn):
+            lfn.register_forward_hook(functools.partial(self._capture_loss_term, k))
+        self._loss_parts_ok = not any(
+            bool(getattr(self.loss_obj, flag, False))
+            for flag in ("uncertainty_weighting", "balanced_weighting", "randomized_loss_weights"))
+
+        noise = self.params.get("input_noise", None) or {}
+        if self.log_to_screen:
+            logger.info(
+                "ENSEMBLE_TRAINER_READY ensemble_size=%d local=%d noise=%s/%s n_noise_chan=%d losses=%s parts=%s",
+                int(self.params.ensemble_size), int(self.params.local_ensemble_size), noise.get("type"),
+                noise.get("mode"), int(self.params.get("n_noise_chan", 0) or 0), ",".join(self._loss_term_names),
+                "on" if self._loss_parts_ok else "off (dynamic loss weighting)")
+
+    @staticmethod
+    def _check_ensemble_params(params) -> None:
+        """Refuse, before anything is built, every ensemble config that would train something other than an ensemble."""
+        if params is None:
+            raise ValueError("ENSEMBLE_CONFIG: PlasimEnsembleTrainer needs params")
+        ens = int(params.get("ensemble_size", 1) or 1)
+        local = int(params.get("local_ensemble_size", 0) or 0)
+        if ens < 2 or local < 1:
+            raise ValueError(f"ENSEMBLE_CONFIG: ensemble_size={ens} local_ensemble_size={local}; needs ensemble_size >= 2 "
+                             "and local_ensemble_size set (train_plasim.py sets it)")
+        for key in ("fast_train_step", "cuda_graphs"):
+            if params.get(key, False):
+                raise ValueError(f"ENSEMBLE_{key.upper()}: {key} runs the deterministic one-forward epoch "
+                                 "(_fast_epoch_body) and would bypass the ensemble loop; set "
+                                 f"{key}: false for ensemble_size > 1")
+        noise = params.get("input_noise", None)
+        if noise is None:
+            raise ValueError("ENSEMBLE_NO_NOISE: ensemble_size > 1 without input_noise; every member would compute the "
+                             "same forecast (spread 0, CRPS = absolute error)")
+        if noise.get("type") == "dummy":
+            logger.warning("ENSEMBLE_DUMMY_NOISE: input_noise type dummy emits zeros; the members are identical "
+                           "(equivalence tests only)")
+        losses = params.get("losses", None) or []
+        types = [str(cfg.get("type")) for cfg in losses] or [str(params.get("loss", None))]
+        if not any(t.startswith("ensemble_") for t in types):
+            raise ValueError(f"ENSEMBLE_LOSS: losses {types} hold no ensemble_* term; a deterministic loss scores only "
+                             "the ensemble mean")
+
+    # EnsembleTrainer builds model_optimizer / model_scheduler; PlasimTrainer's EMA hook, step dumps and log_epoch
+    # use the deterministic names. Aliases, not copies, so a restore or an LR change is seen by both.
+    @property
+    def optimizer(self):
+        return self.model_optimizer
+
+    @optimizer.setter
+    def optimizer(self, value):
+        self.model_optimizer = value
+
+    @property
+    def scheduler(self):
+        return self.model_scheduler
+
+    @scheduler.setter
+    def scheduler(self, value):
+        self.model_scheduler = value
+
+    def _probabilistic_metric_var_names(self, metric_var_names) -> list:
+        return list(metric_var_names)
+
+    def _capture_loss_term(self, k, _module, _args, output) -> None:
+        self._loss_term_outs[k] = output.detach()
+
+    def _ensemble_step(self, inp: torch.Tensor, tar: torch.Tensor):
+        """makani ``EnsembleTrainer._ensemble_step`` (ensemble_trainer.py:445-458), with each member starting from the
+        batch's forcing (see the class docstring). Each member's forward draws its own noise (``update_state`` and
+        ``replace_state`` default True in the wrapper's ``forward``)."""
+        cache = self.preprocessor.unpredicted_inp_train if self.preprocessor.training else None
+        snapshot = cache.clone() if cache is not None else None
+        predlist = []
+        for member in range(self.params.local_ensemble_size):
+            if member > 0 and snapshot is not None:
+                cache.copy_(snapshot)
+            predlist.append(self.model_train(inp))
+        pred = torch.stack(predlist, dim=1)
+        self._loss_term_outs = [None] * len(self._loss_term_outs)
+        loss = self.loss_obj(pred, tar, inp=inp)
+        if self._ens_acc is not None:
+            self._accumulate_ensemble_stats(pred)
+        return pred, loss
+
+    @torch.no_grad()
+    def _accumulate_ensemble_stats(self, pred: torch.Tensor) -> None:
+        """Add this step's member spread and loss parts to the epoch accumulator, on the device (no host sync)."""
+        acc = self._ens_acc
+        if pred.shape[1] > 1:
+            acc[0] += pred.detach().float().std(dim=1).mean()
+        parts = self._loss_parts()
+        if parts is not None:
+            acc[1:1 + parts.numel()] += parts
+        acc[-1] += 1.0
+
+    def _loss_parts(self) -> Optional[torch.Tensor]:
+        """Each loss term's share of the last ``loss_obj`` call: makani ``LossHandler.forward``'s weighted sum
+        (loss.py: channel weights, tiled and times the multistep weight in training) split by term, so the parts add up
+        to the loss. ``None`` under dynamic loss weighting, which this does not reproduce."""
+        outs = self._loss_term_outs
+        if not self._loss_parts_ok or not outs or any(o is None for o in outs):
+            return None
+        lo = self.loss_obj
+        chw = lo.channel_weights
+        if lo.training:
+            if lo.n_future > 0:
+                chw = torch.tile(chw, (1, lo.n_future + 1))
+            chw = chw * lo.multistep_weight
+        values = torch.cat(outs, dim=-1)
+        if values.shape[-1] != chw.shape[-1]:
+            return None
+        weighted = torch.split(chw * values, [o.shape[-1] for o in outs], dim=-1)
+        return torch.stack([w.sum(dim=1).mean(dim=0) for w in weighted])
+
+    def train_one_epoch(self, profiler=None):
+        """``PlasimTrainer.train_one_epoch`` -> ``EnsembleTrainer.train_one_epoch`` (fast_train_step is refused at
+        init), plus the epoch's ensemble spread and loss parts in the train logs."""
+        self._ens_acc = torch.zeros(len(self._loss_term_outs) + 2, dtype=torch.float32, device=self.device)
+        try:
+            train_time, total_data_gb, logs = super().train_one_epoch(profiler)
+            acc = self._ens_acc
+        finally:
+            self._ens_acc = None
+        if dist.is_initialized():
+            dist.all_reduce(acc, op=dist.ReduceOp.SUM, group=comm.get_group("data"))
+        steps = float(acc[-1].item())
+        parts = ""
+        if steps > 0:
+            logs["train ensemble spread"] = float(acc[0].item()) / steps
+            if self._loss_parts_ok:
+                for k, name in enumerate(self._loss_term_names):
+                    logs[f"train loss {name}"] = float(acc[1 + k].item()) / steps
+                parts = " ".join(f"{n}={logs[f'train loss {n}']:.6g}" for n in self._loss_term_names)
+        if self.log_to_screen:
+            logger.info("ENSEMBLE_EPOCH epoch=%d members=%d loss=%.6g spread=%.6g %s", self.epoch,
+                        int(self.params.local_ensemble_size), float(logs.get("loss", float("nan"))),
+                        float(logs.get("train ensemble spread", float("nan"))), parts)
+        return train_time, total_data_gb, logs

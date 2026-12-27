@@ -95,8 +95,17 @@ def _log_ddp_launch_summary(
         f"checkpointing_level       = {params.get('checkpointing_level', 0)}",
         f"pretrained_checkpoint_path = {params.get('pretrained_checkpoint_path', None)}",
         f"resuming                  = {params.get('resuming', False)}",
-        "==============================",
     ]
+    # Only for ensemble / ensemble-warm-start runs, so every other launch prints exactly what it did.
+    if int(params.get("ensemble_size", 1) or 1) > 1 or params.get("warm_start_ensemble_from", None):
+        noise = params.get("input_noise", None) or {}
+        lines += [
+            f"ensemble_size             = {params.get('ensemble_size', 1)}",
+            f"input_noise               = {noise.get('type')}/{noise.get('mode')} n_channels={noise.get('n_channels')}",
+            f"losses                    = {[l.get('type') for l in (params.get('losses', None) or [])]}",
+            f"warm_start_ensemble_from  = {params.get('warm_start_ensemble_from', None)}",
+        ]
+    lines.append("==============================")
     for line in lines:
         logger.info(line)
 
@@ -109,6 +118,11 @@ def _write_warmstart_provenance(params, exp_dir: str) -> None:
     logs. See docs/2026-05-14_v11_clip_warmstart_continuation_plan.md §6.1.
     """
     ckpt_path = params.get("pretrained_checkpoint_path")
+    # The ensemble warm start (yaml warm_start_ensemble_from) gets the same sidecar plus three lines; the trainer
+    # refuses both keys together.
+    ensemble_src = params.get("warm_start_ensemble_from", None)
+    if not ckpt_path and ensemble_src:
+        ckpt_path = str(ensemble_src)
     if not ckpt_path:
         return
     out_path = os.path.join(exp_dir, "warmstart_provenance.txt")
@@ -165,6 +179,14 @@ def _write_warmstart_provenance(params, exp_dir: str) -> None:
         f"n_future = {params.get('n_future', None)}",
         f"multistep_count = {params.get('multistep_count', None)}",
     ]
+    if ensemble_src and ckpt_path == str(ensemble_src):
+        lines += [
+            f"warm_start_ensemble_from = {ensemble_src}",
+            f"warm_start_ensemble_ema = {bool(params.get('warm_start_ensemble_ema', True))}",
+            f"ensemble_size = {params.get('ensemble_size', 1)}",
+            f"input_noise = {dict(input_noise) if input_noise else None}",
+            f"loss_types = {[l.get('type') for l in losses]}",
+        ]
     with open(out_path, "w") as f:
         f.write("\n".join(lines) + "\n")
     logger.info("wrote warmstart provenance sidecar: %s", out_path)

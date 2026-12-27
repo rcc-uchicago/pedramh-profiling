@@ -1,0 +1,153 @@
+#!/bin/bash -l
+#PBS -N spectra
+#PBS -A lighthouse-uchicago
+#PBS -q debug
+#PBS -l select=1:system=polaris
+#PBS -l place=scatter
+#PBS -l filesystems=home:eagle
+#PBS -l walltime=01:00:00
+#PBS -r y
+#PBS -j oe
+# ============================================================================
+# Spatial power spectra of 30-year simulations of one or two models against E3SM (thirty_year_test/spectra.py).
+# Pre-registration: makani_sfno/docs/2026-12-26_spectra_prereg.md. Submit from makani_sfno.
+#
+# Settings (qsub -v):
+#   MODE       prepare = self-test, E3SM reference (kept in REF_DIR), and a 200-step simulation with the first model;
+#              run = 8 simulations of 2045-2074 (4 start dates for each of two models), then the score
+#   OUT_DIR    where everything is written
+#   REF_DIR    the E3SM reference
+#   PACK       the training data
+#   LABEL_A, RUN_A, CKPT_A    the first model: a label, its training run directory, its checkpoint
+#   LABEL_B, RUN_B, CKPT_B    the second model
+# Deterministic models only, with the height fix (levels 15-17) and the dry-air correction; EMA weights.
+#
+# A restarted job keeps finished simulations and finished reference years.
+# The job ends with SPECTRA_PREPARE_OK or SPECTRA_TEST_OK, or with a line starting with ERROR.
+# ============================================================================
+
+cd "${PBS_O_WORKDIR}" || exit 2
+MAKANI_ROOT="$(cd "${PBS_O_WORKDIR}" && pwd)"
+REPO="$(cd "${MAKANI_ROOT}/.." && pwd)"
+
+# Env bootstrap copied verbatim from thirty_year_test/polaris_thirty_year_test.pbs.
+# shellcheck disable=SC1091
+source "${REPO}/polaris_env.sh" || exit 2
+# shellcheck disable=SC1091
+source "${MAKANI_ROOT}/polaris/polaris_makani_env.sh" || exit 2
+
+if [ ! -x "${SFNO_VENV}/bin/python" ]; then
+    echo "ERROR SFNO_VENV_MISSING: ${SFNO_VENV}"
+    exit 3
+fi
+# shellcheck disable=SC1091
+source "${SFNO_VENV}/bin/activate"
+export PYTHONNOUSERSITE=1
+export PYTHONPATH="${MAKANI_ROOT}/src:${PYTHONPATH:-}"
+export HDF5_USE_FILE_LOCKING=FALSE
+PY="${SFNO_VENV}/bin/python"
+# --- end of the verbatim block ---
+
+TT="${MAKANI_ROOT}/thirty_year_test"
+: "${MODE:?ERROR SPECTRA_NO_MODE}" "${OUT_DIR:?ERROR SPECTRA_NO_OUT_DIR}" "${REF_DIR:?ERROR SPECTRA_NO_REF_DIR}"
+: "${PACK:?ERROR SPECTRA_NO_PACK}" "${LABEL_A:?ERROR SPECTRA_NO_MODEL}" "${LABEL_B:?ERROR SPECTRA_NO_MODEL}"
+LOGS="${OUT_DIR}/logs"
+ROLL="${OUT_DIR}/rollout"
+export MAKANI_ROOT LONGROLL_LAST_YEAR=2049 OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2 MKL_NUM_THREADS=2
+mkdir -p "${LOGS}" "${ROLL}"
+T0=$(date +%s)
+el() { echo "t+$(( ($(date +%s) - T0) / 60 ))m"; }
+step() {  # log token error-name command... -- the token must be the last token or ERROR line of the log
+    local log="$1" tok="$2" name="$3" line
+    shift 3
+    "$@" > "${log}" 2>&1
+    line=$(grep -E "^(${tok}|ERROR)" "${log}" | tail -1)
+    echo "${line:-no token} ($(el))"
+    [[ "${line}" == "${tok}"* ]] || { echo "ERROR ${name} (see ${log})"; tail -8 "${log}"; exit 1; }
+}
+echo "$(date -Iseconds) ${MODE} PBS_JOBID=${PBS_JOBID} host=$(hostname)" >> "${OUT_DIR}/attempts.txt"
+echo "=== spectra ${MODE}: $(date -Iseconds) host=$(hostname) PBS_JOBID=${PBS_JOBID} ==="
+echo "A=${LABEL_A} ${CKPT_A}"
+echo "B=${LABEL_B} ${CKPT_B}"
+sha256sum "${TT}/spectra.py" "${TT}/thirty_year_rollout.py" "${MAKANI_ROOT}/docs/2026-12-26_spectra_prereg.md"
+
+weights() {  # label ckpt -- the averaged weights, extracted once
+    local out="${ROLL}/ema_$1.tar"
+    [ -f "${out}" ] && return 0
+    CUDA_VISIBLE_DEVICES="" "${PY}" "${MAKANI_ROOT}/scripts/extract_ema_ckpt.py" --ckpt "$2" --out "${out}.partial" \
+        > "${LOGS}/ema_$1.log" 2>&1 || { echo "ERROR SPECTRA_EMA (see ${LOGS}/ema_$1.log)"; tail -5 "${LOGS}/ema_$1.log"
+                                         exit 4; }
+    mv "${out}.partial" "${out}"
+    echo "averaged weights $1: $(grep -oE 'epoch=[0-9]+ iters=[0-9]+' "${LOGS}/ema_$1.log" | head -1) ($(el))"
+}
+rollout() {  # tag gpu label run_dir start_year start_frame n_steps score_year
+    CUDA_VISIBLE_DEVICES="$2" "${PY}" -m torch.distributed.run --standalone --nproc_per_node=1 \
+        "${TT}/thirty_year_rollout.py" --run-dir "$4" --ckpt "${ROLL}/ema_$3.tar" --start "$5" "$6" --n-steps "$7" \
+        --score-start "$8" 0 --member-id "$1" --chunk-len 40 --snapshot-every 0 --years-dir "${ROLL}/years/$1" \
+        --out "${ROLL}/member_$1.nc" --git-sha spectra --dry-air-fix on --z3-hypso-levels 15,16,17 \
+        --spectra-out "${ROLL}/spectra_$1.npz" > "${LOGS}/member_$1.log" 2>&1
+    rm -f "${ROLL}/member_$1.nc"               # monthly means of all fields, about 9 GB; not used here
+}
+
+if [ "${MODE}" = prepare ]; then
+    step "${LOGS}/selftest.log" SPECTRA_SELFTEST_OK SPECTRA_SELFTEST "${PY}" "${TT}/spectra.py" --selftest
+    grep -E '^self-test' "${LOGS}/selftest.log"
+    # A 200-step simulation across the 2049 -> 2050 repeat: leads up to frame 139 of 2050, 16 sampled frames of 2050
+    # (0, 9, ..., 135) and 7 of 2049 (1404, 1413, ..., 1458).
+    weights "${LABEL_A}" "${CKPT_A}"
+    rm -f "${ROLL}/spectra_SMOKE.npz"
+    rollout SMOKE 0 "${LABEL_A}" "${RUN_A}" 2049 1400 200 2050
+    grep -E '^(CLIMATE_ROLLOUT_OK|SPECTRA_WRITTEN|LONGROLL_PERPETUAL|PERF|ERROR)' "${LOGS}/member_SMOKE.log"
+    if ! grep -q '^CLIMATE_ROLLOUT_OK' "${LOGS}/member_SMOKE.log" \
+            || ! grep -q '^SPECTRA_WRITTEN blocks=\[0, 1\] frames=\[7, 16\] status=complete' "${LOGS}/member_SMOKE.log"; then
+        echo "ERROR SPECTRA_SMOKE (see ${LOGS}/member_SMOKE.log)"
+        tail -8 "${LOGS}/member_SMOKE.log"
+        exit 1
+    fi
+    echo "smoke ok ($(el))"
+    step "${LOGS}/build_ref.log" SPECTRA_REF_OK SPECTRA_REF "${PY}" "${TT}/spectra.py" --build-ref --pack "${PACK}" \
+        --ref-dir "${REF_DIR}" --workers 12
+    echo "SPECTRA_PREPARE_OK ($(el))"
+    exit 0
+fi
+
+[ "${MODE}" = run ] || { echo "ERROR SPECTRA_MODE ${MODE}"; exit 2; }
+[ -f "${REF_DIR}/ref.npz" ] || { echo "ERROR SPECTRA_NO_REF ${REF_DIR} (run MODE=prepare first)"; exit 2; }
+weights "${LABEL_A}" "${CKPT_A}" &
+weights "${LABEL_B}" "${CKPT_B}" &
+wait
+[ -f "${ROLL}/ema_${LABEL_A}.tar" ] && [ -f "${ROLL}/ema_${LABEL_B}.tar" ] || { echo "ERROR SPECTRA_EMA"; exit 4; }
+
+YEARS=(2042 2043 2044 2044)
+FRAMES=(1148 780 56 416)                       # 15 October 2042, 15 July 2043, 15 January 2044, 15 April 2044
+for i in 0 1 2 3; do
+    n=$(( (1460 - FRAMES[i]) + 1460 * (2074 - YEARS[i]) - 1 ))
+    for m in A B; do
+        label="LABEL_${m}"; run="RUN_${m}"
+        tag="${!label}_${i}"
+        if [ -f "${ROLL}/spectra_${tag}.npz" ]; then
+            echo "kept ${tag} from an earlier attempt"
+            continue
+        fi
+        rollout "${tag}" "${i}" "${!label}" "${!run}" "${YEARS[i]}" "${FRAMES[i]}" "${n}" 2045 &
+        echo "started ${tag}: ${YEARS[i]} frame ${FRAMES[i]}, ${n} steps, GPU ${i}"
+    done
+done
+wait
+echo "simulations ended ($(el))"
+FILES_A=()
+FILES_B=()
+for i in 0 1 2 3; do
+    for m in A B; do
+        label="LABEL_${m}"
+        tag="${!label}_${i}"
+        step "${LOGS}/check_${tag}.log" SPECTRA_RUN_OK "SPECTRA_RUN ${tag}, simulation log ${LOGS}/member_${tag}.log" \
+            "${PY}" "${TT}/spectra.py" --check "${ROLL}/spectra_${tag}.npz"
+        if [ "${m}" = A ]; then FILES_A+=("${ROLL}/spectra_${tag}.npz"); else FILES_B+=("${ROLL}/spectra_${tag}.npz"); fi
+    done
+done
+step "${LOGS}/score.log" SPECTRA_OK SPECTRA_SCORE "${PY}" "${TT}/spectra.py" --score --ref-dir "${REF_DIR}" \
+    --out-dir "${OUT_DIR}/score" --model "${LABEL_A}" "${FILES_A[@]}" --model "${LABEL_B}" "${FILES_B[@]}"
+grep -E '^(PRECT|median|classes|T3)' "${LOGS}/score.log"
+rm -rf "${ROLL}/years" "${ROLL}/ema_${LABEL_A}.tar" "${ROLL}/ema_${LABEL_B}.tar"
+echo "SPECTRA_TEST_OK out=${OUT_DIR}/score ($(el))"

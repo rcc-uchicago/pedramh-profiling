@@ -136,12 +136,12 @@ def test_deterministic_config_unchanged_by_the_crps_variant():
     """The CRPS file must differ from the baseline in loss/ensemble ONLY."""
     base = yaml.safe_load((_POLARIS / "e3sm_alldata_full.yaml").read_text())
     crps = yaml.safe_load((_POLARIS / "e3sm_alldata_crps.yaml").read_text())
-    common = set(base) & set(crps)
-    assert common, "no shared config section between the two files"
-    for name in common:
-        b, c = base[name], crps[name]
-        if not (isinstance(b, dict) and isinstance(c, dict)):
-            continue
+    # Each file holds ONE config section named after the file (e3sm_alldata_full / e3sm_alldata_crps;
+    # the launcher renames the root key from the basename), so the sections are compared by position,
+    # not by name. Comparing names found no common section and the test could never pass (12-20).
+    assert len(base) == 1 and len(crps) == 1, (sorted(base), sorted(crps))
+    for name, b, c in [(next(iter(crps)), next(iter(base.values())), next(iter(crps.values())))]:
+        assert isinstance(b, dict) and isinstance(c, dict), name
         allowed = {"losses", "ensemble_size"}
         diffs = {
             k for k in set(b) | set(c)

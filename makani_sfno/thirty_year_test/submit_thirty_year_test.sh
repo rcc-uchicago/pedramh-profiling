@@ -81,6 +81,10 @@ The job:
                          the simulations and scoring an earlier attempt finished.
   --keep-simulations     Keep the 8 simulation files (about 9.4 GB each). By default they are deleted once scored;
                          the yearly maps (about 0.8 GB per run) are always kept.
+  --extremes             Also write daily fields and score their extremes (thirty_year_test/extremes.py): a second
+                         job, polaris_extremes_score.pbs, is queued to start when this one succeeds. Results in
+                         <test>/extremes/. The daily files (about 14 GB per simulation) are deleted once scored.
+  --extremes-compare-to DIR  (--extremes) compare the extremes with another test's extremes directory.
   --member NAME          Your folder under members/, if it is not your user name.
   --venv DIR             Python environment (default: the December model's, in the mehta5 directory).
 
@@ -130,6 +134,8 @@ main() {
   local queue=debug                # the Polaris queue
   local walltime=""                # the job's time limit; empty means in proportion to the years
   local keep_nc=0                  # 1 = keep the simulation files
+  local extremes=0                 # 1 = also score extremes (daily fields + a second job)
+  local extremes_ref=none          # (--extremes) another test's extremes directory to compare with
   local member=""                  # the member folder; empty means let polaris_env.sh find it
   local venv="${SHARED_DIR}/conda-envs/sfno-venv"   # the Python environment
   local dry_run=0                  # 1 = print the command instead of submitting it
@@ -154,6 +160,8 @@ main() {
       --queue)            queue="${2:?--queue needs a queue name}"; shift 2 ;;
       --walltime)         walltime="${2:?--walltime needs HH:MM:SS}"; shift 2 ;;
       --keep-simulations) keep_nc=1; shift ;;
+      --extremes)         extremes=1; shift ;;
+      --extremes-compare-to) extremes_ref="${2:?--extremes-compare-to needs a directory}"; shift 2 ;;
       --member)           member="${2:?--member needs a folder name}"; shift 2 ;;
       --venv)             venv="${2:?--venv needs a directory}"; shift 2 ;;
       -*)                 die "UNKNOWN_OPTION $1 (run with -h for the options)" ;;
@@ -202,6 +210,13 @@ main() {
     die "QUEUE_TOO_SHORT ${queue} allows 1 hour; ${years} years need ${walltime} (use --queue preemptable or capacity)"
   fi
   [ -x "${venv}/bin/python" ] || die "VENV_NOT_FOUND ${venv}"
+  # The scorer holds 8 simulations x all days of one field in memory (about 23 GB for 30 years) in one 1-hour job.
+  [ "${extremes}" = 0 ] || [ "${years}" -eq 30 ] || die "EXTREMES_30_YEARS_ONLY (--extremes is for 30-year tests)"
+  if [ "${extremes_ref}" != none ]; then
+    [ "${extremes}" = 1 ] || die "EXTREMES_COMPARE_NEEDS_EXTREMES (add --extremes)"
+    extremes_ref="$(cd "${extremes_ref}" 2>/dev/null && pwd)" || die "EXTREMES_COMPARE_TO_NOT_FOUND"
+    [ -r "${extremes_ref}/extremes.json" ] || die "EXTREMES_COMPARE_TO_NOT_SCORED ${extremes_ref} (no extremes.json)"
+  fi
 
   # The makani_sfno directory, found from this script's own location, so the script works from any directory.
   local makani_dir
@@ -274,6 +289,7 @@ main() {
     "HORIZONS=${horizons//,/:}"              # (long tests) the horizons, with colons (qsub -v splits on commas)
     "PACK=${SHARED_DIR}/data/e3sm_makani_alldata_production"            # the data that define the climate
     "POLARIS_SFNO_VENV=${venv}"                                          # the Python environment
+    "EXTREMES=${extremes}"                   # also write daily fields for the extremes scorecard
   )
   [ -z "${member}" ] || settings+=("POLARIS_MEMBER=${member}")
   # qsub -v separates settings with commas, so a comma inside a path would split it.
@@ -300,6 +316,18 @@ main() {
   echo "years:     2045-${end_year} (${years})$([ "${years}" -gt 30 ] && echo ", reported at ${horizons} years")"
   echo "compare:   ${reference}"
   echo "queue:     ${queue}, 1 node, ${walltime}, restartable"
+  # The extremes job: after this one succeeds, on the debug queue (CPU work, under an hour).
+  local ext_cmd=()
+  if [ "${extremes}" = 1 ]; then
+    local ext_settings="DAILY_DIR=${out_dir}/rollout/daily,NAME=${name},OUT_DIR=${out_dir}/extremes"
+    ext_settings+=",REF_DIR=${SHARED_DIR}/runs/makani_eval/extremes_ref/e3sm_2015_2044"
+    ext_settings+=",PACK=${SHARED_DIR}/data/e3sm_makani_alldata_production,COMPARE_TO=${extremes_ref}"
+    ext_settings+=",POLARIS_SFNO_VENV=${venv}"
+    [ -z "${member}" ] || ext_settings+=",POLARIS_MEMBER=${member}"
+    for s in "${out_dir}" "${extremes_ref}" "${SHARED_DIR}"; do [[ "${s}" != *,* ]] || die "COMMA_IN_PATH ${s}"; done
+    ext_cmd=(qsub -q debug -r y -l walltime=01:00:00 -o "${out_dir}/extremes_job.log" -v "${ext_settings}")
+    echo "extremes:  then ${out_dir}/extremes (compare: ${extremes_ref})"
+  fi
 
   # In a dry run, show the command, quoted so that it can be pasted into a shell, and stop.
   if [ "${dry_run}" = 1 ]; then
@@ -307,6 +335,10 @@ main() {
     echo "DRY_RUN (not submitted); run this from ${makani_dir}:"
     printf '  %q' "${cmd[@]}"
     echo
+    if [ "${extremes}" = 1 ]; then
+      printf '  %q' "${ext_cmd[@]}" -W "depend=afterok:<the first job's id>" thirty_year_test/polaris_extremes_score.pbs
+      echo
+    fi
     return 0
   fi
 
@@ -317,6 +349,12 @@ main() {
   echo "${qsub_output}"
   [[ "${qsub_output}" == *".polaris-pbs"* ]] || { rmdir "${out_dir}"; die "SUBMIT_REFUSED ${qsub_output}"; }
   echo "THIRTY_YEAR_TEST_QUEUED job=${qsub_output%%.*} test=${name} log=${out_dir}/job.log"
+  if [ "${extremes}" = 1 ]; then
+    local ext_output
+    ext_output="$("${ext_cmd[@]}" -W "depend=afterok:${qsub_output}" thirty_year_test/polaris_extremes_score.pbs 2>&1)" \
+      || die "EXTREMES_SUBMIT_REFUSED ${ext_output} (submit it by hand once the test ends)"
+    echo "EXTREMES_QUEUED job=${ext_output%%.*} after=${qsub_output%%.*} log=${out_dir}/extremes_job.log"
+  fi
 }
 
 main "$@"

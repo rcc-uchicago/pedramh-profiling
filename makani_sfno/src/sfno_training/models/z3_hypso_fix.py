@@ -74,6 +74,9 @@ class Z3HypsoFix:
     """Callable ``pred_z -> pred_z`` with Z3 at ``levels`` replaced by D1 of the prediction's own T column.
 
     ``pred_z`` ``(B, C_out, H, W)``: the prediction, z-space, in ``channel_names`` order.
+
+    Pointwise per column and per batch row, so ensemble members folded into the batch dimension
+    are corrected independently.
     """
 
     def __init__(self, *, channel_names, global_means, global_stds, time_means, lev_hpa, levels,

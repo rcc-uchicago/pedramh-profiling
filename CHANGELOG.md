@@ -183,6 +183,127 @@ Status"). Record each new measurement in the log below.
        real gaps are day-30+ memorization and a spatial-spectra tool.
     3. Event-initialised 2045–2047 hindcasts are useful after a PREREG. They are a diagnostic for the CRPS outcome
        matrix, not its decider.
+- **2026-12-22 (SRM fit, extremes scorecard, SRM interpolation pre-registration)** —
+  - **SRM fit.** The user asked whether the project's state fits the SRM-emulator project description. Two Fable
+    assessors (workflow wf_6c5613d1-f8b, facts-only prompts) both said PARTLY_RECONCILES, high confidence.
+    - Met: an E3SM emulator that is fast and stable for 100 years.
+    - Not met:
+      - SRM scenario data: only one control run exists, with identical forcing every year;
+      - an input that carries the intervention;
+      - a physical forced response (+0.38 K for +2 K SST);
+      - an interpolation test.
+    - Extremes have never been measured.
+    - The CRPS run serves only the extremes part.
+  - **The user then asked for steps 3-4: an extremes scorecard now, and a pre-registered interpolation test.**
+  - **Extremes scorecard:** `makani_sfno/thirty_year_test/extremes.py`; pre-registration
+    `makani_sfno/docs/2026-12-22_extremes_scorecard_prereg.md`.
+    - Daily TX/TN/PR/WX/PN fields; 22 metrics: tail quantiles, yearly extremes, 20-yr GEV return levels, hot-spell
+      and dry-spell length.
+    - R = RMS(model - E3SM) / E3SM odd-vs-even sampling noise; a tail-width index; 12 regions.
+    - Daily fields come from an opt-in `--daily-out` hook in `thirty_year_rollout.py`, which wraps the driver's
+      `stream_rollout`; `climate_driver.py` is unchanged. The 30-year PBS has `EXTREMES=1`, and
+      `submit_thirty_year_test.sh --extremes` queues `polaris_extremes_score.pbs` after the test.
+    - Checked so far: syntax and byte-compile only (no venv Python on login nodes). The self-test and the hook's
+      equivalence gate (M2: the December test unchanged vs its stored result) run in the first GPU job.
+  - **SRM interpolation test pre-registered:** `makani_sfno/docs/2026-12-22_srm_interpolation_test_prereg.md`.
+    - Preconditions:
+      - C1: E3SM S0 + three graded SRM arms with year-varying SST, ice and GHG;
+      - C2: a scenario forcing channel;
+      - C3: the SST +2 K test no longer pinned (>= +1.5 K);
+      - C4: two seeds.
+    - Protocol: hold out the middle arm. Metrics: R_Δ, amplitude and pattern correlation of responses, a
+      regional sign test, and a pattern-scaling baseline.
+    - Cannot run until the data exists.
+  - **2-agent review (12-22, wf_d230350b-b5f, Fable, read-only):** both said HAS_MAJOR, no BLOCKER.
+    - The code reviewer traced job 8083535 as correct: the hook's argument handling, the unchanged driver outputs,
+      the channel indices and the day boundaries.
+    - **MAJOR, fixed:** `--build-ref` would have read about 3.4 TB, because a 1 GiB chunk cache pulled whole
+      25.9 MB 100-channel chunks for each channel. It now makes one selection with the default cache (about 45 GB),
+      and resumes per year.
+    - **MAJOR, fixed in the SRM pre-registration:** the amplitude slope was attenuated by E3SM's noise. It is now
+      corrected, and its bar applies only above 2 floor_E.
+    - **MINOR, fixed:**
+      - the CRPS plan §4 submission line and the missing `--extremes-compare-to`;
+      - the SRM rollouts follow each scenario's forcing, with the tool change listed;
+      - the regional floor;
+      - a stronger self-test;
+      - resume of scored fields;
+      - `--score-start` default;
+      - a named missing metric in compare;
+      - `--extremes` for 30-year tests only.
+    - Record: `makani_sfno/docs/2026-12-22_extremes_scorecard_review.md`.
+    - Fixes landed before 8083535 started, so it runs the fixed commit.
+  - **The December model's first extremes scorecard (8083535 + 8083586):**
+    `makani_sfno/docs/2026-12-22_december_extremes/README.md`.
+    - Mechanics: M1-M4 all passed. M2, the hook unchanged: 99 fields, median +0.00 %, 0 better, 0 worse. The E3SM
+      reference took 241 s.
+    - Verdict: NOT extremes-ready (2 CONSISTENT, 13 BIASED, 7 POOR of 22).
+    - **The tail widths are right** (TI 0.91-1.02 in all five fields). The errors are shifts and persistence:
+      - wettest day -11 %, its 20-yr level -13 % (tropical West Pacific);
+      - dry spells 49 vs 41 days;
+      - hot extremes 2-4 K too cool over the northern continents;
+      - Siberian cold extremes up to 4 K too mild;
+      - tropical hot spells too long (R 10-15).
+    - Predictions: only "not ready" right. P1 half; P2-P5 wrong. The damped-tails premise behind the CRPS run does
+      not hold for this model.
+    - The spell metrics' units printed as K/mm/day in the job's files are days; fixed in the code.
+- **2026-12-20/21 (CRPS ensemble training, from scratch)** —
+  - The user chose item 3 of the improvement review, probabilistic training, and asked for it to be trained from
+    scratch ("fine-tuning is not worth it").
+  - **Code.**
+    - Written by 2 Opus and 2 Fable agents and integrated by the main session.
+    - Reviewed by 2 Opus agents and a Fable principal engineer; all three said GO after fixes, and the fixes were
+      applied.
+    - PlasimEnsembleTrainer now trains a 2-member ensemble through makani's EnsembleTrainer loop, with almost-fair
+      CRPS plus spectral CRPS at relative weight 0.1 and 8 concatenated diffusion-noise input channels.
+    - Fork-side fixes for three makani c9704308 ensemble bugs:
+      - the forcing cache is restored for each member;
+      - SpectralBaseLoss.n_channels recursed;
+      - with several loss terms and multistep, the weights were tiled step-major against term-major outputs.
+    - Warm start by zero-widening the input layers; inference --member-seed.
+    - Opt-in launcher knob CHECKPOINTING_LEVEL: train_plasim copies the CLI value over the yaml's, so the yaml alone
+      never set it.
+  - **Gates (all on Polaris compute nodes).**
+    - Smoke 8081429 = ALL_GATES_OK:
+      - unit tests 118 passed;
+      - warm-start widening bitwise;
+      - ensemble CRPS_SMOKE_OK;
+      - the deterministic December recipe, new code vs main bdf914b6: maxrel 0.0 under the user's 1e-6 relative
+        threshold (bitwise identical, reported as information).
+    - From-scratch smoke 8080677: CRPS_SCRATCH_OK.
+      - Peak memory 23.75 GB torch + 7.97 GB other at checkpointing level 3.
+      - 1.1-1.2 s/step on 1 node; loss 0.865 -> 0.569.
+    - Resume test 8081426: CRPS_SCRATCH_OK resumed=1 (epoch 3 continued from the epoch-2 checkpoint).
+  - **Failed approach: level-0 memory.** Without activation checkpointing, 1 sample x 2 members x 5 steps runs out
+    of an A100's 40 GiB in makani's CRPS kernel (smoke 8079691), although the deterministic bound allowed it.
+  - **Run.** crps-scratch-ens2-noise8-e40-seed1, job 8081428:
+    - the December schedule, 40 epochs, 4 nodes, about 40 h;
+    - moved from preemptable to capacity on 12-21;
+    - a watchdog stops it on a non-finite loss or a post-training exit hang.
+  - **Member seeds in the 30-year test (12-21).** polaris_thirty_year_test.pbs reads input_noise from the run's
+    config.json. For a noise model, simulation i gets --member-seed SEED_BASE + i (default 1000) and the smoke gets
+    SEED_BASE + 8; a deterministic model gets no seed, so its command is unchanged. Checked with a stub python on the
+    CRPS smoke config and on the December config. A GPU check (debug, on the CRPS smoke checkpoint) was not run: the
+    user declined the submission.
+  - **Noise correlation length: what makani says (12-21).**
+    - DiffusionNoiseS2's constructor default is 500 km (`kT=0.5*(500/6370)**2`, noise.py:280), but makani's own
+      preprocessor, the path every run takes, passes 100 km unless the config sets kT (preprocessor.py:128,
+      comment "use various scales"). Neither gives a reason for its number.
+    - makani's shipped FourCastNet-3 config (`external/makani-upstream/config/fourcastnet3.yaml:172`, all three
+      stages) sets a LIST, one scale per noise channel: 50, 100, 200, 400, 800, 1600, 3200 and 6400 km. 500 km is not
+      used anywhere. makani c9704308 accepts the list (`len(kT) == num_channels`).
+    - Our run uses 100 km on all 8 channels, which copies none of these.
+    - **Decision (user, 12-22): keep 100 km.** 8081428 runs unchanged. The finetune/smoke yaml comments that called
+      500 km makani's default are corrected (comments only).
+  - **Plan rewritten for the from-scratch run (12-22, before 8081428 started).**
+    `docs/2026-12-20_crps_ensemble_plan.md` still described the 8-epoch fine-tune. Its amendment log lists every
+    change:
+    - T0 drops "spread 0 at step 0", which applied only to the warm start.
+    - T2, T3 and T5 are marked as needing tools that do not exist yet.
+    - **T4 is now defined through the extremes scorecard, with an absolute bar:**
+      - T4a: R of TX q99.9, TN q0.1 and PR q99.9 each <= the December model's;
+      - T4b: all three CONSISTENT (R <= 1.5) and tail index of TX, TN and PR in [0.9, 1.1].
+    - The outcome matrix uses T4a and epoch 40.
 - **2026-12-20 (forecast skill, ocean input test, reviews: study 11)** —
   - **Forecast skill (8078433; pre-registration forecast_skill_2026-12-19/PREREG.md, sha256 ccc32ef3):**
     - All 9 checkpoints (December/SD e8/e20/e40, previous best e40, October picks e16/e15) are USEFUL (500 hPa height
