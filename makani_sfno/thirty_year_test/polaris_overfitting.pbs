@@ -1,0 +1,145 @@
+#!/bin/bash -l
+#PBS -N overfitting
+#PBS -A lighthouse-uchicago
+#PBS -q preemptable
+#PBS -l select=1:system=polaris
+#PBS -l place=scatter
+#PBS -l filesystems=home:eagle
+#PBS -l walltime=01:30:00
+#PBS -r y
+#PBS -j oe
+# ============================================================================
+# The overfitting tests of overfitting.py (PREREG.md in OUT_DIR), in two steps that submit_overfitting.sh chains:
+#
+#   MODE=gap      on the GPUs: 3-day forecasts (12 steps, a snapshot every step) of the December model and of SD
+#                 from 8 start dates in each of the training years 2018, 2026, 2034, 2042 and the test years 2048,
+#                 2049: 96 forecasts, 2 at a time per GPU, through the 30-year test's rollout. Ends with GAP_OK.
+#   MODE=analyse  on the CPUs: E3SM's 2045-2049 yearly maps, then tests O0-O4. Ends with OVERFITTING_OK; the
+#                 forecast files are deleted once scored.
+#
+# The job can be restarted (-r y): a finished forecast (log OK and file present) is kept, and so are the truth maps
+# and the forecast scores.
+#
+# Settings (qsub -v): MODE, OUT_DIR, PACK, POLARIS_SFNO_VENV, and for MODE=analyse the five scored test directories
+# DEC_LONG, SD_LONG (100-year tests), DEC_P2, DEC_M2, SD_P2 (the ocean +2 K / -2 K tests).
+# ============================================================================
+
+cd "${PBS_O_WORKDIR}" || exit 2
+MAKANI_ROOT="$(cd "${PBS_O_WORKDIR}" && pwd)"
+if [ ! -d "${MAKANI_ROOT}/src/sfno_inference" ]; then
+    MAKANI_ROOT="$(cd "${PBS_O_WORKDIR}/.." && pwd)"
+fi
+REPO="$(cd "${MAKANI_ROOT}/.." && pwd)"
+
+# Env bootstrap copied verbatim from polaris_thirty_year_test.pbs (itself verbatim from polaris_climate_run.pbs).
+# shellcheck disable=SC1091
+source "${REPO}/polaris_env.sh" || exit 2
+# shellcheck disable=SC1091
+source "${MAKANI_ROOT}/polaris/polaris_makani_env.sh" || exit 2
+
+if [ ! -x "${SFNO_VENV}/bin/python" ]; then
+    echo "ERROR SFNO_VENV_MISSING: ${SFNO_VENV}"
+    exit 3
+fi
+# shellcheck disable=SC1091
+source "${SFNO_VENV}/bin/activate"
+export PYTHONNOUSERSITE=1
+export PYTHONPATH="${MAKANI_ROOT}/src:${PYTHONPATH:-}"
+export HDF5_USE_FILE_LOCKING=FALSE
+PY="${SFNO_VENV}/bin/python"
+# --- end of the verbatim block ---
+
+TT="${MAKANI_ROOT}/thirty_year_test"
+OUT="${OUT_DIR:?ERROR OVERFITTING_NO_OUT_DIR}"
+GAP="${OUT}/gap"
+CPU=(env CUDA_VISIBLE_DEVICES="" OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1)
+SHA="$(cd "${REPO}" && git rev-parse --short=12 HEAD 2>/dev/null || echo unknown)"
+RUNS=/eagle/projects/lighthouse-uchicago/members/mehta5/runs/makani_mn_scaling/e3sm_mn_scaling
+declare -A RUN=([december]="${RUNS}/ez_z3diag_4n_b32_e40_scratch_fp32_nf4_seed1"
+                [sd]="${RUNS}/ezsd_z3diag_sfcmask_4n_b32_e40_scratch_fp32_nf4_seed1")
+export MAKANI_ROOT LONGROLL_LAST_YEAR=2049
+T0=$(date +%s)
+el() { echo "t+$(( ($(date +%s) - T0) / 60 ))m"; }
+mkdir -p "${GAP}/nc" "${GAP}/logs"
+echo "=== overfitting MODE=${MODE}: $(date -Iseconds) host=$(hostname) PBS_JOBID=${PBS_JOBID} sha=${SHA} ==="
+echo "$(date -Iseconds) ${MODE} PBS_JOBID=${PBS_JOBID}" >> "${OUT}/attempts.txt"
+(cd "${OUT}" && sha256sum -c PREREG.sha256 2>/dev/null | head -1)
+
+if [ "${MODE}" = gap ]; then
+    # The analysis's self-test, early and not fatal here: a failure shows in this log before the analysis job runs.
+    "${CPU[@]}" "${PY}" "${TT}/overfitting.py" --selftest > "${GAP}/logs/selftest_early.log" 2>&1
+    t=$(grep -E '^(OVERFITTING_SELFTEST_OK|ERROR)' "${GAP}/logs/selftest_early.log" | tail -1)
+    echo "analysis self-test (early): ${t:-no token} (log: ${GAP}/logs/selftest_early.log)"
+    for m in december sd; do
+        ema="${GAP}/ema_${m}.tar"
+        if [ ! -s "${ema}" ]; then
+            "${CPU[@]}" "${PY}" "${MAKANI_ROOT}/scripts/extract_ema_ckpt.py" \
+                --ckpt "${RUN[$m]}/training_checkpoints/ckpt_mp0_v39.tar" --out "${ema}.partial" \
+                > "${GAP}/logs/ema_${m}.log" 2>&1 && mv "${ema}.partial" "${ema}" \
+                || { echo "ERROR OVERFITTING_EMA ${m}"; tail -5 "${GAP}/logs/ema_${m}.log"; exit 4; }
+        fi
+        echo "weights ${m}: $(grep -oE 'epoch=[0-9]+ iters=[0-9]+' "${GAP}/logs/ema_${m}.log" | head -1) ($(el))"
+    done
+    TODO=()
+    for m in december sd; do
+        for y in 2018 2026 2034 2042 2048 2049; do
+            for f in 56 236 416 596 780 960 1148 1328; do
+                tag="$(printf '%s_%d_%04d' "${m}" "${y}" "${f}")"
+                if grep -q '^CLIMATE_ROLLOUT_OK' "${GAP}/logs/${tag}.log" 2>/dev/null \
+                        && [ -f "${GAP}/nc/member_${tag}.nc" ]; then
+                    continue
+                fi
+                rm -rf "${GAP}/nc/member_${tag}.nc"* "${GAP}/years/${tag}"
+                TODO+=("${m}:${y}:${f}")
+            done
+        done
+    done
+    echo "forecasts to run: ${#TODO[@]} of 96 ($(el))"
+    slot=0
+    for job in "${TODO[@]}"; do
+        IFS=: read -r m y f <<< "${job}"
+        tag="$(printf '%s_%d_%04d' "${m}" "${y}" "${f}")"
+        # 8 at once, two per GPU as in the 30-year test: 16 at once ran out of resources when NCCL started.
+        while [ "$(jobs -rp | wc -l)" -ge 8 ]; do wait -n; done
+        CUDA_VISIBLE_DEVICES=$((slot % 4)) "${PY}" -m torch.distributed.run --standalone --nproc_per_node=1 \
+            "${TT}/thirty_year_rollout.py" --run-dir "${RUN[$m]}" --ckpt "${GAP}/ema_${m}.tar" \
+            --start "${y}" "${f}" --n-steps 12 --score-start "${y}" $((f + 1)) --member-id "${tag}" \
+            --chunk-len 12 --snapshot-every 1 --years-dir "${GAP}/years/${tag}" --out "${GAP}/nc/member_${tag}.nc" \
+            --git-sha "${SHA}" --dry-air-fix on --z3-hypso-levels 15,16,17 > "${GAP}/logs/${tag}.log" 2>&1 &
+        slot=$((slot + 1))
+    done
+    wait
+    rm -rf "${GAP}/years"
+    ok=$(grep -l '^CLIMATE_ROLLOUT_OK' "${GAP}"/logs/*_[0-9][0-9][0-9][0-9]_[0-9][0-9][0-9][0-9].log 2>/dev/null | wc -l)
+    if [ "${ok}" -ne 96 ]; then
+        echo "ERROR GAP_FORECASTS ${ok}/96 finished"
+        grep -L '^CLIMATE_ROLLOUT_OK' "${GAP}"/logs/*_[0-9][0-9][0-9][0-9]_[0-9][0-9][0-9][0-9].log | head -3
+        exit 1
+    fi
+    rm -f "${GAP}"/ema_*.tar
+    echo "GAP_OK forecasts=96 out=${GAP} ($(el))"
+    exit 0
+fi
+
+if [ "${MODE}" = analyse ]; then
+    "${CPU[@]}" "${PY}" "${TT}/overfitting.py" --selftest > "${OUT}/selftest.log" 2>&1
+    t=$(grep -E '^(OVERFITTING_SELFTEST_OK|ERROR)' "${OUT}/selftest.log" | tail -1)
+    echo "self-test: ${t:-no token} ($(el))"
+    [ "${t}" = OVERFITTING_SELFTEST_OK ] || { echo "ERROR OVERFITTING_SELFTEST"; tail -8 "${OUT}/selftest.log"; exit 1; }
+    "${CPU[@]}" "${PY}" "${TT}/overfitting.py" --truth --out-dir "${OUT}" --pack "${PACK}" > "${OUT}/truth.log" 2>&1
+    t=$(grep -E '^(OVERFITTING_TRUTH_OK|ERROR)' "${OUT}/truth.log" | tail -1)
+    echo "truth: ${t:-no token} ($(el))"
+    [[ "${t}" == OVERFITTING_TRUTH_OK* ]] || { echo "ERROR OVERFITTING_TRUTH"; tail -8 "${OUT}/truth.log"; exit 1; }
+    "${CPU[@]}" "${PY}" "${TT}/overfitting.py" --analyse --out-dir "${OUT}" --gap-dir "${GAP}" --pack "${PACK}" \
+        --model december="${DEC_LONG}" --model sd="${SD_LONG}" \
+        --sst december_p2="${DEC_P2}:december:2" --sst december_m2="${DEC_M2}:december:-2" \
+        --sst sd_p2="${SD_P2}:sd:2" > "${OUT}/analyse.log" 2>&1
+    grep -E '^O[0-4] ' "${OUT}/analyse.log"
+    t=$(grep -E '^(OVERFITTING_OK|ERROR)' "${OUT}/analyse.log" | tail -1)
+    [[ "${t}" == OVERFITTING_OK* ]] || { echo "ERROR OVERFITTING_ANALYSE"; tail -8 "${OUT}/analyse.log"; exit 1; }
+    ls "${GAP}"/gap_scores_december.npz "${GAP}"/gap_scores_sd.npz > /dev/null && rm -rf "${GAP}/nc"
+    echo "${t} ($(el))"
+    exit 0
+fi
+echo "ERROR OVERFITTING_MODE ${MODE} (gap or analyse)"
+exit 2

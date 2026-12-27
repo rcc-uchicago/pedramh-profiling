@@ -1,0 +1,8 @@
+# Overfitting across checkpoints (PREREG.md)
+
+SWEEP O1 december: MIXED; 72 h ratio by epoch 4:1.090 8:1.192 12:1.242 16:1.284 20:1.317 24:1.203 28:1.290 32:1.334 36:1.367 40:1.380; spearman 0.90; earliest OVERFIT 8; not OVERFIT [4]
+SWEEP O4 december: 8:+0.32K(PINNED) 24:+0.33K(PINNED) 32:+0.38K(PINNED) 40:+0.38K(PINNED)
+SWEEP repro e40 december: 6 h 1.0294->1.0294 24 h 1.1447->1.1447 72 h 1.3804->1.3804
+SWEEP O1 sd: MIXED; 72 h ratio by epoch 4:1.091 8:1.187 12:1.245 16:1.299 20:1.325 24:1.208 28:1.297 32:1.338 36:1.369 40:1.379; spearman 0.87; earliest OVERFIT 8; not OVERFIT [4]
+SWEEP O4 sd: 8:+0.21K(PINNED) 24:+0.24K(PINNED) 32:+0.28K(PINNED) 40:+0.30K(PINNED)
+SWEEP repro e40 sd: 6 h 1.0302->1.0302 24 h 1.1485->1.1485 72 h 1.3788->1.3788
