@@ -14,7 +14,7 @@ Usage (on a compute node, in the makani Python environment):
     python forecast_skill.py --selftest
     python forecast_skill.py --clim --out-dir DIR
     python forecast_skill.py --score --out-dir DIR --label LABEL --run-dir RUN
-    python forecast_skill.py --analyse --out-dir DIR --labels L1,L2,...
+    python forecast_skill.py --analyse --out-dir DIR --labels L1,L2,... [--pair A:B]    # also compare A with B
 
 Outputs: clim/clim_monthly.npy; scores/skill_<label>.npz; skill.json, skill_key_fields.csv, summary.md and two figures;
 tokens FORECAST_SKILL_CLIM_OK, FORECAST_SKILL_SCORED, FORECAST_SKILL_OK, or a line starting with ERROR.
@@ -316,7 +316,7 @@ def figures(out, res, labels):
     plt.close(fig)
 
 
-def run_analyse(out_dir, labels):
+def run_analyse(out_dir, labels, pair=None):
     out_dir = Path(out_dir)
     rng = np.random.default_rng(ov.SEED)
     res = {"labels": NAMES_LABEL, "checkpoints": {}, "leads": LEADS, "key": [k[0] for k in KEY]}
@@ -331,6 +331,11 @@ def run_analyse(out_dir, labels):
         res["R4_dec_vs_prevbest"] = paired(data[MAIN][1], data[REF][1], names)
     if SD in data:
         res["R4_sd_vs_dec"] = paired(data[SD][1], data[MAIN][1], names)
+    if pair:
+        a, b = pair
+        res["pair"] = {"labels": [a, b], "held": paired(data[a][1], data[b][1], names),
+                       "gap": {lead: gap_difference(data[a][1], data[a][2], data[b][1], data[b][2], j, rng)
+                               for j, lead in enumerate(LEADS)}}
     json.dump(res, open(out_dir / "skill.json", "w"), indent=1, default=float)
     with open(out_dir / "skill_key_fields.csv", "w", newline="") as f:
         wr = csv.writer(f)
@@ -358,6 +363,13 @@ def run_analyse(out_dir, labels):
         for k, v in res["R4_dec_vs_prevbest"].items():
             lines.append("SKILL R4 dec_e40 vs prevbest_e40 %s: better %d worse %d same %d (median change %+.4f)" % (
                 k, v["better"], v["worse"], v["no_clear_difference"], v["median_change"]))
+    if pair:
+        for lead, g in res["pair"]["gap"].items():
+            lines.append("SKILL PAIR gap(%s) - gap(%s) at %s: %+.3f [%+.3f, %+.3f] %s" % (
+                a, b, lead, g["difference"], g["ci95"][0], g["ci95"][1], g["class"]))
+        for k, v in res["pair"]["held"].items():
+            lines.append("SKILL PAIR %s vs %s, held-out %s: better %d worse %d same %d (median change %+.4f)" % (
+                a, b, k, v["better"], v["worse"], v["no_clear_difference"], v["median_change"]))
     open(out_dir / "summary.md", "w").write("# Forecast skill on held-out years (PREREG.md)\n\n" + "\n".join(lines) + "\n")
     print("\n".join(lines))
     print("FORECAST_SKILL_OK " + " ".join("%s=%s/%s" % (l, res["checkpoints"][l]["R1"], res["checkpoints"][l]["R2"])
@@ -455,6 +467,7 @@ def main(argv=None):
     p.add_argument("--out-dir", type=Path)
     p.add_argument("--label")
     p.add_argument("--labels")
+    p.add_argument("--pair", help="A:B, two of the labels: also compare A with B")
     p.add_argument("--run-dir", type=Path)
     p.add_argument("--pack", type=Path, default=sty.DEFAULT_PACK)
     a = p.parse_args(argv)
@@ -466,7 +479,7 @@ def main(argv=None):
         if a.score:
             return run_score(a.out_dir, a.label, a.run_dir, a.pack)
         if a.analyse:
-            return run_analyse(a.out_dir, a.labels.split(","))
+            return run_analyse(a.out_dir, a.labels.split(","), a.pair.split(":") if a.pair else None)
         p.error("choose --selftest, --clim, --score or --analyse")
     except Exception as exc:  # noqa: BLE001 -- one line that grep can find
         print("ERROR FORECAST_SKILL %s: %s" % (type(exc).__name__, str(exc).splitlines()[0][:300] if str(exc) else ""))

@@ -16,7 +16,8 @@
 #      GPU), scored at once into scores/skill_<label>.npz and then deleted; a scored checkpoint is skipped;
 #   3. the analysis, which ends with FORECAST_SKILL_OK.
 # After a preemption or node failure PBS runs it again from the top (-r y) and it continues where it stopped.
-# Settings (qsub -v): OUT_DIR, PACK, POLARIS_SFNO_VENV.
+# Settings (qsub -v): OUT_DIR, PACK, POLARIS_SFNO_VENV; optional SPEC_FILE (other checkpoints, one per line in the
+# format of SPEC) and PAIR (A:B, two labels to compare).
 # ============================================================================
 
 cd "${PBS_O_WORKDIR}" || exit 2
@@ -57,6 +58,7 @@ EFIX=f_nosoil_4n_b32_e23_scratch_fp32_nf4
 SPEC=("dec_e08 ${DEC} 7 1" "dec_e20 ${DEC} 19 1" "dec_e40 ${DEC} 39 1"
       "sd_e08 ${SD} 7 1" "sd_e20 ${SD} 19 1" "sd_e40 ${SD} 39 1"
       "prevbest_e40 ${DRY} 39 1" "oct_e16 ${DRY} 15 0" "octE_e15 ${EFIX} 14 0")
+[ -z "${SPEC_FILE:-}" ] || mapfile -t SPEC < "${SPEC_FILE}"
 export MAKANI_ROOT LONGROLL_LAST_YEAR=2049
 T0=$(date +%s)
 el() { echo "t+$(( ($(date +%s) - T0) / 60 ))m"; }
@@ -126,7 +128,7 @@ for s in "${SPEC[@]}"; do
 done
 
 "${CPU[@]}" "${PY}" "${TT}/forecast_skill.py" --analyse --out-dir "${OUT}" \
-    --labels "$(IFS=,; echo "${LABELS[*]}")" > "${OUT}/analyse.log" 2>&1
+    --labels "$(IFS=,; echo "${LABELS[*]}")" ${PAIR:+--pair "${PAIR}"} > "${OUT}/analyse.log" 2>&1
 grep -E '^SKILL ' "${OUT}/analyse.log"
 t=$(grep -E '^(FORECAST_SKILL_OK|ERROR)' "${OUT}/analyse.log" | tail -1)
 [[ "${t}" == FORECAST_SKILL_OK* ]] || { echo "ERROR SKILL_ANALYSE"; tail -8 "${OUT}/analyse.log"; exit 1; }
