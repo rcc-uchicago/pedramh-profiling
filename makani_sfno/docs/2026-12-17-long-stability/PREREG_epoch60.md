@@ -58,3 +58,30 @@ fields, and the numbers of fields better, worse and not clearly different.
 `FORECAST_SKILL_OK` with 48 of 48 forecasts per checkpoint, `THIRTY_YEAR_TEST_OK` with 8 of 8 simulations, and
 `EXTREMES_TEST_OK`. The December model's stored scores (`skill_dec_e40.npz`) are read again by the same analysis and
 must give its earlier day-3 gap of 1.380.
+
+---
+
+# Readout (2026-12-27, added after the runs; everything above is unchanged)
+
+Jobs 8096300 (`THIRTY_YEAR_TEST_OK`, 8 of 8, none unstable), 8096360 (`FORECAST_SKILL_OK`, 48 of 48 forecasts for both
+checkpoints) and 8096443 (`EXTREMES_TEST_OK`). The December model's stored day-3 gap was reproduced (1.380).
+
+| test | result | class |
+|---|---|---|
+| A1, day-3 gap | 1.375 at epoch 40, 1.415 at epoch 60: +0.040 [+0.028, +0.049] | `LARGER` |
+| A2, unseen-year RMSE | day 3: 26 fields better, 1 worse, median -0.8 %; day 5: 15 better, 0 worse, median -0.2 % | `STILL_IMPROVING` |
+| B, 30-year climate | median +0.40 %; 3 better, 0 worse, 96 no clear change | `NO_CLEAR_CHANGE` |
+
+| gated extreme, R | epoch 40 | epoch 60 | by the 0.09 rule |
+|---|---|---|---|
+| hot days q99.9 | 3.10 | 2.97 | better |
+| cold nights q0.1 | 2.45 | 2.32 | better |
+| rain q99.9 | 1.88 | 1.89 | no change |
+
+All three stay above the 1.5 target. Heavy rain is still 4.3 mm/day too weak, with a narrow tail (index 0.90).
+
+**Predictions:** P1 held in direction (the gap is 1.415, not 1.45). P2 held. P3 failed: the 30-year climate did not get
+worse, unlike the hidden-inputs run, whose error against a common reference rose from +2.65 % to +4.23 %.
+
+**Reading:** training from epoch 40 to 60 widened the generalization gap without harming unseen years. It bought
+slightly better forecasts and temperature extremes, nothing for heavy rain and no clear change in climate. One seed.
